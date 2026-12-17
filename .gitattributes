@@ -5,3 +5,5 @@ application/** -text
 
 # Retain the exact SHA-bound QA132 fixture bytes on Windows.
 tests/qa132/** -text
+# Native physical-terminal fixture has the same immutable-byte requirement.
+tests/native-qa988/** -text

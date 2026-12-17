@@ -18914,6 +18914,7 @@ async function qa988PrototypeNativeOnceTerminalToCanonicalWaiting(state) {
         !initialFence()) return false;
     const second=await qa867PrototypeObserveNativeOnceTerminalNoAdvance(state);
     if (!initialFence() || !candidateValid(second) ||
+        second===first ||
         second.userTurnKey!==first.userTurnKey ||
         second.assistantSignature!==first.assistantSignature ||
         second.observedUrl!==first.observedUrl ||
@@ -18921,7 +18922,7 @@ async function qa988PrototypeNativeOnceTerminalToCanonicalWaiting(state) {
         return false;
     const last=await readOwner();
     if (!last || !initialFence() ||
-        second.observedAt<first.observedAt ||
+        second.observedAt<=first.observedAt ||
         second.observedAt<last.nativeAt ||
         last.nativeAt!==readback.nativeAt ||
         last.attemptNonce!==readback.attemptNonce ||

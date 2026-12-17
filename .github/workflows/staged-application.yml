@@ -7,6 +7,7 @@ on:
       - "tests/application-hosted.mjs"
       - "tests/stop-hosted.mjs"
       - "tests/qa132/**"
+      - "tests/native-qa988/**"
       - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
@@ -62,6 +63,21 @@ jobs:
       - name: Qualify 160 established plus 29 adversarial cases per copy
         shell: pwsh
         run: node tests/qa132/qa132-hosted.cjs
+  native-qa988-source-bound:
+    name: Actual staged QA988 native terminal evidence, 76 paired cases (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact staged source plus native evidence fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js to native test runtime
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+          cache: npm
+      - name: Qualify actual runtime native once terminal two independent observations
+        shell: pwsh
+        run: node tests/native-qa988/qa1139-hosted.cjs
   staged-source-codeql:
     name: CodeQL actual staged Skipeon JavaScript
     runs-on: windows-2025
