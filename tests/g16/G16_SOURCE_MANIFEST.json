@@ -1,35 +1,38 @@
 {
-  "schema": "QA1271-inert-Stop-idempotent-physical-history-failclosed-G16-v7",
+  "schema": "QA1287-terminal-physical-response-exact-owner-and-repeat-cycle-assertion-preserving-v8",
   "actualApplicationBackgroundSHA256": "0C2ECD60425E54B473C311A7A574FDDB2F7D12A8C970868CF7EF982D47330513",
   "exactFixtureSHA256": {
-    "ORIGINAL": "938117868680C59A58173453CB27241A880C626C5D32419B76537CDDE7B4C1E7",
-    "ADAPTED": "7547C5D4850A94AA09C4DAF52FFAD9115FC5AC54610F487A9F5D82C3B7ED108C"
+    "ORIGINAL": "4E6753D1FD07A970B83A9F076DFA546A7EA96645D5BD20CB0C2220F0CD7858E3",
+    "ADAPTED": "7CF36ABC639A3ED45E381657F8683796039984D468641A858A0E5B4F723500F5"
   },
   "casePopulationPerSuite": 324,
   "casePopulation": 648,
-  "lastIndependentPassing": 480,
-  "lastIndependentFailing": 168,
-  "lastIndependentFailureIdentities": 84,
+  "lastIndependentPassing": 486,
+  "lastIndependentFailing": 162,
+  "lastIndependentFailureIdentities": 81,
   "frozenOriginalFixtureModifiedInPlace": false,
   "testAssertionWaivers": 0,
   "testsMustAllPassToQualify": true,
   "currentRelease": "BLOCKED",
   "installedProductionUnchanged": true,
   "previousExactFixtureSHA256": {
-    "ORIGINAL": "6DB18B9E78CE4168296ACF162D514C0B2433AC8EB595B15B2031FE31A388127E",
-    "ADAPTED": "AE705528F7DF1B656F1616822C9063308755AAF935F1346FA6E83C63E406C758"
+    "ORIGINAL": "938117868680C59A58173453CB27241A880C626C5D32419B76537CDDE7B4C1E7",
+    "ADAPTED": "7547C5D4850A94AA09C4DAF52FFAD9115FC5AC54610F487A9F5D82C3B7ED108C"
   },
   "previousPassing": 480,
   "previousFailing": 168,
-  "additionalPassingWithoutWaivers": 0,
+  "additionalPassingWithoutWaivers": 6,
   "testCasesDeleted": 0,
-  "changedRuntimeApplicationCode": true,
-  "newFixtureRationale": "An existing latched-Send Stop case now asserts second Stop is inert and preserves exact original historical receipts, using six additional assertions in each lane.",
+  "changedRuntimeApplicationCode": false,
+  "newFixtureRationale": "Three retained G16 cases now supply exact immutable physical response receipt identity: run, tab, target URL, committed user-turn key, Send attempt, response timing and complete ordered repeat source. A rejected cycle write still leaves the original WAITING occurrence unconsumed. All existing assertions retained.",
   "newPositiveAssertions": 30,
   "newAssertionSitesThisWave": 10,
   "newRejectedHistoricalProofVariants": 6,
   "newBoundResponseAndErrorNegativeVariantsEachLane": 20,
   "newNativeSourceRepair": "An already STOPPED prior owner cannot create a second fake possible Send history receipt. This preserves the original immutable no-replay anchor and review flag; running uncertain owner still must precommit before Stop.",
   "newStopSafetyAssertionSitesPerLane": 21,
-  "newIdempotentStopAssertionSitesPerLane": 6
+  "newIdempotentStopAssertionSitesPerLane": 6,
+  "newBoundTerminalRejectedForgedVariantsPerLane": 21,
+  "newAssertionsGuardingNoFalseQueueShift": true,
+  "newQualifiedCasesPerLane": 3
 }

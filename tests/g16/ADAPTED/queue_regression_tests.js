@@ -4715,6 +4715,9 @@ async function test(name, callback) {
         let committed=null;
         const events=[];
         const ctx=makeContext({
+            crypto:{randomUUID:()=> 'test-run-epoch',
+                subtle:require('node:crypto').webcrypto.subtle},
+            TextEncoder:require('node:util').TextEncoder,
             persistState:async state=>{
                 committed=JSON.parse(JSON.stringify(state));return true;
             },
@@ -4722,11 +4725,25 @@ async function test(name, callback) {
             notifyPopup:(a,x)=>events.push([a,x])
         });
         evaluate(ctx);
+        const startedAt=Date.now()-2000;
+        const observedAt=Date.now()-1000;
+        const sourceUrl='https://chatgpt.com/c/a';
         const state={status:'RUNNING',phase:'WAITING',runEpoch:'owner',
+            tabId:33,targetUrl:sourceUrl,
             queue:['answer confirmed','next'],
+            sourceSequence:['answer confirmed','next'],
+            repeatSequence:['answer confirmed','next'],
             currentMessage:'answer confirmed',
-            lastAttemptOutcome:{kind:'RESPONSE'},submittedUserTurnCommitted:true,
+            sendAttempt:1,responseStartedAt:startedAt,
+            userTurnKeysBefore:['turn-prior'],
+            submittedUserTurnKey:'turn-answer',
+            lastAttemptOutcome:{kind:'RESPONSE',
+                runEpoch:'owner',sourceTabId:33,targetUrl:sourceUrl,
+                responseStartedAt:startedAt,observedAt:observedAt,
+                sendAttempt:1,submittedUserTurnKey:'turn-answer'},
+            submittedUserTurnCommitted:true,
             submissionClickLatchedAt:500,unresolvedSubmissions:[]};
+        const exactOwnerBefore=structuredClone(state);
         const result=await ctx.commitNextQueuedOccurrence(state);
         assert.equal(result,true);
         assert.deepEqual(committed.queue,['next']);
@@ -4734,6 +4751,42 @@ async function test(name, callback) {
         assert.equal(state.phase,'READY');
         assert.equal(committed.submissionClickLatchedAt,null);
         assert.equal(events.length,1);
+        // Physical response proof is a complete occurrence tuple. An old
+        // marker, a changed generation, a foreign tab/turn, or corrupted
+        // pending suffix must not consume the head or earn response credit.
+        const rejectedVariants=[
+            ['foreign run',s=>{s.lastAttemptOutcome.runEpoch='foreign';}],
+            ['foreign tab',s=>{s.lastAttemptOutcome.sourceTabId=999;}],
+            ['foreign route',s=>{s.lastAttemptOutcome.targetUrl='https://chatgpt.com/c/other';}],
+            ['stale response clock',s=>{s.lastAttemptOutcome.responseStartedAt+=1;}],
+            ['future response timestamp',s=>{s.lastAttemptOutcome.observedAt=Date.now()+360000;}],
+            ['wrong Send attempt',s=>{s.lastAttemptOutcome.sendAttempt+=1;}],
+            ['foreign physical user turn',s=>{s.lastAttemptOutcome.submittedUserTurnKey='turn-other';}],
+            ['fallback physical user turn',s=>{
+                s.submittedUserTurnKey='fallback-turn-1';
+                s.lastAttemptOutcome.submittedUserTurnKey='fallback-turn-1';
+            }],
+            ['changed admitted suffix',s=>{s.queue[1]='different next';}],
+            ['uncommitted Send',s=>{s.submittedUserTurnCommitted=false;
+                delete s.submittedUserTurnKey;}],
+            ['untouched READY phase',s=>{s.phase='READY';}]
+        ];
+        for (const [label,breakPhysicalProof] of rejectedVariants) {
+            const forged=structuredClone(exactOwnerBefore);
+            breakPhysicalProof(forged);
+            const before=JSON.stringify(forged);
+            const notifications=events.length;
+            const priorCommitted=JSON.stringify(committed);
+            assert.equal(await ctx.commitNextQueuedOccurrence(forged),false,
+                'must refuse '+label);
+            assert.equal(JSON.stringify(forged),before,
+                'must preserve entire uncertain occurrence for '+label);
+            assert.equal(events.length,notifications,
+                'must not publish false success for '+label);
+            assert.equal(JSON.stringify(committed),priorCommitted,
+                'must not persist false transition for '+label);
+        }
+
     });
 
     await test('Fenced or stopped worker cannot consume a queue item in memory',async()=>{
@@ -8241,6 +8294,9 @@ async function test(name, callback) {
     await test('Continuous cycle atomically restarts original ordered commands at final advancement',async()=>{
         const writes=[],events=[];
         const ctx=makeContext({
+            crypto:{randomUUID:()=> 'test-run-epoch',
+                subtle:require('node:crypto').webcrypto.subtle},
+            TextEncoder:require('node:util').TextEncoder,
             clearRecovery:s=>{s.recoveryReason=null;},
             notifyPopup:(kind,data)=>events.push({kind,data}),
             persistState:async next=>{
@@ -8253,13 +8309,26 @@ async function test(name, callback) {
             }
         });
         evaluate(ctx);
+        const startedAt=Date.now()-2000;
+        const target='https://chatgpt.com/c/a';
         const state={
             status:'RUNNING',phase:'WAITING',runEpoch:'loop-epoch',
+            tabId:33,targetUrl:target,
             queue:['second'],currentMessage:'second',
-            repeatContinuously:true,
+            sourceSequence:['first','second'],
+            repeatContinuously:true,cycleCoverageComplete:true,
             repeatSequence:['first','second'],
-            cyclesCompleted:6,submittedUserTurnCommitted:true
+            cyclesCompleted:6,currentCycleVerifiedResponses:1,
+            submittedUserTurnCommitted:true,
+            submittedUserTurnKey:'second-physical-turn',
+            sendAttempt:2,responseStartedAt:startedAt,
+            userTurnKeysBefore:['first-physical-turn'],
+            lastAttemptOutcome:{kind:'RESPONSE',runEpoch:'loop-epoch',
+                sourceTabId:33,targetUrl:target,responseStartedAt:startedAt,
+                observedAt:Date.now()-1000,sendAttempt:2,
+                submittedUserTurnKey:'second-physical-turn'}
         };
+        const exactSourceBefore=structuredClone(state);
         assert.equal(await ctx.commitNextQueuedOccurrence(state),true);
         assert.deepEqual([...state.queue],['first','second']);
         assert.equal(state.cyclesCompleted,7);
@@ -8271,26 +8340,82 @@ async function test(name, callback) {
         assert.equal(writes[0].cycles,7);
         assert.equal(events.length,1);
         assert.match(events[0].data.message,/cycle 7/);
+        // Repeat-cycle credit and queue replenishment require the EXACT
+        // physically committed terminal owner. Neither a mismatched outcome
+        // nor a forged physical user key can replenish the queue.
+        const forgedOwners=[
+            ['foreign epoch',v=>{v.lastAttemptOutcome.runEpoch='foreign';}],
+            ['wrong tab',v=>{v.lastAttemptOutcome.sourceTabId=999;}],
+            ['wrong conversation',v=>{v.lastAttemptOutcome.targetUrl='https://chatgpt.com/c/foreign';}],
+            ['wrong response clock',v=>{v.lastAttemptOutcome.responseStartedAt+=1;}],
+            ['wrong Send attempt',v=>{v.lastAttemptOutcome.sendAttempt+=1;}],
+            ['forged physical user turn',v=>{v.lastAttemptOutcome.submittedUserTurnKey='foreign-turn';}],
+            ['fallback physical turn',v=>{v.submittedUserTurnKey='fallback-turn-1';
+                v.lastAttemptOutcome.submittedUserTurnKey='fallback-turn-1';}],
+            ['uncommitted physical Send',v=>{v.submittedUserTurnCommitted=false;
+                delete v.submittedUserTurnKey;}],
+            ['untouched READY',v=>{v.phase='READY';}],
+            ['modified pending head',v=>{v.queue[0]='other';}]
+        ];
+        for (const [label,mutate] of forgedOwners) {
+            const unsafe=structuredClone(exactSourceBefore);
+            mutate(unsafe);
+            const frozen=JSON.stringify(unsafe);
+            const writeCount=writes.length;
+            const notificationCount=events.length;
+            assert.equal(await ctx.commitNextQueuedOccurrence(unsafe),false,
+                'refuse '+label);
+            assert.equal(JSON.stringify(unsafe),frozen,
+                'preserve queue and owner '+label);
+            assert.equal(writes.length,writeCount,'no storage write '+label);
+            assert.equal(events.length,notificationCount,'no false cycle notice '+label);
+        }
+
     });
 
     await test('Continuous cycle rejected write cannot consume final pending command',async()=>{
+        let writeAttempts=0;
         const ctx=makeContext({
+            crypto:{randomUUID:()=> 'test-run-epoch',
+                subtle:require('node:crypto').webcrypto.subtle},
+            TextEncoder:require('node:util').TextEncoder,
             clearRecovery:()=>{},notifyPopup:()=>{},
-            persistState:async()=>{throw Error('cycle write declined')}
+            persistState:async next=>{
+                writeAttempts++;
+                assert.deepEqual([...next.queue],['first','last']);
+                assert.equal(next.cyclesCompleted,3);
+                assert.equal(next.phase,'READY');
+                throw Error('cycle write declined');
+            }
         });
         evaluate(ctx);
+        const startedAt=Date.now()-2000;
+        const target='https://chatgpt.com/c/a';
         const state={
             status:'RUNNING',phase:'WAITING',runEpoch:'epoch',
+            tabId:33,targetUrl:target,
             queue:['last'],currentMessage:'last',
-            repeatContinuously:true,
+            sourceSequence:['first','last'],
+            repeatContinuously:true,cycleCoverageComplete:true,
             repeatSequence:['first','last'],
-            cyclesCompleted:2
+            cyclesCompleted:2,currentCycleVerifiedResponses:1,
+            submittedUserTurnCommitted:true,
+            submittedUserTurnKey:'last-physical-turn',
+            sendAttempt:2,responseStartedAt:startedAt,
+            userTurnKeysBefore:['first-physical-turn'],
+            lastAttemptOutcome:{kind:'RESPONSE',runEpoch:'epoch',
+                sourceTabId:33,targetUrl:target,responseStartedAt:startedAt,
+                observedAt:Date.now()-1000,sendAttempt:2,
+                submittedUserTurnKey:'last-physical-turn'}
         };
         await assert.rejects(ctx.commitNextQueuedOccurrence(state),
             /cycle write declined/);
         assert.deepEqual([...state.queue],['last']);
         assert.equal(state.currentMessage,'last');
         assert.equal(state.cyclesCompleted,2);
+        assert.equal(writeAttempts,1);
+        assert.equal(state.phase,'WAITING');
+        assert.equal(state.submittedUserTurnCommitted,true);
     });
 
     await test('Full-chat rollover on final command carries full next cycle into a new tab',async()=>{
