@@ -1,6 +1,6 @@
 {
-  "schema": "QA1385-source-exact-native-WebCrypto-QA132-bridge-v13",
-  "actualApplicationBackgroundSHA256": "63B27CA13F5B31D8222895C0C84BD4F36197AF5E2B7F1B84FD7E8B9BFCD7C0DB",
+  "schema": "QA1409-native-real-Chrome-storage-document-bound-one-use-CAS-source-v14",
+  "actualApplicationBackgroundSHA256": "C7DA61C47B2713E60921387527E188B3FB93045453DBA05746BC6E88DA0D48CA",
   "exactFixtureSHA256": {
     "ORIGINAL": "D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D",
     "ADAPTED": "9372478DC7999E7C6FB0A4E89CE1A02F49DF8EEE1E4EA99E9C99B7AD449A995C"
@@ -46,5 +46,19 @@
   "nativeDurablePerOccurrenceStorageCASIntegrated": false,
   "nativeTerminalCreditWriterIntegrated": false,
   "previousSourceSHA256": "545616FE54A47F93B14998E1AFE79199EAE4B5914DAD9B110C493FB578F434FB",
-  "sourceRequalification": "QA1382 local G16 500/648 with 148 unchanged unwaived failure identities; QA132 440; three native suites passed; independent DC QA1384 passed 114 WebCrypto, 440 QA132, 500 G16."
+  "sourceRequalification": "QA1382 local G16 500/648 with 148 unchanged unwaived failure identities; QA132 440; three native suites passed; independent DC QA1384 passed 114 WebCrypto, 440 QA132, 500 G16.",
+  "nativeDocumentBoundCASReservedInActualChromeServiceWorker": true,
+  "nativeCASFullPhysicalSendDispatchIntegrated": false,
+  "nativeCASPhysicalTerminalCreditIntegrated": false,
+  "nativeCASReservationNonDispatchable": true,
+  "nativeCAS122DocumentBoundCasesQualified": true,
+  "nativeWebCrypto114Qualified": true,
+  "previousQA132440Qualified": true,
+  "currentSourceFrozen1508PositiveReceipts": true,
+  "currentSourceFrozen1508TargetedVMReruns": 3,
+  "currentSourceSHA256": "C7DA61C47B2713E60921387527E188B3FB93045453DBA05746BC6E88DA0D48CA",
+  "sourcePreviousSHA256": "63B27CA13F5B31D8222895C0C84BD4F36197AF5E2B7F1B84FD7E8B9BFCD7C0DB",
+  "G16ExactFailureIdentitiesUnchanged": true,
+  "G16Passing": 500,
+  "G16Unwaived": 148
 }

@@ -288,8 +288,133 @@ async function terminalCredit(s,p,owner,durable,observations){
  return {next,attemptNonce:attempt.nonce,
   expectedDurableVersion:durable.version,ownerFingerprint:p.ownerFingerprint};
 }
+// QA1400: Native Chrome one-use occurrence intent RESERVATION only.
+// Real Chrome storage and the existing exclusive canonical Web Lock; a
+// successful reservation is NEVER authorization to physically Send.
+// A failed/ambiguous write is nonreplayable and never retried here.
+async function reserveNativeCAS(state,p) {
+ const key='skipeon-qa1400-occurrence-intents-v1';
+ if(!state||!p||p.reservationOnly!==true||
+    p.dispatchAuthorized!==false||
+    !Number.isSafeInteger(p.now)||Math.abs(Date.now()-p.now)>60000||
+    typeof chrome==='undefined'||!chrome.storage?.local?.get||
+    !chrome.storage?.local?.set||!chrome.storage?.session?.get||
+    !chrome.tabs?.get||!chrome.scripting?.executeScript||
+    typeof serializedStorageMutation!=='function'||
+    typeof recoveryOwnerFence!=='function'||
+    typeof durableStateFingerprint!=='function'||
+    typeof sameDurableSerializedOwners!=='function'||
+    typeof readBoundChatGPTSessionIdentity!=='function')return null;
+ const owner=await prepare(state,p);
+ if(!owner||owner.dispatchAuthorized!==false||
+    owner.creditAuthorized!==false||owner.terminalAccepted!==false||
+    state.tabId!==p.tabId||state.targetUrl!=='https://chatgpt.com/')
+   return null;
+ const fingerprint=durableStateFingerprint(state,true);
+ const fence=recoveryOwnerFence(state);
+ if(!fence())return null;
+ try{
+  return await serializedStorageMutation(async()=>{
+   if(!fence()||durableStateFingerprint(state,true)!==fingerprint)return null;
+   const keys=['automationState','automationRunEpoch','automationUserStop',
+     'isRunning','skipeonStopPriorityIntentV1',key];
+   const control=await chrome.storage.local.get(keys);
+   if(!fence()||!control||control.automationUserStop!==false||
+      control.automationRunEpoch!==owner.runEpoch||
+      control.isRunning!==true||
+      !Object.hasOwn(control,'skipeonStopPriorityIntentV1')||
+      control.skipeonStopPriorityIntentV1!==null||
+      !control.automationState||
+      !sameDurableSerializedOwners(
+       durableStateFingerprint(control.automationState,true),fingerprint)||
+      !Object.hasOwn(control,key))return null;
+   const sess=await chrome.storage.session.get('skipeonStopRecoveryFenceV1');
+   if(!sess||!Object.hasOwn(sess,'skipeonStopRecoveryFenceV1')||
+      sess.skipeonStopRecoveryFenceV1!==null||!fence())return null;
+   const tab=await chrome.tabs.get(owner.tabId);
+   if(!tab||tab.id!==owner.tabId||tab.windowId!==owner.windowId||
+      tab.incognito===true||tab.status!=='complete'||
+      tab.url!=='https://chatgpt.com/'||
+      (tab.pendingUrl&&tab.pendingUrl!=='https://chatgpt.com/')||!fence())
+    return null;
+   // Exact physical Chrome document identity is not a caller-supplied
+   // boolean. Document-bound scripting must independently succeed on the
+   // authenticated new document, not a promoted/foreign ChatGPT tab.
+   const observed=await chrome.scripting.executeScript({
+    target:{tabId:owner.tabId,documentIds:[owner.documentId]},
+    func:()=>({href:location.href,ready:document.readyState})
+   });
+   if(!Array.isArray(observed)||observed.length!==1||
+      observed[0]?.documentId!==owner.documentId||
+      observed[0]?.frameId!==0||
+      observed[0]?.result?.href!=='https://chatgpt.com/'||
+      !['interactive','complete'].includes(observed[0]?.result?.ready)||
+      !fence())return null;
+   const account=await readBoundChatGPTSessionIdentity(
+     owner.tabId,owner.runEpoch);
+   if(account!==owner.accountDigest||!fence())return null;
+   const ledger=control[key];
+   if(!ledger||ledger.schema!=='SKIPEON_QA1400_NATIVE_CAS_V1'||
+      ledger.runEpoch!==owner.runEpoch||
+      ledger.stopEpoch!==p.stopEpoch||
+      ledger.version!==p.expectedVersion||
+      ledger.activeOwnerFingerprint!==p.ownerFingerprint)return null;
+   const next=await reserveAttempt(state,p,owner,{
+    version:ledger.version,stop:control.automationUserStop,
+    priorityStop:control.skipeonStopPriorityIntentV1,
+    runEpoch:control.automationRunEpoch,epoch:ledger.stopEpoch,
+    activeOwnerFingerprint:ledger.activeOwnerFingerprint,
+    attempts:ledger.attempts});
+   if(!next||next.version!==ledger.version+1||
+      next.attempts?.[owner.occurrenceNonce]?.possibleSend!==true||
+      next.attempts?.[owner.occurrenceNonce]?.replayAllowed!==false||
+      !fence())return null;
+   const updated={schema:'SKIPEON_QA1400_NATIVE_CAS_V1',
+      ...next,stopEpoch:ledger.stopEpoch};
+   await chrome.storage.local.set({[key]:updated});
+   // A failed readback may still follow a successful intent write. In no
+   // case does this proof grant a physical click, retry, or queue credit.
+   const check=await chrome.storage.local.get(keys);
+   const stop=await chrome.storage.session.get('skipeonStopRecoveryFenceV1');
+   if(!fence()||!check||check.automationUserStop!==false||
+      check.automationRunEpoch!==owner.runEpoch||
+      check.isRunning!==true||
+      check.skipeonStopPriorityIntentV1!==null||
+      !sameDurableSerializedOwners(
+       durableStateFingerprint(check.automationState,true),fingerprint)||
+      !stop||!Object.hasOwn(stop,'skipeonStopRecoveryFenceV1')||
+      stop.skipeonStopRecoveryFenceV1!==null||
+      check[key]?.schema!==updated.schema||
+      check[key]?.version!==updated.version||
+      check[key]?.runEpoch!==updated.runEpoch||
+      check[key]?.stopEpoch!==updated.stopEpoch||
+      check[key]?.activeOwnerFingerprint!==updated.activeOwnerFingerprint||
+      !check[key]?.attempts||
+      // Chrome may reorder serialized JSON object keys. Sort object keys
+      // recursively for the storage readback ONLY. Never weaken the
+      // QA132 original-Send provenance hashes that bind exact source data.
+      await hash((function canonical(x){
+       return Array.isArray(x)?x.map(canonical):
+        x&&typeof x==='object'?
+         Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+      })(check[key].attempts))!==
+      await hash((function canonical(x){
+       return Array.isArray(x)?x.map(canonical):
+        x&&typeof x==='object'?
+         Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+      })(updated.attempts))||
+      !await ownerIntact(state,p,owner))return null;
+   return {schema:'QA1400_NATIVE_CAS_RESERVED_UNCERTAIN_V1',
+    occurrenceId:owner.occurrenceId,
+    occurrenceNonce:owner.occurrenceNonce,
+    durableVersion:next.version,possibleSend:true,replayAllowed:false,
+    dispatchAuthorized:false,terminalAccepted:false,
+    creditAuthorized:false};
+  });
+ }catch(_){return null;}
+}
 return Object.freeze({currentOccurrence,prepare,ownerIntact,
- reserveAttempt,terminalCredit,denseStrings,safeEqual,hash});
+ reserveAttempt,reserveNativeCAS,terminalCredit,denseStrings,safeEqual,hash});
 
 })();
 // QA1379_NATIVE_QA132_BROWSER_WEBCRYPTO_END
