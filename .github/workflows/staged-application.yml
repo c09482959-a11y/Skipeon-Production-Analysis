@@ -5,6 +5,7 @@ on:
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
+      - "tests/stop-hosted.mjs"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
   workflow_dispatch:

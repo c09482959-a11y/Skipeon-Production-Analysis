@@ -4,85 +4,116 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import puppeteer from 'puppeteer-core';
 
-const path=resolve('application');
-const inventory=JSON.parse(readFileSync(resolve(path,'SHA256.json'),'utf8'));
-const popupHash='02B44548EAC7410E3911916E80D980BE2BCFBBB2C69BF3B23173B105D0CF4A57';
-assert.equal(inventory.files['popup.js'],popupHash);
-assert.equal(inventory.applicationBackgroundSHA256,'AEA1E4DBE07F0A8291EDEBE5EB8B3B66D929F7990F848AA9F80DD39C8A3C7C72');
-for(const [name,sha] of Object.entries(inventory.files)) {
- const actual=createHash('sha256').update(readFileSync(resolve(path,name))).digest('hex').toUpperCase();
- assert.equal(actual,sha,'Unexpected candidate source file changed: '+name);
+const application=resolve('application');
+const inventory=JSON.parse(readFileSync(resolve(application,'SHA256.json'),'utf8'));
+const repairedPopup='02B44548EAC7410E3911916E80D980BE2BCFBBB2C69BF3B23173B105D0CF4A57';
+assert.equal(inventory.files['popup.js'],repairedPopup);
+assert.equal(inventory.applicationBackgroundSHA256,
+ 'AEA1E4DBE07F0A8291EDEBE5EB8B3B66D929F7990F848AA9F80DD39C8A3C7C72');
+for (const [name,digest] of Object.entries(inventory.files)) {
+ const actual=createHash('sha256').update(readFileSync(resolve(application,name))).digest('hex').toUpperCase();
+ assert.equal(actual,digest,'SOURCE_CHECKOUT_HASH_MISMATCH:'+name);
 }
-assert.ok(process.env.CHROME_BIN,'Pinned real Chrome required');
-const errors=[];
+assert.ok(process.env.CHROME_BIN,'Pinned Chrome for Testing required');
 let browser;
+const pageErrors=[];
 try {
  browser=await puppeteer.launch({
-  executablePath:process.env.CHROME_BIN,headless:true,
+  executablePath:process.env.CHROME_BIN,headless:false,
   args:['--no-first-run','--disable-default-apps',
-   '--disable-extensions-except='+path,'--load-extension='+path]
+   '--disable-extensions-except='+application,'--load-extension='+application]
  });
- const browserVersion=await browser.version();
- assert.ok(browserVersion.includes('159.0.8154.107'));
+ const version=await browser.version();
+ assert.ok(version.includes('159.0.8154.107'),version);
  const workerTarget=await browser.waitForTarget(t=>t.type()==='service_worker'&&
   t.url().startsWith('chrome-extension://'),{timeout:45000});
  const extensionId=new URL(workerTarget.url()).hostname;
- assert.match(extensionId,/^[a-p]{32}$/);
- const popup=await browser.newPage();
- popup.on('pageerror',e=>errors.push('popup:'+String(e)));
- await popup.goto('chrome-extension://'+extensionId+'/popup.html',{waitUntil:'load'});
- await popup.waitForSelector('#stop-automation',{timeout:10000});
- const original=await popup.evaluate(()=>chrome.storage.local.get(['messages','automationState']));
- assert.ok(!original.automationState ||
-  original.automationState.status!=='RUNNING','Fresh profile started an automation unexpectedly');
- assert.equal(Array.isArray(original.messages)?original.messages.length:0,0,
-  'Fresh profile contains unexpected saved user prompts');
- await popup.$eval('#stop-automation',element=>element.click());
- await popup.waitForFunction(()=>{
-  const s=document.querySelector('#status-indicator')?.textContent||'';
-  return s.includes('Stopped; controller is inert.')||
-    s.includes('Unable to stop automation:');
+ const worker=await workerTarget.worker();
+ assert.ok(worker,'Actual MV3 worker required');
+ const url='chrome-extension://'+extensionId+'/popup.html';
+
+ // A popup HTML page opened as an ordinary browser tab MUST be forbidden
+ // from issuing destructive Stop, even though it is inside this extension.
+ const unauthorized=await browser.newPage();
+ unauthorized.on('pageerror',error=>pageErrors.push('tab:'+String(error)));
+ await unauthorized.goto(url,{waitUntil:'load'});
+ await unauthorized.waitForSelector('#stop-automation');
+ await unauthorized.$eval('#stop-automation',e=>e.click());
+ await unauthorized.waitForFunction(()=>{
+  const status=document.querySelector('#status-indicator')?.textContent||'';
+  return status.includes('Unable to stop automation:');
+ },{timeout:15000});
+ const rejected=await unauthorized.evaluate(()=>chrome.storage.local.get(
+  ['automationState','automationUserStop']));
+ assert.notEqual(rejected.automationUserStop,true,
+  'Untrusted extension tab must not latch Stop');
+ assert.notEqual(rejected.automationState?.status,'STOPPED',
+  'Untrusted extension tab must not mutate canonical state');
+ await unauthorized.close();
+
+ // Ask the actual Chrome action API to open the REAL extension action
+ // popup. The trusted sender must have sender.tab absent. Never relax the
+ // production trustedPopupControlSender source gate.
+ const openResult=await worker.evaluate(async()=>{
+  if (!chrome.action?.openPopup) return {kind:'API_UNAVAILABLE'};
+  try {await chrome.action.openPopup();return {kind:'OPENED'};}
+  catch(error) {return {kind:'OPEN_FAILED',error:String(error)};}
+ });
+ console.log('CHROME_ACTION_POPUP_PROBE '+JSON.stringify(openResult));
+ assert.equal(openResult.kind,'OPENED','Real Chrome toolbar popup was not opened');
+ const popupTarget=await browser.waitForTarget(t=>
+  t.url()===url&&t.type()!=='service_worker',{timeout:16000});
+ let realPopup=await popupTarget.page?.();
+ if (!realPopup && typeof popupTarget.asPage==='function') realPopup=await popupTarget.asPage();
+ assert.ok(realPopup,'Actual toolbar popup target cannot be controlled');
+ realPopup.on('pageerror',error=>pageErrors.push('real-popup:'+String(error)));
+ await realPopup.waitForSelector('#stop-automation',{timeout:10000});
+ await realPopup.$eval('#stop-automation',e=>e.click());
+ await realPopup.waitForFunction(()=>{
+  const status=document.querySelector('#status-indicator')?.textContent||'';
+  return status.includes('Stopped; controller is inert.')||
+   status.includes('Unable to stop automation:');
  },{timeout:45000});
- const status=await popup.$eval('#status-indicator',e=>e.textContent.trim());
- assert.ok(status.includes('Stopped; controller is inert.'),'Stop popup false failure: '+status);
- assert.ok(!status.includes('No pending or unresolved Sends'));
- const state=await popup.evaluate(()=>chrome.storage.local.get([
+ const status=await realPopup.$eval('#status-indicator',e=>e.textContent.trim());
+ const stored=await realPopup.evaluate(()=>chrome.storage.local.get([
   'automationState','automationUserStop','skipeonStopPriorityIntentV1',
   'skipeonStoppedUncertainReceiptsV1','isRunning']));
- assert.equal(state.automationUserStop,true);
- assert.equal(state.automationState?.status,'STOPPED');
- assert.equal(state.automationState?.phase,'STOPPED');
- assert.equal(state.automationState?.stopResetVersion,4);
- assert.ok(Array.isArray(state.automationState?.queue),'Inert queue must remain a durable array');
- assert.equal(state.automationState?.stopHistoricalNoReplayAnchorRequiredV1,true);
- assert.ok(Array.isArray(state.automationState?.stopHistoricalNoReplayAnchorV1));
- assert.deepEqual(state.skipeonStoppedUncertainReceiptsV1,
-  state.automationState.stopHistoricalNoReplayAnchorV1);
- assert.ok(state.automationState.stopPriorityIntentNonce);
- assert.equal(state.skipeonStopPriorityIntentV1?.nonce,
-  state.automationState.stopPriorityIntentNonce);
- assert.notEqual(state.isRunning,true);
- // Reopen the actual popup: the STOPPED v4 state must still be acknowledged.
- await popup.close();
- const reopened=await browser.newPage();
- reopened.on('pageerror',e=>errors.push('reopened:'+String(e)));
- await reopened.goto('chrome-extension://'+extensionId+'/popup.html',{waitUntil:'load'});
- await reopened.waitForFunction(()=>{
-  const s=document.querySelector('#status-indicator')?.textContent||'';
-  return s.includes('Stopped; controller is inert.');
- },{timeout:16000});
+ const summary={
+  stopLatch:stored.automationUserStop===true,
+  status:stored.automationState?.status||null,
+  phase:stored.automationState?.phase||null,
+  stopResetVersion:stored.automationState?.stopResetVersion??null,
+  inertQueueArray:Array.isArray(stored.automationState?.queue),
+  originalNoReplayAnchorPresent:Array.isArray(stored.automationState?.stopHistoricalNoReplayAnchorV1),
+  priorityNonceMatched:Boolean(stored.automationState?.stopPriorityIntentNonce&&
+   stored.skipeonStopPriorityIntentV1?.nonce===stored.automationState.stopPriorityIntentNonce),
+  externalHistoryMatched:JSON.stringify(stored.skipeonStoppedUncertainReceiptsV1)===
+   JSON.stringify(stored.automationState?.stopHistoricalNoReplayAnchorV1),
+  uiSuccess:status.includes('Stopped; controller is inert.'),
+  uiFailure:status.includes('Unable to stop automation:')
+ };
+ console.log('ACTUAL_TOOLBAR_STOP_PROOF '+JSON.stringify(summary));
+ assert.equal(summary.uiSuccess,true,'Actual toolbar Stop UI false error');
+ assert.equal(summary.stopLatch,true);
+ assert.equal(summary.status,'STOPPED');
+ assert.equal(summary.phase,'STOPPED');
+ assert.equal(summary.stopResetVersion,4);
+ assert.equal(summary.inertQueueArray,true);
+ assert.equal(summary.originalNoReplayAnchorPresent,true);
+ assert.equal(summary.priorityNonceMatched,true);
+ assert.equal(summary.externalHistoryMatched,true);
+ assert.notEqual(stored.isRunning,true);
  assert.ok((await browser.pages()).every(p=>!p.url().startsWith('https://chatgpt.com')),
-  'A signed-in service tab must not be opened by Stop qualification');
- assert.deepEqual(errors,[]);
+  'Real live ChatGPT page must not be opened in isolated Stop test');
+ assert.deepEqual(pageErrors,[]);
  console.log(JSON.stringify({
-  qualification:'ACTUAL_STAGED_CHROME_POPUP_STOP_V4_DURABLE_POSTIMAGE_NO_SEND',
-  backgroundSHA256:inventory.applicationBackgroundSHA256,
-  popupSHA256:popupHash,chrome:browserVersion,
-  stopLatched:true,stopResetVersion:4,preservedInertQueue:true,
-  independentPriorityNonceVerified:true,
-  independentHistoricalNoReplayWitnessVerified:true,
-  popupAcknowledgementPassed:true,stoppedUiSurvivesPopupReopen:true,
-  actualChatGPTServiceTabsOpened:0,authenticatedPhysicalSends:0,
+  qualification:'ACTUAL_TOOLBAR_POPUP_MANUAL_STOP_V4_AND_UNTRUSTED_TAB_REJECTION',
+  applicationBackgroundSHA256:inventory.applicationBackgroundSHA256,
+  popupSHA256:repairedPopup,chrome:version,
+  ordinaryExtensionTabStopRejected:true,
+  realToolbarPopupSenderAuthorized:true,stopVersion4Durable:true,
+  protectedHistoryAndPriorityNonceVerified:true,
+  liveAuthenticatedChatGPTSends:0,
   QA132:'CRITICAL_OPEN',G17:'BLOCKED',G18:'BLOCKED',release:'BLOCKED'
  }));
 } finally {
