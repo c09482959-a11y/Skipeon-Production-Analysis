@@ -413,8 +413,243 @@ async function reserveNativeCAS(state,p) {
   });
  }catch(_){return null;}
 }
+// QA1422 REAL NATIVE TERMINAL CREDIT CAS — SOURCE STAGE, NOT DISPATCH.
+// No supplied observations confer authority: read real ChatGPT twice from
+// this exact owner document, re-attest account/Stop/source history, then
+// atomically publish one terminal receipt AND next canonical queue state
+// under the same browser-wide storage transaction. No physical Send here.
+async function creditNativeCAS(state,p) {
+ const key='skipeon-qa1400-occurrence-intents-v1';
+ if(!state||!p||p.creditOnly!==true||p.dispatchAuthorized!==false||
+    p.reservationOnly!==false||p.terminalCreditRequested!==true||
+    !Number.isSafeInteger(p.now)||Math.abs(Date.now()-p.now)>60000||
+    typeof chrome==='undefined'||!chrome.storage?.local?.get||
+    !chrome.storage?.local?.set||!chrome.storage?.session?.get||
+    !chrome.tabs?.get||!chrome.scripting?.executeScript||
+    typeof serializedStorageMutation!=='function'||
+    typeof inspectConversation!=='function'||
+    typeof verifyArchivalSourceGuard!=='function'||
+    typeof readBoundChatGPTSessionIdentity!=='function'||
+    typeof sameDurableSerializedOwners!=='function'||
+    typeof durableStateFingerprint!=='function'||
+    typeof recoveryOwnerFence!=='function')return null;
+ const owner=await prepare(state,p);
+ if(!owner||owner.dispatchAuthorized!==false||
+    state.tabId!==owner.tabId||state.targetUrl!=='https://chatgpt.com/')
+    return null;
+ const savedFingerprint=durableStateFingerprint(state,true);
+ const fence=recoveryOwnerFence(state);
+ const physical=async()=>{
+  if(!fence()||!await verifyArchivalSourceGuard(state)||!fence())
+   return null;
+  const tab=await chrome.tabs.get(owner.tabId);
+  if(!tab||tab.id!==owner.tabId||tab.windowId!==owner.windowId||
+     tab.incognito===true||tab.status!=='complete'||
+     !/^https:\/\/chatgpt\.com\/(?:c\/[^/?#]+|uc\/[0-9a-fA-F-]{36})$/.test(tab.url)||
+     (tab.pendingUrl&&tab.pendingUrl!==tab.url))return null;
+  const document=await chrome.scripting.executeScript({
+   target:{tabId:owner.tabId,documentIds:[owner.documentId]},
+   func:()=>({href:location.href,ready:document.readyState})
+  });
+  if(!Array.isArray(document)||document.length!==1||
+     document[0]?.documentId!==owner.documentId||
+     document[0]?.frameId!==0||
+     document[0]?.result?.href!==tab.url||
+     document[0]?.result?.ready!=='complete'||!fence())
+     return null;
+  const account=await readBoundChatGPTSessionIdentity(owner.tabId,owner.runEpoch);
+  if(account!==owner.accountDigest||!fence())return null;
+  const snap=await inspectConversation(owner.tabId,state.queue[0]);
+  if(!snap||snap.ok!==true||
+     snap.observerDocumentId!==owner.documentId||
+     snap.href!==tab.url||snap.userCount!==1||
+     snap.assistantCount!==1||snap.matchingUserIndex!==0||
+     snap.latestTurnRole!=='assistant'||
+     !snap.latestUserTurnKey||
+     /^fallback-turn-/i.test(snap.latestUserTurnKey)||
+     !snap.latestAssistantSignature||
+     !Array.isArray(snap.userTurnStableKeys)||
+     snap.userTurnStableKeys.length!==1||
+     snap.userTurnStableKeys[0]!==snap.latestUserTurnKey||
+     !Array.isArray(snap.userStrictRenderText)||
+     snap.userStrictRenderText.length!==1||
+     snap.userStrictRenderText[0]!==state.queue[0]||
+     !Array.isArray(snap.userExactTextVariants)||
+     snap.userExactTextVariants.length!==1||
+     !Array.isArray(snap.userExactTextVariants[0])||
+     !snap.userExactTextVariants[0].includes(state.queue[0])||
+     snap.latestAssistantHasContent!==true||
+     snap.latestAssistantPostResponseAction!==true||
+     snap.busy!==false||snap.composerExists!==true||
+     snap.composerText!==''||snap.accountChangedNotice===true||
+     snap.platformFailureBlocksSend===true||
+     snap.conversationLengthLimit===true||!fence())return null;
+  // The account may switch while the DOM observation resolves.
+  const finalObservedAccount=await readBoundChatGPTSessionIdentity(
+   owner.tabId,owner.runEpoch);
+  if(finalObservedAccount!==account||
+     finalObservedAccount!==owner.accountDigest||!fence())return null;
+  return {runEpoch:owner.runEpoch,occurrenceId:owner.occurrenceId,
+   creationNonce:owner.creationNonce,occurrenceNonce:owner.occurrenceNonce,
+   tabId:owner.tabId,documentId:owner.documentId,
+   accountDigest:owner.accountDigest,promptDigest:owner.promptDigest,
+   url:'https://chatgpt.com/',userTurnKey:snap.latestUserTurnKey,
+   assistantSignature:snap.latestAssistantSignature,
+   terminalConfirmed:true,originalSourceStillQuarantined:true,
+   observedAt:Date.now(),physicalHref:snap.href};
+ };
+ try{
+  const first=await physical();
+  if(!first)return null;
+  const second=await physical();
+  if(!second||second.physicalHref!==first.physicalHref||
+     second.userTurnKey!==first.userTurnKey||
+     second.assistantSignature!==first.assistantSignature||
+     second.observedAt<=first.observedAt||!fence())return null;
+  const stops=['automationState','automationRunEpoch','automationUserStop',
+    'isRunning','skipeonStopPriorityIntentV1',key];
+  return await serializedStorageMutation(async()=>{
+   if(!fence()||durableStateFingerprint(state,true)!==savedFingerprint||
+      !await verifyArchivalSourceGuard(state)||!fence())return null;
+   const control=await chrome.storage.local.get(stops);
+   const stop=await chrome.storage.session.get('skipeonStopRecoveryFenceV1');
+   if(!control||control.automationUserStop!==false||
+      control.automationRunEpoch!==owner.runEpoch||
+      control.isRunning!==true||
+      !Object.hasOwn(control,'skipeonStopPriorityIntentV1')||
+      control.skipeonStopPriorityIntentV1!==null||
+      !control.automationState||
+      !sameDurableSerializedOwners(
+       durableStateFingerprint(control.automationState,true),savedFingerprint)||
+      !stop||!Object.hasOwn(stop,'skipeonStopRecoveryFenceV1')||
+      stop.skipeonStopRecoveryFenceV1!==null||!fence())return null;
+   // Re-attest account and exact physical tab identity immediately
+   // before the canonical storage write, including inter-snapshot races.
+   const commitAccount=await readBoundChatGPTSessionIdentity(
+    owner.tabId,owner.runEpoch);
+   const commitTab=await chrome.tabs.get(owner.tabId);
+   if(commitAccount!==owner.accountDigest||
+      !commitTab||commitTab.id!==owner.tabId||
+      commitTab.windowId!==owner.windowId||
+      commitTab.status!=='complete'||commitTab.incognito===true||
+      commitTab.url!==second.physicalHref||
+      (commitTab.pendingUrl&&commitTab.pendingUrl!==commitTab.url)||
+      !fence())return null;
+   const ledger=control[key];
+   if(!ledger||ledger.schema!=='SKIPEON_QA1400_NATIVE_CAS_V1'||
+      ledger.runEpoch!==owner.runEpoch||
+      ledger.stopEpoch!==p.stopEpoch||
+      ledger.version!==p.expectedVersion||
+      ledger.activeOwnerFingerprint!==p.ownerFingerprint||
+      !ledger.attempts||!Object.hasOwn(ledger.attempts,owner.occurrenceNonce)||
+      ledger.terminalCredits&&
+        Object.hasOwn(ledger.terminalCredits,owner.occurrenceNonce))
+      return null;
+   // A reserved possible-Send is NOT evidence that native Chrome invoked
+   // the physical click. Every credited occurrence requires the separate,
+   // durable, non-replayable, exact-owner native-call report written by
+   // the future independently qualified physical dispatcher. A manual
+   // matching user turn cannot impersonate a worker Send.
+   const attempt=ledger.attempts[owner.occurrenceNonce];
+   const native=ledger.physicalReports?.[owner.occurrenceNonce];
+   const fields=['schema','runEpoch','occurrenceId','occurrenceNonce',
+     'attemptNonce','tabId','windowId','documentId','creationNonce',
+     'accountDigest','promptDigest','clickedAt','recordedAt',
+     'delivery','replayAllowed'];
+   if(!ledger.physicalReports||
+      typeof ledger.physicalReports!=='object'||
+      Array.isArray(ledger.physicalReports)||
+      !native||typeof native!=='object'||Array.isArray(native)||
+      Object.keys(native).length!==fields.length||
+      fields.some(k=>!Object.hasOwn(native,k))||
+      native.schema!=='QA1425_NATIVE_OCCURRENCE_PHYSICAL_CALL_REPORTED_V1'||
+      native.runEpoch!==owner.runEpoch||
+      native.occurrenceId!==owner.occurrenceId||
+      native.occurrenceNonce!==owner.occurrenceNonce||
+      native.attemptNonce!==p.attemptNonce||
+      native.tabId!==owner.tabId||
+      native.windowId!==owner.windowId||
+      native.documentId!==owner.documentId||
+      native.creationNonce!==owner.creationNonce||
+      native.accountDigest!==owner.accountDigest||
+      native.promptDigest!==owner.promptDigest||
+      native.delivery!=='UNCONFIRMED'||native.replayAllowed!==false||
+      !attempt||attempt.nonce!==native.attemptNonce||
+      attempt.replayAllowed!==false||attempt.possibleSend!==true||
+      !Number.isSafeInteger(native.clickedAt)||
+      !Number.isSafeInteger(native.recordedAt)||
+      native.clickedAt<attempt.createdAt||
+      native.recordedAt<native.clickedAt||
+      native.recordedAt>p.now||
+      Object.entries(ledger.physicalReports).some(([k,x])=>
+       k!==owner.occurrenceNonce&&
+       (!x||typeof x!=='object'||Array.isArray(x)||
+        x.attemptNonce===native.attemptNonce||
+        x.occurrenceId===native.occurrenceId||
+        x.documentId===native.documentId&&
+        x.runEpoch===native.runEpoch))||!fence())return null;
+   const candidate=await terminalCredit(state,p,owner,{
+     version:ledger.version,stop:control.automationUserStop,
+     priorityStop:control.skipeonStopPriorityIntentV1,
+     runEpoch:control.automationRunEpoch,epoch:ledger.stopEpoch,
+     activeOwnerFingerprint:ledger.activeOwnerFingerprint,
+     attempts:ledger.attempts
+   },[first,second]);
+   if(!candidate||!candidate.next||
+      candidate.next.recentOccurrenceReceipts.length!==
+       state.recentOccurrenceReceipts.length+1||
+      candidate.next.queue.length!==state.queue.length-1||
+      candidate.attemptNonce!==p.attemptNonce||
+      candidate.expectedDurableVersion!==ledger.version||!fence())
+      return null;
+   const credits=ledger.terminalCredits||{};
+   if(!credits||typeof credits!=='object'||Array.isArray(credits)||
+      Object.values(credits).some(x=>x&&x.userTurnKey===first.userTurnKey))
+      return null;
+   const nextLedger={...ledger,version:ledger.version+1,
+    terminalCredits:{...credits,[owner.occurrenceNonce]:{
+     schema:'QA1422_NATIVE_TERMINAL_ONCE_V1',
+     runEpoch:owner.runEpoch,occurrenceId:owner.occurrenceId,
+     attemptNonce:p.attemptNonce,documentId:owner.documentId,
+     userTurnKey:first.userTurnKey,promptDigest:owner.promptDigest,
+     verifiedAt:second.observedAt}}};
+   await chrome.storage.local.set({
+    automationState:candidate.next,[key]:nextLedger
+   });
+   // A successful Chrome set may still throw. Do not retry credit if the
+   // receipt was committed; unknown outcomes never authorize another Send.
+   const check=await chrome.storage.local.get(stops);
+   if(!check||check.automationUserStop!==false||
+      check.automationRunEpoch!==owner.runEpoch||check.isRunning!==true||
+      check.skipeonStopPriorityIntentV1!==null||
+      !sameDurableSerializedOwners(
+       durableStateFingerprint(check.automationState,true),
+       durableStateFingerprint(candidate.next,true))||
+      check[key]?.version!==nextLedger.version||
+      check[key]?.terminalCredits?.[owner.occurrenceNonce]?.userTurnKey!==
+       first.userTurnKey||!check[key]?.attempts||
+      !check[key]?.terminalCredits||
+      // Key order in Chrome JSON may differ; compare every canonical
+      // ledger value without changing any original Send provenance hash.
+      await hash((function canonical(x){
+       return Array.isArray(x)?x.map(canonical):
+        x&&typeof x==='object'?
+        Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+      })(check[key]))!==
+      await hash((function canonical(x){
+       return Array.isArray(x)?x.map(canonical):
+        x&&typeof x==='object'?
+        Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+      })(nextLedger))||!fence())return null;
+   return {schema:'QA1422_NATIVE_TERMINAL_CREDIT_COMMITTED_V1',
+    occurrenceId:owner.occurrenceId,durableVersion:nextLedger.version,
+    credited:true,dispatchAuthorized:false,
+    physicalSendAuthorized:false,sourceQuarantined:true};
+  });
+ }catch(_){return null;}
+}
 return Object.freeze({currentOccurrence,prepare,ownerIntact,
- reserveAttempt,reserveNativeCAS,terminalCredit,denseStrings,safeEqual,hash});
+ reserveAttempt,reserveNativeCAS,creditNativeCAS,terminalCredit,denseStrings,safeEqual,hash});
 
 })();
 // QA1379_NATIVE_QA132_BROWSER_WEBCRYPTO_END

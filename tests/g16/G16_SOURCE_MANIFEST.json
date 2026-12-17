@@ -1,6 +1,6 @@
 {
-  "schema": "QA1409-native-real-Chrome-storage-document-bound-one-use-CAS-source-v14",
-  "actualApplicationBackgroundSHA256": "C7DA61C47B2713E60921387527E188B3FB93045453DBA05746BC6E88DA0D48CA",
+  "schema": "QA1429-real-native-Chrome-physical-report-gated-terminal-credit-stage-v15",
+  "actualApplicationBackgroundSHA256": "E5DF2B18860FD7ECE1934588F4B28B43DC264B76EDD7432956CA8780C2997613",
   "exactFixtureSHA256": {
     "ORIGINAL": "D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D",
     "ADAPTED": "9372478DC7999E7C6FB0A4E89CE1A02F49DF8EEE1E4EA99E9C99B7AD449A995C"
@@ -57,8 +57,21 @@
   "currentSourceFrozen1508PositiveReceipts": true,
   "currentSourceFrozen1508TargetedVMReruns": 3,
   "currentSourceSHA256": "C7DA61C47B2713E60921387527E188B3FB93045453DBA05746BC6E88DA0D48CA",
-  "sourcePreviousSHA256": "63B27CA13F5B31D8222895C0C84BD4F36197AF5E2B7F1B84FD7E8B9BFCD7C0DB",
+  "sourcePreviousSHA256": "C7DA61C47B2713E60921387527E188B3FB93045453DBA05746BC6E88DA0D48CA",
   "G16ExactFailureIdentitiesUnchanged": true,
   "G16Passing": 500,
-  "G16Unwaived": 148
+  "G16Unwaived": 148,
+  "nativeBrowserQA132OneUseCASIntegrated": true,
+  "nativeBrowserQA132TerminalCreditWriterPresent": true,
+  "nativeTerminalWriterPhysicalCallReportMandatory": true,
+  "nativePhysicalCallReporterConnected": false,
+  "nativeTerminalWriterControllerWired": false,
+  "nativePhysicalSendWiredToCAS": false,
+  "nativeTerminalSourceBoundAdversarialTestsPassing": 142,
+  "nativeCASSourceBoundCasesPassing": 122,
+  "nativeWebCryptoParityCasesPassing": 114,
+  "nativeIsolatedQA132CasesPassing": 440,
+  "G16Passed": 500,
+  "frozen1508CurrentSourcePositive": true,
+  "waivers": 0
 }
