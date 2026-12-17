@@ -63,6 +63,7 @@ function makeContext(extra = {}) {
         AUTOMATION_STATE_KEY: 'automationState',
         AUTOMATION_STOP_KEY: 'automationUserStop',
         SELF_REPAIR_TASK_KEY: 'skipeonSelfRemediationTaskV1',
+        SELF_REPAIR_SESSION_TAB_KEY: 'skipeonSelfRepairSessionTabProofV1',
         stopRequestRevision: 0,
         stopInFlightCount: 0,
         controllerGeneration: 0,
@@ -1180,6 +1181,7 @@ async function test(name, callback) {
 
     await test('New run state and epoch are committed in the same storage transaction', async () => {
         const writes=[];
+        const localStore={isRunning:false,automationUserStop:true};
         let launched=false;
         const ctx=makeContext({
             executionPromise:null,isRunning:false,restoreInFlight:false,startInFlight:false,
@@ -1197,8 +1199,8 @@ async function test(name, callback) {
             chrome:{
                 tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/valid'})},
                 storage:{local:{
-                    get:async()=>({isRunning:false,automationUserStop:true}),
-                    set:async v=>writes.push(v)
+                    get:async()=>({...localStore}),
+                    set:async v=>{Object.assign(localStore,v);writes.push(v);}
                 }}
             }
         });
@@ -2408,6 +2410,10 @@ async function test(name, callback) {
 
     await test('Stop before any click does not falsely require manual resend review', async()=>{
         let saved;
+        const localStore={automationState:{status:'RUNNING',
+                    phase:'READY',currentMessage:null,
+                    queue:['unsent'],sourceSequence:['unsent'],
+                    repeatSequence:['unsent']}};
         const ctx=makeContext({
             isRunning:true,lockedTabId:33,stopRequestRevision:0,
             AUTOMATION_STATE_KEY:'automationState',
@@ -2415,11 +2421,8 @@ async function test(name, callback) {
             AUTOMATION_EPOCH_KEY:'automationRunEpoch',
             serializedStorageMutation:fn=>fn(),
             chrome:{storage:{local:{
-                get:async()=>({automationState:{status:'RUNNING',
-                    phase:'READY',currentMessage:null,
-                    queue:['unsent'],sourceSequence:['unsent'],
-                    repeatSequence:['unsent']}}),
-                set:async values=>{saved=values;}
+                get:async()=>({...localStore}),
+                set:async values=>{Object.assign(localStore,values);saved=values;}
             }}},
             stopHeartbeat:async()=>{},
             notifyPopup:()=>{}
@@ -2428,6 +2431,12 @@ async function test(name, callback) {
         await ctx.stopSequence();
         assert.notEqual(saved.automationState.requiresReview,true);
         assert.equal(saved.messages.length,1);
+        assert.equal(localStore.automationState.status,'STOPPED');
+        assert.equal(localStore.automationUserStop,true);
+        assert.equal(localStore.isRunning,false);
+        assert.equal(localStore.automationRunEpoch,null);
+        assert.equal(JSON.stringify(localStore.automationState.queue),JSON.stringify(['unsent']));
+        assert.equal(localStore.automationState.stopHistoricalNoReplayAnchorRequiredV1,true);
     });
 
 
