@@ -3318,10 +3318,19 @@ async function test(name, callback) {
     await test('Native composer form submits when no semantic Send button exists',async()=>{
         let formSubmits=0,submitted=false;
         const dims={width:100,height:24,top:150,left:150};
+        const capturedFormEvents=new Map();
         const form={
             querySelectorAll:()=>[],
             contains:()=>false,
-            requestSubmit:()=>{formSubmits++;submitted=true;}
+            addEventListener:(name,fn)=>{capturedFormEvents.set(name,fn);},
+            removeEventListener:(name,fn)=>{
+                if(capturedFormEvents.get(name)===fn)capturedFormEvents.delete(name);
+            },
+            requestSubmit:()=>{
+                formSubmits++;
+                capturedFormEvents.get('submit')?.({target:form,submitter:null});
+                submitted=true;
+            }
         };
         const input={
             tagName:'DIV',innerText:'Queued content',textContent:'Queued content',
@@ -3346,21 +3355,35 @@ async function test(name, callback) {
         };
         let clock=1000;
         class FakeDate extends Date {static now(){return clock;}}
+        const browserState={
+            status:'RUNNING',phase:'SUBMITTING',runEpoch:'form-owner',
+            tabId:33,targetUrl:'https://chatgpt.com/c/a',
+            queue:['Queued content'],currentMessage:'Queued content',
+            userCountBefore:0,userTurnKeysBefore:[],
+            sendAttempt:1,submissionClickLatchedAt:900,
+            dispatchObservationToken:'test-boundary',dispatchObservationIntentAt:900
+        };
         const ctx=makeContext({
             Date:FakeDate,
-            setTimeout:(callback,ms)=>{clock+=ms;callback();},
+            crypto:require('node:crypto').webcrypto,
+            TextEncoder,
+            // The real Chrome read deadline only fires if injection stalls,
+            // never synchronously before a rapidly fulfilled browser call.
+            // Preserve short deterministic DOM observation intervals.
+            setTimeout:(callback,ms)=>{
+                if(ms>=40000)return 99999;
+                clock+=ms;callback();return 1;
+            },
             document:doc,
             window:{getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'})},
             chrome:{
                 scripting:{executeScript:async({func,args})=>[{result:await func(...args)}]},
-                storage:{local:{get:async()=>({automationUserStop:false})}}
+                storage:{local:{get:async()=>({automationUserStop:false,
+                    automationRunEpoch:'form-owner',automationState:browserState})}}
             }
         });
         evaluate(ctx,between('async function clickOrConfirmSubmission(', 'async function reconcileOrSubmit('));
-        const result=await ctx.clickOrConfirmSubmission({
-            tabId:33,currentMessage:'Queued content',
-            userCountBefore:0,userTurnKeysBefore:[]
-        });
+        const result=await ctx.clickOrConfirmSubmission(browserState,{verifiedOnly:true});
         assert.equal(result.submitted,true);
         assert.equal(formSubmits,1);
 
@@ -3370,12 +3393,10 @@ async function test(name, callback) {
         ctx.location.href='https://chatgpt.com/c/a';
         ctx.chrome.storage.local.get=async()=>{
             ctx.location.href='https://chatgpt.com/c/foreign';
-            return {automationUserStop:false};
+            return {automationUserStop:false,automationRunEpoch:'form-owner',
+                automationState:browserState};
         };
-        const navigated=await ctx.clickOrConfirmSubmission({
-            tabId:33,currentMessage:'Queued content',
-            userCountBefore:0,userTurnKeysBefore:[]
-        });
+        const navigated=await ctx.clickOrConfirmSubmission(browserState,{verifiedOnly:true});
         assert.equal(navigated.targetMismatch,true);
         assert.equal(navigated.clicked,false);
         assert.equal(formSubmits,1);
@@ -3393,16 +3414,57 @@ async function test(name, callback) {
         ctx.location.href='https://chatgpt.com/c/a';
         ctx.chrome.storage.local.get=async()=>{
             lateBusy=true;
-            return {automationUserStop:false};
+            return {automationUserStop:false,automationRunEpoch:'form-owner',
+                automationState:browserState};
         };
-        const newlyBusy=await ctx.clickOrConfirmSubmission({
-            tabId:33,currentMessage:'Queued content',
-            userCountBefore:0,userTurnKeysBefore:[]
-        });
+        const newlyBusy=await ctx.clickOrConfirmSubmission(browserState,{verifiedOnly:true});
         assert.equal(newlyBusy.clicked,false);
         assert.equal(newlyBusy.uncertain,true);
         assert.match(newlyBusy.reason,/response restarted/);
         assert.equal(formSubmits,1);
+
+        // No captured submit observer means browser form dispatch is
+        // non-provable. The production source must refuse requestSubmit.
+        const beforeObserverDenied=formSubmits;
+        const listener= form.addEventListener;
+        form.addEventListener=undefined;
+        submitted=false;lateBusy=false;
+        ctx.location.href='https://chatgpt.com/c/a';
+        ctx.chrome.storage.local.get=async()=>({
+            automationUserStop:false,automationRunEpoch:'form-owner',
+            automationState:browserState
+        });
+        const withoutObserver=await ctx.clickOrConfirmSubmission(
+            browserState,{verifiedOnly:true});
+        assert.equal(withoutObserver.submitted,false);
+        assert.equal(withoutObserver.clicked,false);
+        assert.equal(withoutObserver.preSendCause,'FORM_OBSERVER_UNAVAILABLE');
+        assert.equal(formSubmits,beforeObserverDenied);
+        form.addEventListener=listener;
+
+        // Explicit Stop must be checked against persisted storage before
+        // the irreversible requestSubmit even when the canonical intent
+        // is already latched.
+        ctx.chrome.storage.local.get=async()=>({
+            automationUserStop:true,automationRunEpoch:'form-owner',
+            automationState:browserState
+        });
+        const stopped=await ctx.clickOrConfirmSubmission(
+            browserState,{verifiedOnly:true});
+        assert.equal(stopped.submitted,false);
+        assert.equal(stopped.clicked,false);
+        assert.equal(formSubmits,beforeObserverDenied);
+
+        // An obsolete run epoch cannot steal a durable Send intent.
+        ctx.chrome.storage.local.get=async()=>({
+            automationUserStop:false,automationRunEpoch:'foreign-epoch',
+            automationState:browserState
+        });
+        const foreignEpoch=await ctx.clickOrConfirmSubmission(
+            browserState,{verifiedOnly:true});
+        assert.equal(foreignEpoch.submitted,false);
+        assert.equal(foreignEpoch.clicked,false);
+        assert.equal(formSubmits,beforeObserverDenied);
     });
 
 

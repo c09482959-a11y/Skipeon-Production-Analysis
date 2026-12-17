@@ -1,30 +1,30 @@
 {
-  "schema": "QA1341-exact-unknown-injection-two-phase-durable-owner-fixture-v11",
+  "schema": "QA1357-exact-source-form-requestSubmit-observed-submit-event-Stops-epochs-fixture-v12",
   "actualApplicationBackgroundSHA256": "545616FE54A47F93B14998E1AFE79199EAE4B5914DAD9B110C493FB578F434FB",
   "exactFixtureSHA256": {
-    "ORIGINAL": "FC8FFFE5BD523D00BB1A60C44B8F9D4140A72668651CED6BA57D9734A98A570E",
-    "ADAPTED": "462B5851CAF45BF0B997648BE3157E4D87931D58C8524E283A72AE52AE2F140B"
+    "ORIGINAL": "D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D",
+    "ADAPTED": "9372478DC7999E7C6FB0A4E89CE1A02F49DF8EEE1E4EA99E9C99B7AD449A995C"
   },
   "casePopulationPerSuite": 324,
   "casePopulation": 648,
-  "lastIndependentPassing": 498,
-  "lastIndependentFailing": 150,
-  "lastIndependentFailureIdentities": 75,
+  "lastIndependentPassing": 500,
+  "lastIndependentFailing": 148,
+  "lastIndependentFailureIdentities": 74,
   "frozenOriginalFixtureModifiedInPlace": false,
   "testAssertionWaivers": 0,
   "testsMustAllPassToQualify": true,
   "currentRelease": "BLOCKED",
   "installedProductionUnchanged": true,
   "previousExactFixtureSHA256": {
-    "ORIGINAL": "F1C50D5300446B903B2205CE8D56016D2CBBCE5C11FC7B7CBDBE5F254E6B0B2B",
-    "ADAPTED": "1518DFF7287CAFCA93EED08F908B4AB1BF72DFB009AEC8237820DD022D69A9A7"
+    "ORIGINAL": "FC8FFFE5BD523D00BB1A60C44B8F9D4140A72668651CED6BA57D9734A98A570E",
+    "ADAPTED": "462B5851CAF45BF0B997648BE3157E4D87931D58C8524E283A72AE52AE2F140B"
   },
-  "previousPassing": 496,
-  "previousFailing": 152,
+  "previousPassing": 498,
+  "previousFailing": 150,
   "additionalPassingWithoutWaivers": 2,
   "testCasesDeleted": 0,
   "changedRuntimeApplicationCode": false,
-  "newFixtureRationale": "Preserve prior Unknown Injection manual-review and immutable possible-click-latch assertions while loading actual current prepare/commit and canonical Send pipeline helper; require exact active durable run and Send attempt; reject storage write or missing verified composer proof before any physical dispatch.",
+  "newFixtureRationale": "Original form-RequestSubmit case lacked captured submit-event observer, realistic noninstant long Chrome script timeout, and durable canonical tab/target/run/Send-intent owner. Exact native code requires all three and independently proves submitted user turn. Tests preserve navigation/busy/original ordering plus stop, stale epoch, missing form observer no-send.",
   "newPositiveAssertions": 30,
   "newAssertionSitesThisWave": 10,
   "newRejectedHistoricalProofVariants": 6,
@@ -38,5 +38,6 @@
   "testWaivers": 0,
   "previousNativeSourceSHA256": "0C2ECD60425E54B473C311A7A574FDDB2F7D12A8C970868CF7EF982D47330513",
   "newAdversarialDurableIntentVariantsPerLane": 4,
-  "newAdversarialUnknownInjectionVariantsPerLane": 2
+  "newAdversarialUnknownInjectionVariantsPerLane": 2,
+  "newAdversarialFormSubmissionVariantsPerLane": 3
 }
