@@ -102,7 +102,18 @@ try {
  assert.equal(summary.priorityNonceMatched,true);
  assert.equal(summary.externalHistoryMatched,true);
  assert.notEqual(stored.isRunning,true);
- assert.ok((await browser.pages()).every(p=>!p.url().startsWith('https://chatgpt.com')),
+ const isActualChatGPTOrigin=(value)=>{
+  try {return new URL(value).origin==='https://chatgpt.com';}
+  catch (_) {return false;}
+ };
+ assert.equal(isActualChatGPTOrigin('https://chatgpt.com/'),true);
+ assert.equal(isActualChatGPTOrigin('https://chatgpt.com/c/test'),true);
+ assert.equal(isActualChatGPTOrigin('https://chatgpt.com.attacker.invalid/'),false);
+ assert.equal(isActualChatGPTOrigin('https://chatgpt.com@evil.invalid/'),false);
+ assert.equal(isActualChatGPTOrigin('https://chatgpt.com:443/'),true);
+ assert.equal(isActualChatGPTOrigin('https://not-chatgpt.com/'),false);
+ assert.equal(isActualChatGPTOrigin('chrome-extension://'+extensionId+'/popup.html'),false);
+ assert.ok((await browser.pages()).every(p=>!isActualChatGPTOrigin(p.url())),
   'Real live ChatGPT page must not be opened in isolated Stop test');
  assert.deepEqual(pageErrors,[]);
  console.log(JSON.stringify({
