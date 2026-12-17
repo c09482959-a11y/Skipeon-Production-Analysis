@@ -1,0 +1,18 @@
+{
+  "schema": "QA1167-G16-exact-source-648-unwaived-fail-closed-release-gate-v1",
+  "actualApplicationBackgroundSHA256": "4DEF881286BEF493A9B3024477D832481DAEF722D78CE96FDABF3C6E9B0E6840",
+  "exactFixtureSHA256": {
+    "ORIGINAL": "DCE157B54C3E26527C23D8BAC6EDFD947FE344BF9103364299A7BABF81E13281",
+    "ADAPTED": "83C7A864390AB62D41D8B7A6FA175FE7D8435589462DCDD7CFD9C150A4B17C3D"
+  },
+  "casePopulationPerSuite": 324,
+  "casePopulation": 648,
+  "lastIndependentPassing": 458,
+  "lastIndependentFailing": 190,
+  "lastIndependentFailureIdentities": 95,
+  "frozenOriginalFixtureModifiedInPlace": false,
+  "testAssertionWaivers": 0,
+  "testsMustAllPassToQualify": true,
+  "currentRelease": "BLOCKED",
+  "installedProductionUnchanged": true
+}

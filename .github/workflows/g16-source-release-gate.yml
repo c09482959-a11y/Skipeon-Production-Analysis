@@ -1,0 +1,63 @@
+name: G16 actual staged source full 648-case release gate (unwaived)
+on:
+  push:
+    branches: [main]
+    paths:
+      - "application/**"
+      - "tests/g16/**"
+      - ".gitattributes"
+      - ".github/workflows/g16-source-release-gate.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  g16-original:
+    name: G16 ORIGINAL 324 cases - all must pass for release
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout immutable exact-source G16 fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install pinned Node.js 24.14
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Prove unchanged application and fixture source hashes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=Get-Content 'tests/g16/G16_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $bg=(Get-FileHash 'application/background.js' -Algorithm SHA256).Hash
+          $original=(Get-FileHash 'tests/g16/ORIGINAL/queue_regression_tests.js' -Algorithm SHA256).Hash
+          if($bg -ne $m.actualApplicationBackgroundSHA256) {throw 'G16 background hash mismatch'}
+          if($original -ne $m.exactFixtureSHA256.ORIGINAL) {throw 'G16 ORIGINAL fixture hash mismatch'}
+          Copy-Item 'application/background.js' 'tests/g16/background.js'
+          if((Get-FileHash 'tests/g16/background.js' -Algorithm SHA256).Hash -ne $bg) {throw 'G16 source copy mismatch'}
+      - name: Run all 324 ORIGINAL cases - known failures must fail this gate
+        shell: pwsh
+        run: node tests/g16/ORIGINAL/queue_regression_tests.js
+  g16-adapted:
+    name: G16 ADAPTED 324 cases - all must pass for release
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout immutable exact-source G16 fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install pinned Node.js 24.14
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Prove unchanged application and fixture source hashes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=Get-Content 'tests/g16/G16_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $bg=(Get-FileHash 'application/background.js' -Algorithm SHA256).Hash
+          $adapted=(Get-FileHash 'tests/g16/ADAPTED/queue_regression_tests.js' -Algorithm SHA256).Hash
+          if($bg -ne $m.actualApplicationBackgroundSHA256) {throw 'G16 background hash mismatch'}
+          if($adapted -ne $m.exactFixtureSHA256.ADAPTED) {throw 'G16 ADAPTED fixture hash mismatch'}
+          Copy-Item 'application/background.js' 'tests/g16/background.js'
+          if((Get-FileHash 'tests/g16/background.js' -Algorithm SHA256).Hash -ne $bg) {throw 'G16 source copy mismatch'}
+      - name: Run all 324 ADAPTED cases - known failures must fail this gate
+        shell: pwsh
+        run: node tests/g16/ADAPTED/queue_regression_tests.js

@@ -7,3 +7,5 @@ application/** -text
 tests/qa132/** -text
 # Native physical-terminal fixture has the same immutable-byte requirement.
 tests/native-qa988/** -text
+# Keep the full G16 legacy VM test bytes unchanged on Windows checkout.
+tests/g16/** -text
