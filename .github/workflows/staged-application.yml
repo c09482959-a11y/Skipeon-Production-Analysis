@@ -87,6 +87,9 @@ jobs:
       - name: Prove source-bound physical-call-report-gated native terminal writer in 142 paired cases
         shell: pwsh
         run: node tests/native-qa132/qa1429-native-terminal-hosted.cjs
+      - name: Prove real injected Chrome native-call boundary binds one-use report and terminal credit in 90 paired cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1442-native-boundary-hosted.cjs
   native-qa988-source-bound:
     name: Actual staged QA988 native terminal evidence, 76 paired cases (nonrelease)
     runs-on: windows-2025

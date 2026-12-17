@@ -369,8 +369,18 @@ async function reserveNativeCAS(state,p) {
       next.attempts?.[owner.occurrenceNonce]?.possibleSend!==true||
       next.attempts?.[owner.occurrenceNonce]?.replayAllowed!==false||
       !fence())return null;
+   // Preserve exact trusted QA132 owner for the future injected
+   // native-call boundary; this reservation never grants a click.
+   const nativeBoundOwner={schema:'QA1438_NATIVE_BOUND_OWNER_V1',
+    runEpoch:owner.runEpoch,occurrenceId:owner.occurrenceId,
+    occurrenceNonce:owner.occurrenceNonce,tabId:owner.tabId,
+    windowId:owner.windowId,documentId:owner.documentId,
+    creationNonce:owner.creationNonce,accountDigest:owner.accountDigest,
+    promptDigest:owner.promptDigest,sourceDigest:owner.sourceDigest,
+    attemptNonce:p.attemptNonce,ownerFingerprint:p.ownerFingerprint,
+    stopEpoch:p.stopEpoch,reservedAt:p.now};
    const updated={schema:'SKIPEON_QA1400_NATIVE_CAS_V1',
-      ...next,stopEpoch:ledger.stopEpoch};
+      ...next,stopEpoch:ledger.stopEpoch,nativeBoundOwner};
    await chrome.storage.local.set({[key]:updated});
    // A failed readback may still follow a successful intent write. In no
    // case does this proof grant a physical click, retry, or queue credit.
@@ -648,8 +658,134 @@ async function creditNativeCAS(state,p) {
   });
  }catch(_){return null;}
 }
+
+ // QA1438: actual authenticated browser native boundary -> durable
+ // possible-Send report. No click, success credit, or retry authority.
+ async function recordNativeBoundaryCAS(r,sender) {
+  const key='skipeon-qa1400-occurrence-intents-v1';
+  const boundKey='skipeonNativeBoundaryEvidenceV1';
+  if(!r||!sender||!chrome?.storage?.local?.get||
+     !chrome.storage.local.set||!chrome.storage?.session?.get||
+     !chrome.tabs?.get||sender.id!==chrome.runtime?.id||
+     sender.frameId!==0||sender.origin!=='https://chatgpt.com'||
+     !sender.tab||sender.tab.id!==r.tabId||
+     typeof sender.documentId!=='string'||!sender.documentId||
+     sender.documentId.length>128||
+     sender.documentLifecycle&&sender.documentLifecycle!=='active'||
+     sender.url!==r.target||sender.documentUrl&&sender.documentUrl!==r.target||
+     sender.tab.url&&sender.tab.url!==r.target||
+     !['NATIVE_CALL_RETURNED','NATIVE_CALL_THROWN'].includes(r.kind)||
+     !['SEND_BUTTON_CLICK','FORM_REQUEST_SUBMIT'].includes(r.method)||
+     !Number.isSafeInteger(r.nativeAt)||!Number.isSafeInteger(r.observedAt)||
+     !Number.isSafeInteger(r.intentAt)||r.intentAt<1||
+     r.nativeAt<r.intentAt||r.observedAt<r.nativeAt||
+     r.observedAt>Date.now()||Date.now()-r.observedAt>60000||
+     typeof r.token!=='string'||!r.token||
+     typeof r.digest!=='string'||!/^[a-f0-9]{64}$/.test(r.digest)||
+     !/^https:\/\/chatgpt\.com\/(?:c\/[^/?#]+|uc\/[0-9a-fA-F-]{36})$/.test(r.target))
+    return null;
+  try {
+   const pre=await chrome.storage.local.get(key);
+   if(!pre?.[key]?.nativeBoundOwner)return null;
+   return await serializedStorageMutation(async()=>{
+    const d=await chrome.storage.local.get([key,boundKey,'automationState',
+     'automationRunEpoch','automationUserStop','isRunning',
+     'skipeonStopPriorityIntentV1']);
+    const ledger=d?.[key],owner=ledger?.nativeBoundOwner,
+     proof=d?.[boundKey],state=d?.automationState;
+    if(!owner||!proof||!state||
+       owner.schema!=='QA1438_NATIVE_BOUND_OWNER_V1'||
+       ledger.schema!=='SKIPEON_QA1400_NATIVE_CAS_V1'||
+       d.automationUserStop!==false||d.isRunning!==true||
+       !Object.hasOwn(d,'skipeonStopPriorityIntentV1')||
+       d.skipeonStopPriorityIntentV1!==null||
+       d.automationRunEpoch!==owner.runEpoch||
+       ledger.runEpoch!==owner.runEpoch||
+       ledger.stopEpoch!==owner.stopEpoch||
+       ledger.activeOwnerFingerprint!==owner.ownerFingerprint||
+       state.runEpoch!==owner.runEpoch||state.status!=='RUNNING'||
+       state.phase!=='SUBMITTING'||state.tabId!==owner.tabId||
+       state.targetUrl!==r.target||
+       !Array.isArray(state.queue)||!state.queue.length||
+       state.currentMessage!==state.queue[0]||
+       r.epoch!==owner.runEpoch||r.tabId!==owner.tabId||
+       r.token!==owner.attemptNonce||r.digest!==owner.promptDigest||
+       sender.documentId!==owner.documentId||
+       sender.tab.windowId!==owner.windowId||
+       proof.epoch!==r.epoch||proof.tabId!==r.tabId||
+       proof.target!==r.target||proof.token!==r.token||
+       proof.digest!==r.digest||proof.nativeAt!==r.nativeAt||
+       proof.intentAt!==r.intentAt||proof.observedAt!==r.observedAt||
+       proof.method!==r.method||proof.kind!==r.kind||
+       proof.documentId!==sender.documentId||
+       ledger.physicalReports&&
+         Object.hasOwn(ledger.physicalReports,owner.occurrenceNonce))
+      return null;
+    const attempt=ledger.attempts?.[owner.occurrenceNonce];
+    if(!attempt||attempt.schema!=='QA1061_PER_OCCURRENCE_ONE_USE_INTENT_V1'||
+       attempt.runEpoch!==owner.runEpoch||
+       attempt.occurrenceId!==owner.occurrenceId||
+       attempt.occurrenceNonce!==owner.occurrenceNonce||
+       attempt.documentId!==owner.documentId||
+       attempt.creationNonce!==owner.creationNonce||
+       attempt.tabId!==owner.tabId||
+       attempt.promptDigest!==owner.promptDigest||
+       attempt.sourceDigest!==owner.sourceDigest||
+       attempt.nonce!==owner.attemptNonce||
+       attempt.possibleSend!==true||attempt.replayAllowed!==false||
+       attempt.createdAt!==owner.reservedAt||
+       r.nativeAt<attempt.createdAt||
+       !Number.isSafeInteger(ledger.version)||ledger.version<2||
+       ledger.version>=Number.MAX_SAFE_INTEGER)return null;
+    const stop=await chrome.storage.session.get('skipeonStopRecoveryFenceV1');
+    if(!stop||!Object.hasOwn(stop,'skipeonStopRecoveryFenceV1')||
+       stop.skipeonStopRecoveryFenceV1!==null)return null;
+    const fence=recoveryOwnerFence(state);
+    if(!fence()||!await verifyArchivalSourceGuard(state)||!fence())
+      return null;
+    const tab=await chrome.tabs.get(owner.tabId);
+    if(!tab||tab.id!==owner.tabId||tab.windowId!==owner.windowId||
+       tab.status!=='complete'||tab.incognito===true||
+       tab.url!==r.target||tab.pendingUrl&&tab.pendingUrl!==r.target||
+       !fence())return null;
+    const account=await readBoundChatGPTSessionIdentity(
+     owner.tabId,owner.runEpoch);
+    if(account!==owner.accountDigest||!fence())return null;
+    const previous=ledger.physicalReports||{};
+    if(!previous||typeof previous!=='object'||Array.isArray(previous)||
+       Object.values(previous).some(x=>!x||typeof x!=='object'||
+        x.attemptNonce===owner.attemptNonce||
+        x.occurrenceId===owner.occurrenceId||
+        x.documentId===owner.documentId&&x.runEpoch===owner.runEpoch))
+      return null;
+    const report={schema:'QA1425_NATIVE_OCCURRENCE_PHYSICAL_CALL_REPORTED_V1',
+      runEpoch:owner.runEpoch,occurrenceId:owner.occurrenceId,
+      occurrenceNonce:owner.occurrenceNonce,attemptNonce:owner.attemptNonce,
+      tabId:owner.tabId,windowId:owner.windowId,
+      documentId:owner.documentId,creationNonce:owner.creationNonce,
+      accountDigest:owner.accountDigest,promptDigest:owner.promptDigest,
+      clickedAt:r.nativeAt,recordedAt:Date.now(),
+      delivery:'UNCONFIRMED',replayAllowed:false};
+    const next={...ledger,version:ledger.version+1,
+     physicalReports:{...previous,[owner.occurrenceNonce]:report}};
+    await chrome.storage.local.set({[key]:next});
+    const back=await chrome.storage.local.get([key,'automationUserStop',
+     'automationRunEpoch','isRunning','skipeonStopPriorityIntentV1']);
+    if(!fence()||back.automationUserStop!==false||
+       back.automationRunEpoch!==owner.runEpoch||
+       back.isRunning!==true||back.skipeonStopPriorityIntentV1!==null||
+       back[key]?.version!==next.version||
+       back[key]?.physicalReports?.[owner.occurrenceNonce]?.attemptNonce!==
+        owner.attemptNonce)return null;
+    return {schema:'QA1438_BOUND_NATIVE_CALL_REPORTED_UNCONFIRMED_V1',
+      occurrenceId:owner.occurrenceId,durableVersion:next.version,
+      possibleSend:true,replayAllowed:false,dispatchAuthorized:false,
+      terminalCreditAuthorized:false};
+   });
+  }catch(_){return null;}
+ }
 return Object.freeze({currentOccurrence,prepare,ownerIntact,
- reserveAttempt,reserveNativeCAS,creditNativeCAS,terminalCredit,denseStrings,safeEqual,hash});
+ reserveAttempt,reserveNativeCAS,recordNativeBoundaryCAS,creditNativeCAS,terminalCredit,denseStrings,safeEqual,hash});
 
 })();
 // QA1379_NATIVE_QA132_BROWSER_WEBCRYPTO_END
@@ -4522,8 +4658,15 @@ async function productionDiagnosticSnapshot() {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (!request || typeof request.action !== 'string') return false;
     if (request.action === 'storeNativeBoundaryEvidence') {
-        storeNativeBoundaryEvidence(request,sender).then(ok=>sendResponse({ok:ok===true}))
-            .catch(()=>sendResponse({ok:false}));
+        storeNativeBoundaryEvidence(request,sender).then(async ok=>{
+            if(ok===true) {
+                // Optional QA132 report of the ACTUAL native call. No
+                // legacy queue change when no QA132 owner was reserved.
+                try { await QA132_NATIVE_OCCURRENCE.recordNativeBoundaryCAS(
+                    request.receipt,sender); } catch (_) {}
+            }
+            sendResponse({ok:ok===true});
+        }).catch(()=>sendResponse({ok:false}));
         return true;
     }
     if (request.action === 'recordAckPathDiagnostic') {
