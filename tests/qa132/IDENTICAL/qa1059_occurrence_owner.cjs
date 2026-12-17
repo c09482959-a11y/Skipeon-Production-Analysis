@@ -13,6 +13,22 @@ function safeEqual(a,b){
 }
 function currentOccurrence(s){
  if(!s||s.status!=='RUNNING'||s.phase!=='READY'||
+  // QA1367: no later queue occurrence may inherit the archived first
+  // Send while any other active review, possible Send or rollover owner
+  // remains unresolved. Presence of a legacy owner is sticky even if
+  // an older JSON snapshot encoded it as false/null.
+  (s.requiresReview!=null && s.requiresReview!==false)||
+  (s.acknowledgementReviewHold!=null &&
+    s.acknowledgementReviewHold!==false)||
+  (s.safetyHold!==undefined && s.safetyHold!==null)||
+  (s.conversationRollover!==undefined && s.conversationRollover!==null)||
+  (s.tabRecreationPending!==undefined && s.tabRecreationPending!==null)||
+  (s.preClickFailureWitness!==undefined && s.preClickFailureWitness!==null)||
+  (s.lastAttemptOutcome!==undefined && s.lastAttemptOutcome!==null)||
+  ['heldIdleDistinctSuccessorReservation',
+   'heldIdleDistinctSuccessorPrepared',
+   'heldIdleDistinctSuccessorOwner','archivalProvisionalIntent',
+   'nativePhysicalSendAttempt'].some(key=>Object.hasOwn(s,key))||
   typeof s.runEpoch!=='string'||!s.runEpoch||
   !Number.isSafeInteger(s.cyclesCompleted)||s.cyclesCompleted<0||
   s.currentMessage!==null||s.sendAttempt!==0||

@@ -10,12 +10,13 @@ const cp=require('node:child_process');
 const root=path.resolve(__dirname);
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
 const BG='545616FE54A47F93B14998E1AFE79199EAE4B5914DAD9B110C493FB578F434FB';
-const PROTO='5C8699C0004A66A0F5B47BC46C72073E87777AD9BBCCAF343B48C8C2195F1571';
+const PROTO='B01FC9B3F3AA4D27E2F17F28B25FDC3FAE6380CC2800FC6664E2B64E76B60601';
 const LEGACY='42D5BD21E6B55AAC0640DCA3B9908457726A58B7D7E683DF21CA89EC0330D455';
 const NEGATIVE='8D2665D3594F83D81E8E3E918670D7FDFFC270B2487F0A0D37EE1AD93F1AC786';
 const TERMINAL='67891BBEBA7A428D931B036AEB7F55FA09871BC1BD32FAB755BD854FC1B50E29';
 const LEDGER='8BE5692EB53A93450B468C239B0208C1106E899E8DD1CB50B13E581350FBDC17';
 const HISTORY='D0E1C7BD1323617CAC5315E127DEB5AAFC785B3C17ACBC33048A0043D34C5E0A';
+const REVIEW='9AA2AF3900D9644470CE0F5E7CE84DB491663A67D4CF831FBA19A08F78B106D7';
 const source=path.resolve('application','background.js');
 assert.equal(sha(source),BG,'Application source mismatch');
 const rows=[];
@@ -31,22 +32,26 @@ try {
   const terminal=path.join(dir,'qa1110_terminal8.cjs');
   const ledger=path.join(dir,'qa1119_ledger13.cjs');
   const history=path.join(dir,'qa1150_additional_history15.cjs');
+  const review=path.join(dir,'qa1367_review16.cjs');
   assert.equal(sha(owner),PROTO,'QA132 owner source SHA mismatch');
   assert.equal(sha(legacy),LEGACY,'QA132 exact 160-test source SHA mismatch');
   assert.equal(sha(negative),NEGATIVE,'QA132 negative harness SHA mismatch');
   assert.equal(sha(terminal),TERMINAL,'QA132 terminal adversarial harness SHA mismatch');
   assert.equal(sha(ledger),LEDGER,'QA132 durable ledger adversarial harness SHA mismatch');
   assert.equal(sha(history),HISTORY,'QA132 conflicting historical intent fixture SHA mismatch');
+  assert.equal(sha(review),REVIEW,'QA1367 review and stale-owner denial fixture SHA mismatch');
   const one=path.join(tmp,lane+'-160.json'),two=path.join(tmp,lane+'-8.json');
   const three=path.join(tmp,lane+'-terminal8.json');
   const four=path.join(tmp,lane+'-ledger13.json');
   const five=path.join(tmp,lane+'-history15.json');
+  const six=path.join(tmp,lane+'-review16.json');
   const jobs=[
    {label:'established160',args:[legacy,source,one],target:one,population:160},
    {label:'negative8',args:[negative,owner,two],target:two,population:8},
    {label:'terminal8',args:[terminal,owner,three],target:three,population:8},
    {label:'ledger13',args:[ledger,owner,four],target:four,population:13},
    {label:'history15',args:[history,owner,five],target:five,population:15},
+   {label:'review16',args:[review,owner,six],target:six,population:16},
   ];
   for(const job of jobs){
    const run=cp.spawnSync(process.execPath,job.args,{
@@ -72,17 +77,17 @@ try {
     fixtureSHA256:sha(job.label==='established160'?legacy:
       job.label==='negative8'?negative:
       job.label==='terminal8'?terminal:
-      job.label==='ledger13'?ledger:history),
+      job.label==='ledger13'?ledger:job.label==='history15'?history:review),
     ownerSourceSHA256:sha(owner),appSourceSHA256:BG});
   }
  }
- assert.equal(rows.length,10);
- assert.equal(rows.reduce((n,r)=>n+r.passing,0),408);
+ assert.equal(rows.length,12);
+ assert.equal(rows.reduce((n,r)=>n+r.passing,0),440);
  console.log('QA132_HOSTED_NONDISPATCHABLE_IDENTITY_PROOF '+JSON.stringify({
-  schema:'QA1151-QA132-strict-history-immutable-ledger-408-exact-source-nonrelease-v1',
+  schema:'QA1367-QA132-add-review-and-owner-denial-440-source-nonrelease-v1',
   sourceSHA256:BG,prototypeSHA256:PROTO,pairedCopies:2,
-  sourceExactEstablishedCases:320,adversarialProtocolCases:88,
-  totalCasesPassing:408,physicalAuthenticatedSends:0,installed:false,
+  sourceExactEstablishedCases:320,adversarialProtocolCases:120,
+  totalCasesPassing:440,physicalAuthenticatedSends:0,installed:false,
   sourceWiredIntoExtension:false,dispatchAuthorized:false,
   caseGroups:rows,QA132:'CRITICAL_OPEN_NOT_NATIVE_SEND_INTEGRATED',
   G17:'BLOCKED',G18:'BLOCKED',release:'BLOCKED'
