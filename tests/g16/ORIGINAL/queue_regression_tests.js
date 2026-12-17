@@ -2474,6 +2474,18 @@ async function test(name, callback) {
         assert.equal(saved.automationState.lastAttemptOutcome.kind,'STOPPED_IN_FLIGHT');
         assert.equal(saved.automationState.queue.length,2);
         assert.match(saved.automationState.recoveryReason,/may duplicate work/);
+        // A repeated Stop must not manufacture a SECOND physical Send.
+        const originalHistory=JSON.stringify(stored.skipeonStoppedUncertainReceiptsV1);
+        assert.equal(stored.skipeonStoppedUncertainReceiptsV1.length,1);
+        await ctx.stopSequence();
+        assert.equal(stored.automationState.status,'STOPPED');
+        assert.equal(stored.automationState.requiresReview,true);
+        assert.equal(JSON.stringify(stored.skipeonStoppedUncertainReceiptsV1),
+            originalHistory);
+        assert.equal(JSON.stringify(stored.automationState.stopHistoricalNoReplayAnchorV1),
+            originalHistory);
+        assert.equal(stored.automationUserStop,true);
+
     });
 
     await test('Stop while waiting for submitted response preserves review requirement', async()=>{

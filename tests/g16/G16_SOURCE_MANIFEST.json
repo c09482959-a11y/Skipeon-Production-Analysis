@@ -1,9 +1,9 @@
 {
-  "schema": "QA1257-byte-exact-native-Stop-review-source-G16-v6",
-  "actualApplicationBackgroundSHA256": "7248FFFBB53E517FAA953CE2229B321CAB26D8F81DAAD44F22A804E68E529391",
+  "schema": "QA1271-inert-Stop-idempotent-physical-history-failclosed-G16-v7",
+  "actualApplicationBackgroundSHA256": "0C2ECD60425E54B473C311A7A574FDDB2F7D12A8C970868CF7EF982D47330513",
   "exactFixtureSHA256": {
-    "ORIGINAL": "6DB18B9E78CE4168296ACF162D514C0B2433AC8EB595B15B2031FE31A388127E",
-    "ADAPTED": "AE705528F7DF1B656F1616822C9063308755AAF935F1346FA6E83C63E406C758"
+    "ORIGINAL": "938117868680C59A58173453CB27241A880C626C5D32419B76537CDDE7B4C1E7",
+    "ADAPTED": "7547C5D4850A94AA09C4DAF52FFAD9115FC5AC54610F487A9F5D82C3B7ED108C"
   },
   "casePopulationPerSuite": 324,
   "casePopulation": 648,
@@ -16,19 +16,20 @@
   "currentRelease": "BLOCKED",
   "installedProductionUnchanged": true,
   "previousExactFixtureSHA256": {
-    "ORIGINAL": "169939F5DDC4FA02C1794C8847F5241BE8B7BA1819E1EF43F66C380363E9FD7C",
-    "ADAPTED": "5F2D5CEA4988EFBECFC3A63233EF0760EAC94809A8B1D8E61E9D5FFF11F67574"
+    "ORIGINAL": "6DB18B9E78CE4168296ACF162D514C0B2433AC8EB595B15B2031FE31A388127E",
+    "ADAPTED": "AE705528F7DF1B656F1616822C9063308755AAF935F1346FA6E83C63E406C758"
   },
-  "previousPassing": 472,
-  "previousFailing": 176,
-  "additionalPassingWithoutWaivers": 8,
+  "previousPassing": 480,
+  "previousFailing": 168,
+  "additionalPassingWithoutWaivers": 0,
   "testCasesDeleted": 0,
   "changedRuntimeApplicationCode": true,
-  "newFixtureRationale": "Durable local storage readbacks and immutable saved source model Manual Stop accurately while retaining 324 cases and original assertions in both modes.",
+  "newFixtureRationale": "An existing latched-Send Stop case now asserts second Stop is inert and preserves exact original historical receipts, using six additional assertions in each lane.",
   "newPositiveAssertions": 30,
   "newAssertionSitesThisWave": 10,
   "newRejectedHistoricalProofVariants": 6,
   "newBoundResponseAndErrorNegativeVariantsEachLane": 20,
-  "newNativeSourceRepair": "Inert STOPPED record retains review warning and historical no-replay receipt identity. One LF-preserved source insertion with no Send or restart authority.",
-  "newStopSafetyAssertionSitesPerLane": 21
+  "newNativeSourceRepair": "An already STOPPED prior owner cannot create a second fake possible Send history receipt. This preserves the original immutable no-replay anchor and review flag; running uncertain owner still must precommit before Stop.",
+  "newStopSafetyAssertionSitesPerLane": 21,
+  "newIdempotentStopAssertionSitesPerLane": 6
 }

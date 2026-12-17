@@ -5140,7 +5140,8 @@ async function stopSequence(origin = null) {
         let newUncertainHistoricalReceipt=false;
         // Historical evidence is diagnostic only, outside the active run.
         // Stop cancels execution, not the evidence of possible delivery.
-        if (prior && (hasUnconfirmedLatchedOccurrence(prior) ||
+        if (prior && prior.status !== 'STOPPED' &&
+            (hasUnconfirmedLatchedOccurrence(prior) ||
             hasAcceptedUnsettledOccurrence(prior) ||
             (Array.isArray(prior.unresolvedSubmissions) && prior.unresolvedSubmissions.length))) {
             newUncertainHistoricalReceipt=true;
