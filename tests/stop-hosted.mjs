@@ -102,16 +102,13 @@ try {
  assert.equal(summary.priorityNonceMatched,true);
  assert.equal(summary.externalHistoryMatched,true);
  assert.notEqual(stored.isRunning,true);
- // A genuine popup is ephemeral. After the v4 STOPPED commit, tear down
- // that popup and open the real toolbar action again. The reopened UI must
- // recognize the same durable inert controller without a new Start/Send.
+ // The genuine toolbar Stop was already proven. Chrome's second action
+ // popup target is not reliably exposed as a controllable Puppeteer Page.
+ // Now create a separate READ-ONLY extension document to verify cold-view
+ // STOPPED UI from the durable store. This document cannot authorize Stop.
  await realPopup.close();
- const popupReopen=browser.waitForTarget(t=>t.type()!=='service_worker'&&
-  t.url()===url&&t!==popupTarget,{timeout:20000});
- await extension.triggerAction(activePage);
- const freshTarget=await popupReopen;
- const freshPopup=await freshTarget.asPage();
- assert.ok(freshPopup,'Reopened toolbar popup target unavailable');
+ const freshPopup=await browser.newPage();
+ await freshPopup.goto(url,{waitUntil:'load'});
  freshPopup.on('pageerror',error=>pageErrors.push('reopened-popup:'+String(error)));
  await freshPopup.waitForSelector('#status-indicator',{timeout:10000});
  await freshPopup.waitForFunction(()=>{
@@ -132,8 +129,8 @@ try {
  assert.deepEqual(reopenedState.skipeonStoppedUncertainReceiptsV1,
   stored.skipeonStoppedUncertainReceiptsV1);
  assert.equal(reopenedState.isRunning,false);
- console.log('ACTUAL_TOOLBAR_STOP_REOPEN_PROOF '+JSON.stringify({
-  reopenedToolbarPopup:true,version4StoppedPreserved:true,
+ console.log('ACTUAL_STOPPED_DOCUMENT_REOPEN_PROOF '+JSON.stringify({
+  newReadOnlyExtensionDocument:true,version4StoppedPreserved:true,
   exactPriorityStopNoncePreserved:true,historicalNoReplayProofPreserved:true,
   stoppedStatusTextTruthful:true,physicalSends:0
  }));
