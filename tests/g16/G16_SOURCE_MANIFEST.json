@@ -1,30 +1,30 @@
 {
-  "schema": "QA1309-owner-scoped-recovery-review-exception-commit-failclosed-v9",
+  "schema": "QA1328-exact-physical-Send-two-phase-durable-intent-fixture-v10",
   "actualApplicationBackgroundSHA256": "545616FE54A47F93B14998E1AFE79199EAE4B5914DAD9B110C493FB578F434FB",
   "exactFixtureSHA256": {
-    "ORIGINAL": "4E6753D1FD07A970B83A9F076DFA546A7EA96645D5BD20CB0C2220F0CD7858E3",
-    "ADAPTED": "7CF36ABC639A3ED45E381657F8683796039984D468641A858A0E5B4F723500F5"
+    "ORIGINAL": "F1C50D5300446B903B2205CE8D56016D2CBBCE5C11FC7B7CBDBE5F254E6B0B2B",
+    "ADAPTED": "1518DFF7287CAFCA93EED08F908B4AB1BF72DFB009AEC8237820DD022D69A9A7"
   },
   "casePopulationPerSuite": 324,
   "casePopulation": 648,
-  "lastIndependentPassing": 494,
-  "lastIndependentFailing": 154,
-  "lastIndependentFailureIdentities": 77,
+  "lastIndependentPassing": 496,
+  "lastIndependentFailing": 152,
+  "lastIndependentFailureIdentities": 76,
   "frozenOriginalFixtureModifiedInPlace": false,
   "testAssertionWaivers": 0,
   "testsMustAllPassToQualify": true,
   "currentRelease": "BLOCKED",
   "installedProductionUnchanged": true,
   "previousExactFixtureSHA256": {
-    "ORIGINAL": "938117868680C59A58173453CB27241A880C626C5D32419B76537CDDE7B4C1E7",
-    "ADAPTED": "7547C5D4850A94AA09C4DAF52FFAD9115FC5AC54610F487A9F5D82C3B7ED108C"
+    "ORIGINAL": "4E6753D1FD07A970B83A9F076DFA546A7EA96645D5BD20CB0C2220F0CD7858E3",
+    "ADAPTED": "7CF36ABC639A3ED45E381657F8683796039984D468641A858A0E5B4F723500F5"
   },
-  "previousPassing": 486,
-  "previousFailing": 162,
-  "additionalPassingWithoutWaivers": 6,
+  "previousPassing": 494,
+  "previousFailing": 154,
+  "additionalPassingWithoutWaivers": 2,
   "testCasesDeleted": 0,
-  "changedRuntimeApplicationCode": true,
-  "newFixtureRationale": "Three retained G16 cases now supply exact immutable physical response receipt identity: run, tab, target URL, committed user-turn key, Send attempt, response timing and complete ordered repeat source. A rejected cycle write still leaves the original WAITING occurrence unconsumed. All existing assertions retained.",
+  "changedRuntimeApplicationCode": false,
+  "newFixtureRationale": "Preserved original durable pre-click before Send and WAITING-after-physical-user-turn assertions; restore source-exact prepare/commit helper, actual source physical Send pipeline and active Send attempt, with rejected write and three forged physical turn identity negatives. No candidate source change or waived safety cases.",
   "newPositiveAssertions": 30,
   "newAssertionSitesThisWave": 10,
   "newRejectedHistoricalProofVariants": 6,
@@ -34,7 +34,8 @@
   "newIdempotentStopAssertionSitesPerLane": 6,
   "newBoundTerminalRejectedForgedVariantsPerLane": 21,
   "newAssertionsGuardingNoFalseQueueShift": true,
-  "newQualifiedCasesPerLane": 3,
+  "newQualifiedCasesPerLane": 1,
   "testWaivers": 0,
-  "previousNativeSourceSHA256": "0C2ECD60425E54B473C311A7A574FDDB2F7D12A8C970868CF7EF982D47330513"
+  "previousNativeSourceSHA256": "0C2ECD60425E54B473C311A7A574FDDB2F7D12A8C970868CF7EF982D47330513",
+  "newAdversarialDurableIntentVariantsPerLane": 4
 }

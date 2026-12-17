@@ -770,11 +770,19 @@ async function test(name, callback) {
             isRunning:true, normalizeText,
             resolveTargetTab:async()=>({id:33}),
             inspectConversation:async()=>({
-                userCount:2,userTurnKeys:[],userTexts:['one','two'],
-                userTurnOrdinals:[],busy:false,composerText:''
+                href:'https://chatgpt.com/c/a',
+                userCount:2,userTurnKeys:['old-key-1','old-key-2'],
+                userTexts:['one','two'],userTurnOrdinals:[],
+                busy:false,composerText:''
             }),
             submissionAlreadyObserved:()=>false,
-            clickOrConfirmSubmission:async state=>{
+            clickOrConfirmSubmission:async (state,options)=>{
+                if (options.prepareOnly===true) return {
+                    prepared:true,submitted:false,clicked:false,uncertain:false,
+                    preSendStage:'COMPOSER_VERIFIED',
+                    diagnosticStages:['TEXT_VERIFIED','COMPOSER_VERIFIED']
+                };
+                assert.equal(options.verifiedOnly,true);
                 timeline.push(['click',state.submissionClickLatchedAt]);
                 return {submitted:true,userCount:3,userTurnKey:'new-key'};
             },
@@ -788,14 +796,78 @@ async function test(name, callback) {
             sleep:async()=>{}
         });
         evaluate(context,between('async function reconcileOrSubmit(', 'async function observeResponse('));
+        // Extract source-listed physical Send pipeline stages and actual
+        // stage receipt writer, not a fixture-owned permissive replacement.
+        vm.runInContext(between('const SEND_PIPELINE_STAGE_ALLOWLIST',
+            'function recordDevelopmentPageTrace('),context);
+        // Extract the actual source-owned two-phase durable intent writer.
+        vm.runInContext(between('async function commitPreparedSubmissionIntent(',
+            'async function commitSubmissionIntent('),context);
+        // Restore the explicitly mocked page boundary after the exact
+        // runtime fragment is extracted. The native persistence/owner
+        // logic itself remains real and unsuppressed.
+        context.clickOrConfirmSubmission=async (s,options)=>{
+            if(options.prepareOnly===true)return {
+                prepared:true,submitted:false,clicked:false,uncertain:false,
+                preSendStage:'COMPOSER_VERIFIED',
+                diagnosticStages:['TEXT_VERIFIED','COMPOSER_VERIFIED']
+            };
+            assert.equal(options.verifiedOnly,true);
+            timeline.push(['click',s.submissionClickLatchedAt]);
+            return {submitted:true,userCount:3,userTurnKey:'new-key'};
+        };
         const state={status:'RUNNING',phase:'SUBMITTING',tabId:33,
-            queue:['last message'],currentMessage:'last message',userTurnKeysBefore:[],userCountBefore:2};
+            runEpoch:'owner',targetUrl:'https://chatgpt.com/c/a',
+            sendAttempt:1,
+            queue:['last message'],currentMessage:'last message',
+            sourceSequence:['last message'],repeatSequence:['last message'],
+            userTurnKeysBefore:['old-key-1','old-key-2'],userCountBefore:2};
+        const before=structuredClone(state);
         await context.reconcileOrSubmit(state);
         const clickAt=timeline.findIndex(x=>x[0]==='click');
         const intentAt=timeline.findIndex(x=>x[0]==='persist' && x[1]>0);
         assert.ok(intentAt>=0 && intentAt<clickAt);
         assert.equal(state.phase,'WAITING');
         assert.equal(state.submittedUserTurnCommitted,true);
+
+        // Durability must precede an irreversible Send. Refusing the
+        // prepared-intent write cannot be interpreted as a pre-click
+        // completion and MUST NEVER enter the verified Send boundary.
+        const beforeDeniedClicks=timeline.filter(x=>x[0]==='click').length;
+        const uncommitted=structuredClone(before);
+        const predenialQueue=JSON.stringify(uncommitted.queue);
+        context.persistState=async()=>false;
+        await context.reconcileOrSubmit(uncommitted);
+        assert.equal(timeline.filter(x=>x[0]==='click').length,beforeDeniedClicks);
+        assert.equal(JSON.stringify(uncommitted.queue),predenialQueue);
+        assert.equal(uncommitted.submittedUserTurnCommitted,undefined);
+        assert.equal(uncommitted.submissionClickLatchedAt,undefined);
+        assert.notEqual(uncommitted.phase,'WAITING');
+
+        // A physically clicked turn with invalid ownership cannot become
+        // a durable user-turn acknowledgement, even if the page claims
+        // submitted:true. The original click latch stays armed for review.
+        const invalidUserTurnKeys=['fallback-turn-3','old-key-1',''];
+        for(const badKey of invalidUserTurnKeys){
+            const uncertain=structuredClone(before);
+            context.persistState=async()=>true;
+            context.clickOrConfirmSubmission=async (s,options)=>{
+                if(options.prepareOnly===true)return {
+                    prepared:true,submitted:false,clicked:false,uncertain:false,
+                    preSendStage:'COMPOSER_VERIFIED',
+                    diagnosticStages:['TEXT_VERIFIED','COMPOSER_VERIFIED']
+                };
+                assert.equal(options.verifiedOnly,true);
+                return {submitted:true,userCount:3,userTurnKey:badKey};
+            };
+            await context.reconcileOrSubmit(uncertain);
+            assert.equal(uncertain.phase,'SUBMITTING',
+                'unattributed click cannot receive WAITING credit');
+            assert.equal(uncertain.submittedUserTurnCommitted,undefined);
+            assert.ok(uncertain.submissionClickLatchedAt);
+            assert.deepEqual([...uncertain.queue],['last message']);
+        }
+
     });
 
     await test('Direct duplicate start cannot overwrite a running durable queue',async()=>{
