@@ -1,18 +1,28 @@
 {
-  "schema": "QA1167-G16-exact-source-648-unwaived-fail-closed-release-gate-v1",
+  "schema": "QA1197-G16-source-exact-ACK-and-sanitized-recovery-648-unwaived-v2",
   "actualApplicationBackgroundSHA256": "EA2CA3AC5DB595599CE665C4C27AEBE8C95B6922DDAA466F789B1B25EEDE45C2",
   "exactFixtureSHA256": {
-    "ORIGINAL": "DCE157B54C3E26527C23D8BAC6EDFD947FE344BF9103364299A7BABF81E13281",
-    "ADAPTED": "83C7A864390AB62D41D8B7A6FA175FE7D8435589462DCDD7CFD9C150A4B17C3D"
+    "ORIGINAL": "151BAD2DA759556C66734B55144B67DC825B7889920EBCDC1576E07F53C5E9D3",
+    "ADAPTED": "C193EFEDB91FAAD09C80319BDA0A29B07921E8030EC8F4FED81E80A6433B0DEE"
   },
   "casePopulationPerSuite": 324,
   "casePopulation": 648,
-  "lastIndependentPassing": 458,
-  "lastIndependentFailing": 190,
-  "lastIndependentFailureIdentities": 95,
+  "lastIndependentPassing": 462,
+  "lastIndependentFailing": 186,
+  "lastIndependentFailureIdentities": 93,
   "frozenOriginalFixtureModifiedInPlace": false,
   "testAssertionWaivers": 0,
   "testsMustAllPassToQualify": true,
   "currentRelease": "BLOCKED",
-  "installedProductionUnchanged": true
+  "installedProductionUnchanged": true,
+  "previousExactFixtureSHA256": {
+    "ORIGINAL": "DCE157B54C3E26527C23D8BAC6EDFD947FE344BF9103364299A7BABF81E13281",
+    "ADAPTED": "83C7A864390AB62D41D8B7A6FA175FE7D8435589462DCDD7CFD9C150A4B17C3D"
+  },
+  "previousPassing": 458,
+  "previousFailing": 190,
+  "additionalPassingWithoutWaivers": 4,
+  "testCasesDeleted": 0,
+  "changedRuntimeApplicationCode": false,
+  "newFixtureRationale": "Install source-exact ACK diagnostic owner in legacy isolated VM where absent; assert exact fail-closed hold reason and sanitized controller error code while preserving full queue/durable-write assertions"
 }

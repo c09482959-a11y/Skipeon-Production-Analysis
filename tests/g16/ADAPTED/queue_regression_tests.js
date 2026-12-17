@@ -212,6 +212,9 @@ function evaluate(context, ...fragments) {
     // Test-only exact-current-source dependency; no mock or weakened native checks.
     // Historical VM source extraction omitted the canonical ACK diagnostic helper
     // and would throw ReferenceError when full owner context admits read-only hold.
+    // Source-exact ACK scope dependency for legacy VM fragments. Avoid
+    // duplicating diagnostic lexical constants in full-owner test contexts.
+    vm.runInContext(between('function ackPathScope(', 'function ackPathSenderMatches('),context);
     if (context.__run3815ExactOwnerHarness === true && !context.__run3815FullAckScopeInjected) {
         vm.runInContext(between('const ACK_PATH_DIAGNOSTIC_KEY=', 'function validDispatchEvidenceRecord('),context);
         context.__run3815FullAckScopeInjected=true;
@@ -266,6 +269,12 @@ function evaluate(context, ...fragments) {
         context
     );
     for (const fragment of fragments) vm.runInContext(fragment, context);
+    // Complete native diagnostic dependencies only when the caller's
+    // full source has not already defined the lexical ACK constants.
+    if (vm.runInContext('typeof ACK_PATH_DIAGNOSTIC_KEY',context)==='undefined') {
+        vm.runInContext(between('const ACK_PATH_DIAGNOSTIC_KEY=',
+            'function validDispatchEvidenceRecord('),context);
+    }
     // Legacy injected-DOM tests were written before the locked target was
     // passed as an explicit argument. Supply the fixture's own URL, without
     // overriding any explicit target. New negative-navigation tests invoke
@@ -2897,7 +2906,7 @@ async function test(name, callback) {
             submissionAlreadyObserved:()=>false,
             persistState:async candidate=>{
                 writes++;
-                assert.match(candidate.recoveryReason,/acknowledgement is pending/);
+                assert.equal(candidate.recoveryReason,'Possible submission retained; observing original conversation only. No further Send is permitted.');
                 assert.equal(state.recoveryReason,'Original reason');
                 assert.equal(state.recoveryAttempt,2);
                 throw Error('storage refused pending Send receipt');
@@ -2974,7 +2983,7 @@ async function test(name, callback) {
             submissionAlreadyObserved:()=>false,
             persistState:async candidate=>{
                 writes++;
-                assert.match(candidate.recoveryReason,/acknowledgement is pending/);
+                assert.equal(candidate.recoveryReason,'Possible submission retained; observing original conversation only. No further Send is permitted.');
                 assert.equal(state.recoveryReason,'old pending');
                 return true;
             },
@@ -2986,7 +2995,7 @@ async function test(name, callback) {
         await ctx.reconcileOrSubmit(state);
         assert.equal(writes,1);
         assert.equal(notices,0);
-        assert.match(state.recoveryReason,/acknowledgement is pending/);
+        assert.equal(state.recoveryReason,'Possible submission retained; observing original conversation only. No further Send is permitted.');
         assert.equal(state.phase,'SUBMITTING');
         assert.deepEqual([...state.queue],['latched send','next']);
     });
@@ -3020,8 +3029,8 @@ async function test(name, callback) {
         assert.equal(notices,1);
         assert.equal(scheduled,1);
         assert.equal(state.recoveryAttempt,3);
-        assert.match(state.recoveryReason,/fault recovered/);
-        assert.equal(state.lastControllerError.message,'fault recovered');
+        assert.equal(state.recoveryReason,'Automation controller recovered from an unexpected failure.');
+        assert.equal(state.lastControllerError.message,'CONTROLLER_EXECUTION_FAILURE');
         assert.equal(state.phase,'WAITING');
     });
 
