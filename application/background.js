@@ -20085,7 +20085,24 @@ async function reconcileOrSubmit(state, ownedGeneration = null) {
         if(await yieldAtUpdateBoundary(state)) return;
         if (ownedGeneration!==null && typeof productionHealthCheckpoint==='function' && await productionHealthCheckpoint(state,ownedGeneration)) return;
         if (state.acknowledgementReviewHold===true || hasUnconfirmedLatchedOccurrence(state)) {
-            if (await retainExpiredIntentForReview(state)) await observeHeldAcknowledgement(state,ownedGeneration);
+            // The review-hold write can be refused after a physical click.
+            // Keep its uncommitted owner, queue and latch; never observe
+            // apparent completion or dispatch another Send on refusal.
+            let reviewCommitted=false;
+            try { reviewCommitted=await retainExpiredIntentForReview(state); }
+            catch (error) {
+                // A physically possible Send with no identifiable message
+                // cannot be reconstructed from queue[0]. Propagate its
+                // failed durable write to the existing error boundary;
+                // otherwise no observer could distinguish a storage failure
+                // from a safely committed unknown-Send review.
+                if (!normalizeText(state.currentMessage)) throw error;
+                if (ownsGeneration() && state.status==='RUNNING')
+                    await enterRecovery(state,
+                        'Cannot durably preserve uncertain Send review. Original click and queue remain pending.');
+                return;
+            }
+            if (reviewCommitted) await observeHeldAcknowledgement(state,ownedGeneration);
             return;
         }
         if (!normalizeText(state.currentMessage)) {
