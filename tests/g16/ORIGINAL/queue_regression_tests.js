@@ -5737,14 +5737,27 @@ async function test(name, callback) {
     await test('Unknown phase with committed user turn resumes WAITING not resend',async()=>{
         let savedPhase=null, observations=0;
         const ctx=makeContext({
-            isRunning:true,
+            isRunning:true,chrome:{},
             persistState:async candidate=>{savedPhase=candidate.phase;return true;},
             waitForResponse:async state=>{observations++;state.status='STOPPED';}
         });
         evaluate(ctx,queueRunner);
         const state={status:'RUNNING',phase:'UNRECOGNIZED',
             queue:['already sent'],currentMessage:'already sent',
-            submittedUserTurnCommitted:true,submittedUserTurnKey:'turn-123'};
+            submittedUserTurnCommitted:true,submittedUserTurnKey:'turn-123',
+            sendAttempt:1,userTurnKeysBefore:[],runEpoch:'run-1'};
+        // Reject absent physical attempt, fallback key, and duplicate pre-Send key.
+        for (const weaker of [
+            {...state,sendAttempt:0},
+            {...state,submittedUserTurnKey:'fallback-turn-forged'},
+            {...state,userTurnKeysBefore:['turn-123']}
+        ]) {
+            const rejected=ctx.classifyRecoveredQueuePhase(weaker);
+            assert.equal(rejected.phase,'SUBMITTING');
+            assert.equal(rejected.holdUnbound,true);
+        }
+        assert.equal(ctx.classifyRecoveredQueuePhase(state).phase,'WAITING');
+        assert.equal(ctx.classifyRecoveredQueuePhase(state).holdUnbound,false);
         await ctx.processQueue(state);
         assert.equal(savedPhase,'WAITING');
         assert.equal(observations,1);
