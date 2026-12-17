@@ -1,0 +1,34 @@
+{
+  "action": {
+    "default_icon": {
+      "16": "icons/icon.png",
+      "48": "icons/icon.png",
+      "128": "icons/icon.png"
+    },
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "description": "Automate ChatGPT prompts with prompt chains and queues for efficient, time-saving interactions.",
+  "host_permissions": [
+    "https://chatgpt.com/*"
+  ],
+  "icons": {
+    "16": "icons/icon.png",
+    "48": "icons/icon.png",
+    "128": "icons/icon.png"
+  },
+  "manifest_version": 3,
+  "minimum_chrome_version": "120",
+  "name": "ChatGPT Prompt Automation Queue (Fixed Unpacked)",
+  "permissions": [
+    "scripting",
+    "storage",
+    "unlimitedStorage",
+    "activeTab",
+    "alarms",
+    "offscreen"
+  ],
+  "version": "1.52.333"
+}

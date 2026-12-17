@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Skipeon Automations ChatGPT Prompt Automation</title>
+    <style>
+        /* Packaged extension pages work offline. Do not depend on remote CSS. */
+        .fas, .fab { font-style: normal; }
+        .fa-sync::before { content: "↻"; }
+        .fa-check-circle::before { content: "✓"; }
+        .fa-youtube::before { content: "▶"; }
+        .fa-twitter::before { content: "𝕏"; }
+        .fa-instagram::before { content: "◎"; }
+        .fa-globe::before { content: "🌐"; }
+        .fa-star::before { content: "★"; }
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            width: 300px;
+            height: 430px;
+            overflow: hidden;
+            background: linear-gradient(135deg, #f0f0f5 0%, #ffffff 100%);
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            padding: 15px;
+            box-sizing: border-box;
+        }
+
+        .title {
+            text-align: center;
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            margin-top: 10px;
+        }
+
+        .form-group {
+            margin-bottom: 10px;
+            position: relative;
+        }
+
+        label {
+            font-size: 14px;
+            color: #333;
+            margin-bottom: 5px;
+            display: block;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 8px;
+            font-size: 14px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            box-sizing: border-box;
+            resize: none;
+            height: 95px;
+        }
+
+        button {
+            width: 100%;
+            padding: 10px;
+            background-color: #10a37f;
+            color: #fff;
+            border: none;
+            border-radius: 5px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+            button:hover {
+                background-color: #fff;
+                color: #d9534f;
+            }
+
+        #messages-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            flex: 1;
+            background-color: #fff;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            border-radius: 5px;
+        }
+
+        #messages-list {
+            margin-top: 5px;
+            padding: 8px;
+            overflow-y: auto;
+            font-size: 13px;
+            color: #333;
+            line-height: 1.4;
+            max-height: 85px;
+            min-height: 50px;
+            width: 90%;
+        }
+
+        .button-group {
+            display: flex;
+            width: 100%;
+            justify-content: space-between;
+        }
+
+        .clear-messages-btn, .save-sequence-btn {
+            background-color: #fff;
+            border: none;
+            color: #333;
+            font-size: 9px;
+            width: 50%;
+            padding: 5px;
+        }
+
+        .input-group {
+            display: flex;
+            align-items: center;
+            background-color: #fff;
+            border-radius: 5px;
+            padding: 5px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+
+            .input-group textarea {
+                flex: 1;
+                border: none;
+                outline: none;
+            }
+
+        .button-stack {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            margin-left: 10px;
+            gap: 8px;
+        }
+
+        .add-message-btn, .var-dropdown {
+            background: linear-gradient(135deg, #09203F 0%, #537895 100%);
+            color: #fff;
+            border: none;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        .add-message-btn {
+            border-radius: 50%;
+            font-size: 20px;
+            width: 42px;
+            height: 42px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+            .add-message-btn:hover {
+                background: linear-gradient(135deg, #537895 0%, #09203F 100%);
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+                transform: translateY(-1px);
+                color: #fff; /* Ensure + stays white */
+            }
+
+        .var-dropdown {
+            width: 42px;
+            height: 24px;
+            border-radius: 5px;
+            font-size: 10px;
+            font-weight: bold;
+            background: linear-gradient(135deg, #09203F 0%, #537895 100%);
+            border: none;
+            color: #fff;
+            cursor: pointer;
+            appearance: none;
+            -webkit-appearance: none;
+            text-align: center;
+            text-align-last: center;
+            outline: none;
+            transition: all 0.3s ease;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+
+            .var-dropdown:hover {
+                background: linear-gradient(135deg, #537895 0%, #09203F 100%);
+                box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+            }
+
+            .var-dropdown option {
+                background-color: #fff;
+                color: #333;
+                text-align: left;
+            }
+
+        #send-messages {
+            background: linear-gradient(135deg, #09203F 0%, #537895 100%);
+            border-radius: 12px;
+        }
+
+            #send-messages:hover {
+                background: linear-gradient(135deg, #537895 0%, #09203F 100%);
+                box-shadow: 0 6px 14px rgba(0, 0, 0, 0.2);
+                color: #fff;
+            }
+
+        #stop-automation {
+            background: #d9534f;
+            border-radius: 12px;
+            display: none;
+            margin-top: 5px;
+            color: #fff;
+        }
+
+            #stop-automation:hover {
+                background: #c9302c;
+                color: #fff;
+                box-shadow: 0 4px 12px rgba(217, 83, 79, 0.3);
+            }
+
+        #status-indicator {
+            display: none;
+            background: #e3f2fd;
+            color: #0d47a1;
+            padding: 5px;
+            border-radius: 5px;
+            margin-bottom: 5px;
+            font-size: 11px;
+            border: 1px solid #bbdefb;
+            text-align: center;
+        }
+
+        .dropdown-container {
+            display: flex;
+            align-items: center;
+            background-color: #fff;
+            border-radius: 5px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            padding: 0 10px;
+            height: 38px;
+        }
+
+            .dropdown-container select {
+                flex: 1;
+                border: none;
+                outline: none;
+                font-size: 14px;
+                background: transparent;
+            }
+
+        .delete-sequence-btn {
+            background: none !important;
+            border: none;
+            color: #d9534f;
+            cursor: pointer;
+            font-size: 20px;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: color 0.3s;
+        }
+
+            .delete-sequence-btn:hover {
+                color: #a94442;
+                background: none !important;
+            }
+
+        .note {
+            font-size: 11px;
+            text-align: center;
+            margin: 5px 0;
+            color: #555;
+            line-height: 1.2;
+        }
+
+            .note a {
+                color: #10a37f;
+                text-decoration: none;
+            }
+
+        .social-icons {
+            text-align: center;
+            margin-top: 8px;
+        }
+
+            .social-icons a {
+                color: #555;
+                margin: 0 5px;
+                font-size: 18px;
+                transition: color 0.3s;
+            }
+
+                .social-icons a:hover {
+                    color: #10a37f;
+                }
+
+        /* Primary rows match the requested three switches and two log actions.
+           Extra development diagnostics remain available under Advanced. */
+        body { height: 544px; }
+        .dev-option-row { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; margin: 6px 0; }
+        .dev-option-row.run-options { grid-template-columns: repeat(3, minmax(0,1fr)); }
+        .dev-option-row.log-options { grid-template-columns: repeat(2, minmax(0,1fr)); }
+        .dev-option-row.advanced-options { grid-template-columns: repeat(2, minmax(0,1fr)); }
+        .dev-advanced > summary { font-size: 10px; color: #294a68; padding: 3px 0; cursor: pointer; }
+        .dev-option-row button { min-width: 0; padding: 7px 3px; font-size: 10px; line-height: 1.3;
+            border-radius: 6px; background: #e3e8ee; color: #18334e; border: 1px solid #b9c4cf; }
+        .dev-option-row button[aria-checked="true"] { background: #0d6b58; color: #fff; border-color: #075544; }
+        .dev-option-row button:focus-visible { outline: 2px solid #1552b0; outline-offset: 2px; }
+        .dev-option-row button:disabled { opacity: .5; cursor: not-allowed; }
+        #delete-dev-logs { background: #fff1ef; color: #97282b; border-color: #dbafad; }
+        #log-action-status, #self-repair-status { min-height: 13px; font-size: 10px; color: #334155; text-align: center; }
+        #self-repair-status { padding: 1px 0; }
+        #manual-sequence-name { width: 100%; box-sizing: border-box; margin: 2px 0 5px;
+            padding: 6px; border: 1px solid #abb7c1; border-radius: 5px; font-size: 12px; }
+        /* Review Prompt Styles */
+        #review-prompt {
+            display: none;
+            background: #fff9c4;
+            border: 1px solid #fbc02d;
+            padding: 10px;
+            margin-bottom: 15px;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 13px;
+        }
+
+        .review-buttons {
+            display: flex;
+            gap: 5px;
+            margin-top: 8px;
+        }
+
+        .review-buttons button {
+            padding: 5px;
+            font-size: 11px;
+            border-radius: 4px;
+        }
+
+        .rate-now { background-color: #10a37f !important; color: white !important; }
+        .rate-later { background-color: #eee !important; color: #333 !important; }
+        .rate-never { background-color: transparent !important; color: #999 !important; border: none !important; }
+        /* Isolated edit/reorder controls for durable saved prompts. */
+        #messages-list .message-item {
+            padding: 6px 0;
+            border-bottom: 1px solid #e4e4e7;
+            overflow-wrap: anywhere;
+        }
+        #messages-list .message-actions {
+            display: flex;
+            gap: 3px;
+            margin-top: 4px;
+            flex-wrap: wrap;
+        }
+        #messages-list .message-action {
+            flex: 1 0 22%;
+            min-width: 0;
+            width: auto;
+            padding: 4px 2px;
+            font-size: 10px;
+            background: #e8f6f1;
+            color: #08634c;
+        }
+        #messages-list .message-action:disabled {
+            opacity: 0.4;
+            cursor: default;
+        }
+        #messages-list .message-inline-editor {
+            height: 85px;
+            font-size: 12px;
+        }
+        /* Production live popup: keep Start/Stop visible at the actual
+           300x430 Chrome popup viewport, even with long saved queues. */
+        .container {
+            min-height: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding-bottom: 94px;
+            scrollbar-width: thin;
+        }
+        #send-messages, #stop-automation {
+            position: fixed;
+            left: 15px;
+            bottom: 12px;
+            width: calc(100% - 30px);
+            z-index: 100;
+            box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.12);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="title">Skipeon Automations</div>
+        <div id="editor-queue-count" role="status" aria-live="polite" style="font-size:12px;font-weight:600;margin:4px 0 7px">Editable prompts: 0</div>
+        <div class="dev-option-row run-options" role="group" aria-label="Run options">
+            <button type="button" id="toggle-continuous" role="switch" aria-checked="true"
+                title="Repeat all commands until Stop">Continuous: ON</button>
+            <button type="button" id="toggle-auto-names" role="switch" aria-checked="true"
+                title="Generate saved sequence names automatically">Auto names: ON</button>
+            <button type="button" id="toggle-dev-logs" role="switch" aria-checked="false"
+                title="Record diagnostic events and automatically update the selected live JSON file">Diagnostics: OFF</button>
+        </div>
+        <div class="dev-option-row log-options" role="group" aria-label="Diagnostic log files">
+            
+            <button type="button" id="export-dev-logs" title="Download a privacy-filtered Production diagnostic snapshot">Export diagnostics</button>
+            <a id="live-diagnostics" href="health.html" target="_blank" rel="noopener">Diagnostic file setup</a>
+        </div>
+        <details class="dev-advanced">
+            <summary>Advanced controls</summary>
+            <div class="dev-option-row advanced-options" role="group" aria-label="Advanced development controls">
+                <button type="button" id="toggle-self-repair" role="switch" aria-checked="true"
+                    title="Automatically submit a privacy-filtered diagnostic repair request in a separate ChatGPT maintenance tab, never the ordinary queue">Self-repair: ON</button>
+                
+            </div>
+        </details>
+        <div id="self-repair-status" role="status" aria-live="polite">Self-repair ready; normal queue is separate.</div>
+        <div id="log-action-status" role="status" aria-live="polite"></div>
+        <input id="manual-sequence-name" aria-label="Manual sequence name" type="text"
+            maxlength="100" placeholder="Name for saved sequence" style="display:none">
+        <div id="status-indicator"><i class="fas fa-sync fa-spin"></i> Automation running...</div>
+        
+        <!-- Review Prompt -->
+        <div id="review-prompt">
+            <strong>Loving the extension?</strong><br>
+            Please consider leaving a review on the Chrome Store! It helps us grow.
+            <div class="review-buttons">
+                <button class="rate-now" id="rate-now">Rate Now</button>
+                <button class="rate-later" id="rate-later">Later</button>
+                <button class="rate-never" id="rate-never">Don't show</button>
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="new-message">Enter your messages:</label>
+            <div class="input-group">
+                <textarea id="new-message" placeholder="Type message then press + button to add to messages list"></textarea>
+                <div class="button-stack">
+                    <select id="var-select" class="var-dropdown" title="Add Variable">
+                        <option value="" disabled selected>Vars</option>
+                        <option value="NEW_VAR">+ New</option>
+                    </select>
+                    <button id="add-message" class="add-message-btn">+</button>
+                </div>
+            </div>
+            <div class="note" style="font-size: 9px; text-align: left; margin-top: 4px; padding-left: 5px;">
+                Use <strong>{x}</strong> to add placeholders.
+            </div>
+        </div>
+        <div class="form-group">
+            <div id="messages-container">
+                <div id="messages-list"></div>
+                <div class="button-group">
+                    <button id="save-sequence" class="save-sequence-btn">Save Sequence</button>
+                    <button id="clear-messages" class="clear-messages-btn">Clear Messages</button>
+                </div>
+            </div>
+        </div>
+        <div class="note">Add multiple messages then save sequence for future use.</div>
+        <div class="form-group">
+            <div class="dropdown-container">
+                <select id="sequence-dropdown"><option value="" disabled selected>Save a sequence first</option></select>
+                <button id="delete-sequence" class="delete-sequence-btn">&times;</button>
+            </div>
+        </div>
+        <div class="form-group">
+            <button id="send-messages">Send Messages</button>
+            <button id="stop-automation">Stop Automation</button>
+        </div>
+    </div>
+    <script src="popup.js"></script>
+</body>
+</html>
