@@ -5225,6 +5225,17 @@ async function stopSequence(origin = null) {
                 ? Math.max(0,prior.cyclesCompleted) : 0,
             unresolvedSubmissions:[],
             archivedObservationReceipts:[],
+            // STOPPED is inert: preserve the UI warning separately from the
+            // historical no-replay anchor, without reviving Send authority.
+            requiresReview: prior?.requiresReview === true ||
+                newUncertainHistoricalReceipt ||
+                exactStoppedHistoricalReceipts.length > 0,
+            lastAttemptOutcome: newUncertainHistoricalReceipt
+                ? {kind:'STOPPED_IN_FLIGHT',recordedAt:stoppedAt}
+                : (prior?.lastAttemptOutcome || null),
+            recoveryReason: newUncertainHistoricalReceipt
+                ? 'Manual Stop preserved a potentially submitted prompt; restarting may duplicate work.'
+                : (prior?.recoveryReason || null),
             // This does not grant Send or resume authority. Retain the exact
             // source-side original possible-Send history independently of
             // a separate final storage field that may be silently lost.

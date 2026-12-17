@@ -1843,6 +1843,9 @@ async function test(name, callback) {
 
         await test('Review-required flag survives explicit Stop on an uncertain item', async () => {
         let saved;
+        const stored={automationState:{status:'ATTENTION_REQUIRED',
+            requiresReview:true,queue:['uncertain'],sourceSequence:['uncertain'],
+            lastAttemptOutcome:{kind:'UNKNOWN_INJECTION_RESULT'}}};
         const ctx=makeContext({
             isRunning:true,lockedTabId:33,stopRequestRevision:0,
             storageMutationChain:Promise.resolve(),
@@ -1851,16 +1854,29 @@ async function test(name, callback) {
             AUTOMATION_EPOCH_KEY:'automationRunEpoch',
             serializedStorageMutation:fn=>fn(),
             chrome:{storage:{local:{
-                get:async()=>({automationState:{status:'ATTENTION_REQUIRED',
-                    requiresReview:true,queue:['uncertain'],
-                    lastAttemptOutcome:{kind:'UNKNOWN_INJECTION_RESULT'}}}),
-                set:async v=>{saved=v;}
+                get:async keys=>typeof keys==='string'
+                    ? {[keys]:stored[keys]} : Array.isArray(keys)
+                    ? Object.fromEntries(keys.map(k=>[k,stored[k]]))
+                    : {...stored},
+                set:async values=>{Object.assign(stored,values);
+                    if(values.automationState?.status==='STOPPED')saved=values;}
             }}},
             stopHeartbeat:async()=>{},
             notifyPopup:()=>{}
         });
         evaluate(ctx,between('async function stopSequence(', 'function ensureExecution('));
         await ctx.stopSequence();
+        // The stopped record is inert and its independently read-back
+        // historical possible-Send evidence survives, but no Send is authorized.
+        assert.equal(stored.automationUserStop,true);
+        assert.equal(stored.automationRunEpoch,null);
+        assert.equal(stored.isRunning,false);
+        assert.equal(saved.automationState.currentMessage,undefined);
+        assert.equal(saved.automationState.stopHistoricalNoReplayAnchorRequiredV1,true);
+        assert.equal(JSON.stringify(saved.automationState.stopHistoricalNoReplayAnchorV1),
+            JSON.stringify(stored.skipeonStoppedUncertainReceiptsV1));
+        assert.equal(saved.automationState.stopPriorityIntentNonce,
+            stored.skipeonStopPriorityIntentV1.nonce);
         assert.equal(saved.automationState.requiresReview,true);
         assert.equal(saved.automationState.status,'STOPPED');
         assert.equal(saved.messages[0],'uncertain');
@@ -2422,6 +2438,7 @@ async function test(name, callback) {
         const state={status:'RUNNING',phase:'SUBMITTING',
             currentMessage:'possibly clicked',submissionClickLatchedAt:Date.now()-700,
             queue:['possibly clicked','next'],requiresReview:false};
+        const stored={automationState:state};
         const ctx=makeContext({
             isRunning:true,lockedTabId:33,stopRequestRevision:0,
             AUTOMATION_STATE_KEY:'automationState',
@@ -2429,14 +2446,29 @@ async function test(name, callback) {
             AUTOMATION_EPOCH_KEY:'automationRunEpoch',
             serializedStorageMutation:fn=>fn(),
             chrome:{storage:{local:{
-                get:async()=>({automationState:state}),
-                set:async values=>{saved=values;}
+                get:async keys=>typeof keys==='string'
+                    ? {[keys]:stored[keys]} : Array.isArray(keys)
+                    ? Object.fromEntries(keys.map(k=>[k,stored[k]]))
+                    : {...stored},
+                set:async values=>{Object.assign(stored,values);
+                    if(values.automationState?.status==='STOPPED')saved=values;}
             }}},
             stopHeartbeat:async()=>{},
             notifyPopup:()=>{}
         });
         evaluate(ctx,between('async function stopSequence(', 'async function discardStoppedQueue('));
         await ctx.stopSequence();
+        // The stopped record is inert and its independently read-back
+        // historical possible-Send evidence survives, but no Send is authorized.
+        assert.equal(stored.automationUserStop,true);
+        assert.equal(stored.automationRunEpoch,null);
+        assert.equal(stored.isRunning,false);
+        assert.equal(saved.automationState.currentMessage,undefined);
+        assert.equal(saved.automationState.stopHistoricalNoReplayAnchorRequiredV1,true);
+        assert.equal(JSON.stringify(saved.automationState.stopHistoricalNoReplayAnchorV1),
+            JSON.stringify(stored.skipeonStoppedUncertainReceiptsV1));
+        assert.equal(saved.automationState.stopPriorityIntentNonce,
+            stored.skipeonStopPriorityIntentV1.nonce);
         assert.equal(saved.automationState.requiresReview,true);
         assert.equal(saved.automationState.phase,'STOPPED');
         assert.equal(saved.automationState.lastAttemptOutcome.kind,'STOPPED_IN_FLIGHT');
@@ -2446,6 +2478,9 @@ async function test(name, callback) {
 
     await test('Stop while waiting for submitted response preserves review requirement', async()=>{
         let saved;
+        const stored={automationState:{status:'RUNNING',
+            phase:'WAITING',currentMessage:'submitted',
+            submittedUserTurnCommitted:true,queue:['submitted'],sourceSequence:['submitted']}};
         const ctx=makeContext({
             isRunning:true,lockedTabId:33,stopRequestRevision:0,
             AUTOMATION_STATE_KEY:'automationState',
@@ -2453,16 +2488,29 @@ async function test(name, callback) {
             AUTOMATION_EPOCH_KEY:'automationRunEpoch',
             serializedStorageMutation:fn=>fn(),
             chrome:{storage:{local:{
-                get:async()=>({automationState:{status:'RUNNING',
-                    phase:'WAITING',currentMessage:'submitted',
-                    submittedUserTurnCommitted:true,queue:['submitted']}}),
-                set:async values=>{saved=values;}
+                get:async keys=>typeof keys==='string'
+                    ? {[keys]:stored[keys]} : Array.isArray(keys)
+                    ? Object.fromEntries(keys.map(k=>[k,stored[k]]))
+                    : {...stored},
+                set:async values=>{Object.assign(stored,values);
+                    if(values.automationState?.status==='STOPPED')saved=values;}
             }}},
             stopHeartbeat:async()=>{},
             notifyPopup:()=>{}
         });
         evaluate(ctx,between('async function stopSequence(', 'async function discardStoppedQueue('));
         await ctx.stopSequence();
+        // The stopped record is inert and its independently read-back
+        // historical possible-Send evidence survives, but no Send is authorized.
+        assert.equal(stored.automationUserStop,true);
+        assert.equal(stored.automationRunEpoch,null);
+        assert.equal(stored.isRunning,false);
+        assert.equal(saved.automationState.currentMessage,undefined);
+        assert.equal(saved.automationState.stopHistoricalNoReplayAnchorRequiredV1,true);
+        assert.equal(JSON.stringify(saved.automationState.stopHistoricalNoReplayAnchorV1),
+            JSON.stringify(stored.skipeonStoppedUncertainReceiptsV1));
+        assert.equal(saved.automationState.stopPriorityIntentNonce,
+            stored.skipeonStopPriorityIntentV1.nonce);
         assert.equal(saved.automationState.requiresReview,true);
         assert.equal(saved.automationState.lastAttemptOutcome.kind,'STOPPED_IN_FLIGHT');
         assert.equal(saved.messages.length,1);
