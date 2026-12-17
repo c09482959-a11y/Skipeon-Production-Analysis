@@ -34,13 +34,16 @@ function currentOccurrence(s){
   typeof g.sourceUrl!=='string'||!g.sourceUrl.startsWith('https://chatgpt.com/')||
   !Number.isSafeInteger(g.sourceTabId)||g.sourceTabId<1||
   typeof g.documentId!=='string'||!g.documentId||
-  !Number.isFinite(g.clickLatchedAt)||g.clickLatchedAt<=0)return null;
+  !Number.isSafeInteger(g.clickLatchedAt)||g.clickLatchedAt<=0)return null;
+ // Every record attributed to the same physical source click must be
+ // unambiguous. Do not ignore a contradictory message or replayable twin.
  const original=s.unresolvedSubmissions.filter(x=>x&&
-  x.runEpoch===s.runEpoch&&x.replayAllowed===false&&
-  x.possibleSubmission===true&&x.message===g.sourceMessage&&
-  x.sourceTabId===g.sourceTabId&&x.sourceUrlAtSend===g.sourceUrl&&
+  x.runEpoch===g.runEpoch&&x.sourceTabId===g.sourceTabId&&
+  x.sourceUrlAtSend===g.sourceUrl&&
   x.sourceClickIntentAt===g.clickLatchedAt);
- if(original.length!==1)return null;
+ if(original.length!==1||original[0].replayAllowed!==false||
+    original[0].possibleSubmission!==true||
+    original[0].message!==g.sourceMessage)return null;
  const cohort=s.recentOccurrenceReceipts.filter(x=>x&&x.runEpoch===s.runEpoch&&x.cycle===cycle);
  if(cohort.length!==ordinal-1||!Array.from(s.recentOccurrenceReceipts).every((x,i)=>Object.hasOwn(s.recentOccurrenceReceipts,i)&&x))return null;
  for(let o=1;o<ordinal;o++){
@@ -93,6 +96,41 @@ function ownerIntact(s,p,owner){
    (k==='preparedAt'?Number.isSafeInteger(owner[k])&&owner[k]>0&&owner[k]<=p.now:
     owner[k]===expected[k])));
 }
+// QA1148: A new physical attempt cannot be admitted atop ambiguous,
+ // replayable, malformed, future-dated, or duplicated durable history.
+ // This remains a non-dispatchable protocol prototype.
+function historicalIntentLedgerSafe(attempts, now) {
+ if (!attempts || typeof attempts!=='object' || Array.isArray(attempts) ||
+     !Number.isSafeInteger(now) || now<1) return false;
+ const ids=new Set(),nonces=new Set();
+ const fields=['schema','occurrenceId','runEpoch','documentId','tabId',
+  'creationNonce','occurrenceNonce','nonce','promptDigest','suffixDigest',
+  'sourceDigest','createdAt','possibleSend','replayAllowed'];
+ for(const [key,x] of Object.entries(attempts)){
+  if(!x || typeof x!=='object' || Array.isArray(x) ||
+     Object.keys(x).length!==fields.length ||
+     fields.some(k=>!Object.hasOwn(x,k)) ||
+     x.schema!=='QA1061_PER_OCCURRENCE_ONE_USE_INTENT_V1' ||
+     typeof x.occurrenceId!=='string' || !x.occurrenceId ||
+     typeof x.runEpoch!=='string' || !x.runEpoch ||
+     typeof x.documentId!=='string' || !x.documentId ||
+     !Number.isSafeInteger(x.tabId) || x.tabId<1 ||
+     typeof x.creationNonce!=='string' || !x.creationNonce ||
+     typeof x.occurrenceNonce!=='string' || x.occurrenceNonce!==key ||
+     typeof x.nonce!=='string' || !x.nonce || x.nonce!==x.nonce.trim() ||
+     typeof x.promptDigest!=='string' || !x.promptDigest ||
+     typeof x.suffixDigest!=='string' || !x.suffixDigest ||
+     typeof x.sourceDigest!=='string' || !x.sourceDigest ||
+     !Number.isSafeInteger(x.createdAt) || x.createdAt<1 ||
+     x.createdAt>now || x.possibleSend!==true ||
+     x.replayAllowed!==false ||
+     ids.has(x.occurrenceId) || nonces.has(x.nonce))
+   return false;
+  ids.add(x.occurrenceId);
+  nonces.add(x.nonce);
+ }
+ return true;
+}
 function reserveAttempt(s,p,owner,durable){
  if(!ownerIntact(s,p,owner)||!durable||
   typeof p.attemptNonce!=='string'||!p.attemptNonce||
@@ -103,6 +141,7 @@ function reserveAttempt(s,p,owner,durable){
   durable.version!==p.expectedVersion||
   !durable.attempts||typeof durable.attempts!=='object'||
   Array.isArray(durable.attempts)||
+  !historicalIntentLedgerSafe(durable.attempts,p.now)||
   durable.stop!==false||durable.priorityStop!==null||
   durable.runEpoch!==owner.runEpoch||
   durable.epoch!==p.stopEpoch||
@@ -150,6 +189,7 @@ function terminalCredit(s,p,owner,durable,observations){
   // occurrence that can claim this nonce or physical queue ordinal.
   !durable.attempts||typeof durable.attempts!=='object'||
   Array.isArray(durable.attempts)||
+  !historicalIntentLedgerSafe(durable.attempts,p.now)||
   Object.entries(durable.attempts).some(([key,x])=>
    key!==owner.occurrenceNonce&&
    (!x||typeof x!=='object'||Array.isArray(x)||

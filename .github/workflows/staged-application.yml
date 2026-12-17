@@ -60,7 +60,7 @@ jobs:
         with:
           node-version: '24.14.0'
           cache: npm
-      - name: Qualify 160 established plus 29 adversarial cases per copy
+      - name: Qualify 160 established plus 44 adversarial cases per copy
         shell: pwsh
         run: node tests/qa132/qa132-hosted.cjs
   native-qa988-source-bound:
