@@ -102,6 +102,41 @@ try {
  assert.equal(summary.priorityNonceMatched,true);
  assert.equal(summary.externalHistoryMatched,true);
  assert.notEqual(stored.isRunning,true);
+ // A genuine popup is ephemeral. After the v4 STOPPED commit, tear down
+ // that popup and open the real toolbar action again. The reopened UI must
+ // recognize the same durable inert controller without a new Start/Send.
+ await realPopup.close();
+ const popupReopen=browser.waitForTarget(t=>t.type()!=='service_worker'&&
+  t.url()===url&&t!==popupTarget,{timeout:20000});
+ await extension.triggerAction(activePage);
+ const freshTarget=await popupReopen;
+ const freshPopup=await freshTarget.asPage();
+ assert.ok(freshPopup,'Reopened toolbar popup target unavailable');
+ freshPopup.on('pageerror',error=>pageErrors.push('reopened-popup:'+String(error)));
+ await freshPopup.waitForSelector('#status-indicator',{timeout:10000});
+ await freshPopup.waitForFunction(()=>{
+  const status=document.querySelector('#status-indicator')?.textContent||'';
+  return status.includes('Stopped; controller is inert.');
+ },{timeout:20000});
+ const reopenedMessage=await freshPopup.$eval('#status-indicator',e=>e.textContent.trim());
+ assert.ok(reopenedMessage.includes('pending prompts retained without automatic replay'));
+ const reopenedState=await freshPopup.evaluate(()=>chrome.storage.local.get([
+  'automationState','automationUserStop','skipeonStopPriorityIntentV1',
+  'skipeonStoppedUncertainReceiptsV1','isRunning']));
+ assert.equal(reopenedState.automationUserStop,true);
+ assert.equal(reopenedState.automationState?.stopResetVersion,4);
+ assert.equal(reopenedState.automationState?.status,'STOPPED');
+ assert.equal(reopenedState.automationState?.phase,'STOPPED');
+ assert.equal(reopenedState.automationState?.stopPriorityIntentNonce,
+  stored.automationState.stopPriorityIntentNonce);
+ assert.deepEqual(reopenedState.skipeonStoppedUncertainReceiptsV1,
+  stored.skipeonStoppedUncertainReceiptsV1);
+ assert.equal(reopenedState.isRunning,false);
+ console.log('ACTUAL_TOOLBAR_STOP_REOPEN_PROOF '+JSON.stringify({
+  reopenedToolbarPopup:true,version4StoppedPreserved:true,
+  exactPriorityStopNoncePreserved:true,historicalNoReplayProofPreserved:true,
+  stoppedStatusTextTruthful:true,physicalSends:0
+ }));
  const isActualChatGPTOrigin=(value)=>{
   try {return new URL(value).origin==='https://chatgpt.com';}
   catch (_) {return false;}
