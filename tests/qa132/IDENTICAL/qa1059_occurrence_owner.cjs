@@ -97,7 +97,12 @@ function reserveAttempt(s,p,owner,durable){
  if(!ownerIntact(s,p,owner)||!durable||
   typeof p.attemptNonce!=='string'||!p.attemptNonce||
   p.attemptNonce!==p.attemptNonce.trim()||
+  !Number.isSafeInteger(durable.version)||durable.version<0||
+  durable.version>=Number.MAX_SAFE_INTEGER||
+  !Number.isSafeInteger(p.expectedVersion)||
   durable.version!==p.expectedVersion||
+  !durable.attempts||typeof durable.attempts!=='object'||
+  Array.isArray(durable.attempts)||
   durable.stop!==false||durable.priorityStop!==null||
   durable.runEpoch!==owner.runEpoch||
   durable.epoch!==p.stopEpoch||
@@ -135,6 +140,9 @@ function terminalCredit(s,p,owner,durable,observations){
  if(!ownerIntact(s,p,owner)||!durable||
   durable.stop!==false||durable.priorityStop!==null||
   durable.runEpoch!==owner.runEpoch||durable.epoch!==p.stopEpoch||
+  !Number.isSafeInteger(durable.version)||durable.version<1||
+  durable.version>=Number.MAX_SAFE_INTEGER||
+  !Number.isSafeInteger(p.expectedVersion)||
   durable.version!==p.expectedVersion||
   durable.activeOwnerFingerprint!==p.ownerFingerprint||
   !Array.isArray(observations)||observations.length!==2||
@@ -145,6 +153,14 @@ function terminalCredit(s,p,owner,durable,observations){
   Object.entries(durable.attempts).some(([key,x])=>
    key!==owner.occurrenceNonce&&
    (!x||typeof x!=='object'||Array.isArray(x)||
+    x.schema!=='QA1061_PER_OCCURRENCE_ONE_USE_INTENT_V1'||
+    typeof x.nonce!=='string'||!x.nonce||
+    typeof x.occurrenceId!=='string'||!x.occurrenceId||
+    typeof x.runEpoch!=='string'||!x.runEpoch||
+    typeof x.documentId!=='string'||!x.documentId||
+    typeof x.occurrenceNonce!=='string'||x.occurrenceNonce!==key||
+    !Number.isSafeInteger(x.createdAt)||x.createdAt<1||
+    x.replayAllowed!==false||x.possibleSend!==true||
     x.nonce===p.attemptNonce||x.occurrenceId===owner.occurrenceId)))
   return null;
  const attempt=durable.attempts[owner.occurrenceNonce];
