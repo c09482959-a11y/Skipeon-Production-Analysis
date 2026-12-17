@@ -20,16 +20,19 @@ const pageErrors=[];
 try {
  browser=await puppeteer.launch({
   executablePath:process.env.CHROME_BIN,headless:false,
-  args:['--no-first-run','--disable-default-apps',
-   '--disable-extensions-except='+application,'--load-extension='+application]
+  enableExtensions:true,
+  args:['--no-first-run','--disable-default-apps']
  });
  const version=await browser.version();
  assert.ok(version.includes('159.0.8154.107'),version);
+ const activePage=await browser.newPage();
+ await activePage.goto('about:blank');
+ const extension=await browser.installExtension(application);
+ const extensionId=extension.id;
+ assert.match(extensionId,/^[a-p]{32}$/);
  const workerTarget=await browser.waitForTarget(t=>t.type()==='service_worker'&&
-  t.url().startsWith('chrome-extension://'),{timeout:45000});
- const extensionId=new URL(workerTarget.url()).hostname;
- const worker=await workerTarget.worker();
- assert.ok(worker,'Actual MV3 worker required');
+  t.url().startsWith('chrome-extension://'+extensionId+'/'),{timeout:45000});
+ assert.ok(await workerTarget.worker(),'Installed real extension MV3 worker required');
  const url='chrome-extension://'+extensionId+'/popup.html';
 
  // A popup HTML page opened as an ordinary browser tab MUST be forbidden
@@ -51,20 +54,16 @@ try {
   'Untrusted extension tab must not mutate canonical state');
  await unauthorized.close();
 
- // Ask the actual Chrome action API to open the REAL extension action
- // popup. The trusted sender must have sender.tab absent. Never relax the
- // production trustedPopupControlSender source gate.
- const openResult=await worker.evaluate(async()=>{
-  if (!chrome.action?.openPopup) return {kind:'API_UNAVAILABLE'};
-  try {await chrome.action.openPopup();return {kind:'OPENED'};}
-  catch(error) {return {kind:'OPEN_FAILED',error:String(error)};}
- });
- console.log('CHROME_ACTION_POPUP_PROBE '+JSON.stringify(openResult));
- assert.equal(openResult.kind,'OPENED','Real Chrome toolbar popup was not opened');
+ // Chrome 159 + Puppeteer 26 CDP Extensions.triggerAction emulates an
+ // actual toolbar click on the selected active page. This is different
+ // from opening popup.html as a tab or calling chrome.action.openPopup().
+ // The production trustedPopupControlSender guard is never relaxed.
+ await extension.triggerAction(activePage);
+ console.log('CDP_GENUINE_TOOLBAR_ACTION_TRIGGERED '+JSON.stringify({
+  extensionId,activePage:activePage.url()}));
  const popupTarget=await browser.waitForTarget(t=>
   t.url()===url&&t.type()!=='service_worker',{timeout:16000});
- let realPopup=await popupTarget.page?.();
- if (!realPopup && typeof popupTarget.asPage==='function') realPopup=await popupTarget.asPage();
+ let realPopup=await popupTarget.asPage();
  assert.ok(realPopup,'Actual toolbar popup target cannot be controlled');
  realPopup.on('pageerror',error=>pageErrors.push('real-popup:'+String(error)));
  await realPopup.waitForSelector('#stop-automation',{timeout:10000});
