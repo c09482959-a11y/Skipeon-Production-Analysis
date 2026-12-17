@@ -7,6 +7,7 @@ on:
       - "tests/application-hosted.mjs"
       - "tests/stop-hosted.mjs"
       - "tests/qa132/**"
+      - "tests/native-qa132/**"
       - "tests/native-qa988/**"
       - "tests/native-archive/**"
       - "tests/native-ledger/**"
@@ -65,6 +66,21 @@ jobs:
       - name: Qualify 160 established plus 44 adversarial cases per copy
         shell: pwsh
         run: node tests/qa132/qa132-hosted.cjs
+  native-qa132-browser-webcrypto:
+    name: Actual source Chrome WebCrypto QA132 occurrence parity, 114 cases (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact native source and QA132 parity fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+          cache: npm
+      - name: Prove browser-source WebCrypto matches 114 exact cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1385-hosted.cjs
   native-qa988-source-bound:
     name: Actual staged QA988 native terminal evidence, 76 paired cases (nonrelease)
     runs-on: windows-2025

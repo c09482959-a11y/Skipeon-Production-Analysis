@@ -1,6 +1,6 @@
 {
-  "schema": "QA1357-exact-source-form-requestSubmit-observed-submit-event-Stops-epochs-fixture-v12",
-  "actualApplicationBackgroundSHA256": "545616FE54A47F93B14998E1AFE79199EAE4B5914DAD9B110C493FB578F434FB",
+  "schema": "QA1385-source-exact-native-WebCrypto-QA132-bridge-v13",
+  "actualApplicationBackgroundSHA256": "63B27CA13F5B31D8222895C0C84BD4F36197AF5E2B7F1B84FD7E8B9BFCD7C0DB",
   "exactFixtureSHA256": {
     "ORIGINAL": "D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D",
     "ADAPTED": "9372478DC7999E7C6FB0A4E89CE1A02F49DF8EEE1E4EA99E9C99B7AD449A995C"
@@ -23,7 +23,7 @@
   "previousFailing": 150,
   "additionalPassingWithoutWaivers": 2,
   "testCasesDeleted": 0,
-  "changedRuntimeApplicationCode": false,
+  "changedRuntimeApplicationCode": true,
   "newFixtureRationale": "Original form-RequestSubmit case lacked captured submit-event observer, realistic noninstant long Chrome script timeout, and durable canonical tab/target/run/Send-intent owner. Exact native code requires all three and independently proves submitted user turn. Tests preserve navigation/busy/original ordering plus stop, stale epoch, missing form observer no-send.",
   "newPositiveAssertions": 30,
   "newAssertionSitesThisWave": 10,
@@ -39,5 +39,12 @@
   "previousNativeSourceSHA256": "0C2ECD60425E54B473C311A7A574FDDB2F7D12A8C970868CF7EF982D47330513",
   "newAdversarialDurableIntentVariantsPerLane": 4,
   "newAdversarialUnknownInjectionVariantsPerLane": 2,
-  "newAdversarialFormSubmissionVariantsPerLane": 3
+  "newAdversarialFormSubmissionVariantsPerLane": 3,
+  "nativeWebCryptoPortIntegratedIntoSource": true,
+  "nativeWebCryptoReadOnlyPreflightWiredToMultiPromptHold": true,
+  "nativeMultiPromptPhysicalSendAuthorized": false,
+  "nativeDurablePerOccurrenceStorageCASIntegrated": false,
+  "nativeTerminalCreditWriterIntegrated": false,
+  "previousSourceSHA256": "545616FE54A47F93B14998E1AFE79199EAE4B5914DAD9B110C493FB578F434FB",
+  "sourceRequalification": "QA1382 local G16 500/648 with 148 unchanged unwaived failure identities; QA132 440; three native suites passed; independent DC QA1384 passed 114 WebCrypto, 440 QA132, 500 G16."
 }
