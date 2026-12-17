@@ -1,6 +1,6 @@
 {
-  "schema": "QA1442-actual-boundary-Send-intake-to-physical-report-source-v16",
-  "actualApplicationBackgroundSHA256": "3DEB7A32D9A20A4B762117607723209C119FE84E331E8FF80F9513F586554F38",
+  "schema": "QA1456-browser-raw-SHA256-vs-QA132-JSON-SHA256-boundary-remediation-v17",
+  "actualApplicationBackgroundSHA256": "59EA3BC1842D4CE9F3E114856667BDB42FB95955F85CA4E2D4D6096860B4C917",
   "exactFixtureSHA256": {
     "ORIGINAL": "D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D",
     "ADAPTED": "9372478DC7999E7C6FB0A4E89CE1A02F49DF8EEE1E4EA99E9C99B7AD449A995C"
@@ -57,7 +57,7 @@
   "currentSourceFrozen1508PositiveReceipts": true,
   "currentSourceFrozen1508TargetedVMReruns": 3,
   "currentSourceSHA256": "C7DA61C47B2713E60921387527E188B3FB93045453DBA05746BC6E88DA0D48CA",
-  "sourcePreviousSHA256": "E5DF2B18860FD7ECE1934588F4B28B43DC264B76EDD7432956CA8780C2997613",
+  "sourcePreviousSHA256": "3DEB7A32D9A20A4B762117607723209C119FE84E331E8FF80F9513F586554F38",
   "G16ExactFailureIdentitiesUnchanged": true,
   "G16Passing": 500,
   "G16Unwaived": 148,
@@ -81,5 +81,14 @@
   "nativeTerminal142Passing": true,
   "nativeCAS122Passing": true,
   "nativeWebCrypto114Passing": true,
-  "isolatedQA132440Passing": true
+  "isolatedQA132440Passing": true,
+  "nativePhysicalBoundaryReportUsesRawPromptDigest": true,
+  "nativeQA132OwnerUsesJSONPromptDigest": true,
+  "nativePhysicalOwnerFullDurableReadbackRequired": true,
+  "actualBoundaryReporter96Passed": true,
+  "nativeCAS122Passed": true,
+  "terminalCredit142Passed": true,
+  "WebCrypto114Passed": true,
+  "isolatedQA132440Passed": true,
+  "frozen1508Positive": true
 }

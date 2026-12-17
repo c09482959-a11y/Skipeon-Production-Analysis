@@ -399,6 +399,11 @@ async function reserveNativeCAS(state,p) {
       check[key]?.runEpoch!==updated.runEpoch||
       check[key]?.stopEpoch!==updated.stopEpoch||
       check[key]?.activeOwnerFingerprint!==updated.activeOwnerFingerprint||
+      !check[key]?.nativeBoundOwner||
+      Object.keys(check[key].nativeBoundOwner).length!==
+       Object.keys(updated.nativeBoundOwner).length||
+      Object.entries(updated.nativeBoundOwner).some(([k,v])=>
+       check[key].nativeBoundOwner[k]!==v)||
       !check[key]?.attempts||
       // Chrome may reorder serialized JSON object keys. Sort object keys
       // recursively for the storage readback ONLY. Never weaken the
@@ -709,7 +714,12 @@ async function creditNativeCAS(state,p) {
        !Array.isArray(state.queue)||!state.queue.length||
        state.currentMessage!==state.queue[0]||
        r.epoch!==owner.runEpoch||r.tabId!==owner.tabId||
-       r.token!==owner.attemptNonce||r.digest!==owner.promptDigest||
+       r.token!==owner.attemptNonce||
+       // Browser native call SHA256(raw prompt) differs from QA132
+       // SHA256(JSON.stringify(prompt)): both must match independently.
+       typeof dispatchEvidenceDigest!=='function'||
+       await hash(state.currentMessage)!==owner.promptDigest||
+       await dispatchEvidenceDigest(state.currentMessage)!==r.digest||
        sender.documentId!==owner.documentId||
        sender.tab.windowId!==owner.windowId||
        proof.epoch!==r.epoch||proof.tabId!==r.tabId||

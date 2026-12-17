@@ -51,7 +51,7 @@ function fresh(){
  blockedFence:false,lockError:false,setError:false,postWriteThrow:false,
  changeStopAfterSet:false,changeEpochAfterSet:false,
  mutateStateOnRead:false,corruptReadback:false,queries:0,writes:0,
- sourceGuardValid:true,
+ sourceGuardValid:true,corruptBoundOwnerReadback:false,
  docOverride:null,docMissing:false,reorderReadback:false};
  const chrome={storage:{
  local:{
@@ -62,6 +62,8 @@ function fresh(){
    const result={};
    for(const k of keys)if(Object.hasOwn(f.data,k))result[k]=deep(f.data[k]);
    if(f.corruptReadback&&f.writes)result[f.key].attempts['occurrence-2'].nonce='forged';
+   if(f.corruptBoundOwnerReadback&&f.writes&&result[f.key]?.nativeBoundOwner)
+    result[f.key].nativeBoundOwner.documentId='forged-doc';
    if(f.reorderReadback&&f.writes){
     const old=result[f.key].attempts;
     const flip=x=>Object.fromEntries(Object.entries(x).reverse());
@@ -94,6 +96,7 @@ function fresh(){
  recoveryOwnerFence:()=>()=>!f.blockedFence,
  readBoundChatGPTSessionIdentity:async()=>f.account,
  verifyArchivalSourceGuard:async()=>f.sourceGuardValid,
+ dispatchEvidenceDigest:async raw=>crypto.createHash('sha256').update(raw,'utf8').digest('hex'),
  inspectConversation:async()=>{
   await new Promise(resolve=>setTimeout(resolve,5));
   return {ok:true,observerDocumentId:f.p.documentId,
@@ -135,7 +138,7 @@ async function ready(){
  const receipt={epoch:f.p.runEpoch,tabId:f.p.tabId,
   target:f.state.targetUrl,token:f.p.attemptNonce,
   intentAt:f.p.now,nativeAt:now,observedAt:now,
-  digest:ref.hash('same'),kind:'NATIVE_CALL_RETURNED',
+  digest:crypto.createHash('sha256').update('same','utf8').digest('hex'),kind:'NATIVE_CALL_RETURNED',
   method:'SEND_BUTTON_CLICK'};
  f.data.skipeonNativeBoundaryEvidenceV1={
   ...receipt,documentId:f.p.documentId};
@@ -147,6 +150,33 @@ async function ready(){
  return {f,receipt,sender,original};
 }
 (async()=>{
+await check('reserved native bound physical owner must round-trip exact before success',async()=>{
+ const f=fresh();f.corruptBoundOwnerReadback=true;
+ assert.equal(await f.native.reserveNativeCAS(f.state,f.p),null);
+ assert.equal(f.writes,1);
+ assert(f.data[f.key].attempts['occurrence-2']);
+ assert.equal(await f.native.reserveNativeCAS(f.state,f.p),null);
+ assert.equal(f.writes,1);
+});
+await check('physical browser raw prompt digest and QA132 JSON provenance must be separate',async()=>{
+ const v=await ready();
+ const rawDigest=crypto.createHash('sha256').update('same','utf8').digest('hex');
+ const jsonDigest=ref.hash('same');
+ assert.notEqual(rawDigest,jsonDigest);
+ assert.equal(v.receipt.digest,rawDigest);
+ assert.equal(v.f.data[v.f.key].nativeBoundOwner.promptDigest,jsonDigest);
+ const reported=await v.f.native.recordNativeBoundaryCAS(v.receipt,v.sender);
+ assert(reported,'Actual Chrome native boundary raw digest must be accepted');
+ assert.equal(v.f.data[v.f.key].physicalReports['occurrence-2'].promptDigest,jsonDigest);
+ assert.equal(v.f.writes,2);
+});
+await check('JSON-quoted prompt digest cannot impersonate real raw native click receipt',async()=>{
+ const v=await ready();
+ v.receipt.digest=ref.hash('same');
+ v.f.data.skipeonNativeBoundaryEvidenceV1.digest=v.receipt.digest;
+ assert.equal(await v.f.native.recordNativeBoundaryCAS(v.receipt,v.sender),null);
+ assert.equal(v.f.writes,1);
+});
 await check('actual injected native boundary source produces exactly one durable physical report',async()=>{
  const {f,receipt,sender}=await ready();
  const report=await f.native.recordNativeBoundaryCAS(receipt,sender);

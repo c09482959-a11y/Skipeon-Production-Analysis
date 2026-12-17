@@ -3,7 +3,7 @@ const fs=require('node:fs'),crypto=require('node:crypto'),
  path=require('node:path'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../..');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const SOURCE='3DEB7A32D9A20A4B762117607723209C119FE84E331E8FF80F9513F586554F38',FIXTURE='0E6DAD681C5090EF8D0289FD886C087B994A192170671BE66CC0F1C7C85EBE01',PROTO='B01FC9B3F3AA4D27E2F17F28B25FDC3FAE6380CC2800FC6664E2B64E76B60601';
+const SOURCE='59EA3BC1842D4CE9F3E114856667BDB42FB95955F85CA4E2D4D6096860B4C917',FIXTURE='FF7FC5C3B60D5610FDF143529396ED66B1784FAA922EBBC79A81C744BEE0605D',PROTO='B01FC9B3F3AA4D27E2F17F28B25FDC3FAE6380CC2800FC6664E2B64E76B60601';
 const actual=path.join(root,'application/background.js');
 const proto=path.join(root,'tests/qa132/PRIMARY/qa1059_occurrence_owner.cjs');
 assert.equal(sha(actual),SOURCE,'Actual source does not match immutable qualification candidate');
@@ -19,17 +19,17 @@ try{
    {cwd:root,encoding:'utf8',timeout:120000,maxBuffer:3*1024*1024});
   assert.equal(p.status,0,lane+' '+(p.stderr||'').slice(-1600));
   const result=JSON.parse(fs.readFileSync(out,'utf8'));
-  assert.equal(result.sourceSHA256,SOURCE);assert.equal(result.tests,45);
-  assert.equal(result.passing,45);assert.equal(result.failing,0);
+  assert.equal(result.sourceSHA256,SOURCE);assert.equal(result.tests,48);
+  assert.equal(result.passing,48);assert.equal(result.failing,0);
   assert.equal(result.physicalSends,0);assert.equal(result.dispatchAuthorized,false);
   assert(result.cases.every(c=>c.pass));
-  rows.push({lane,cases:45,passing:45,fixtureSHA256:FIXTURE,
+  rows.push({lane,cases:48,passing:48,fixtureSHA256:FIXTURE,
    receiptSHA256:sha(out)});
  }
- assert.equal(rows.reduce((n,x)=>n+x.passing,0),90);
- console.log('QA1442_NATIVE_BROWSER_BOUNDARY_REPORT_90 '+JSON.stringify({
-  schema:'QA1442-actual-Chrome-native-click-boundary-90-paired-cases-nonrelease-v1',
-  actualSourceSHA256:SOURCE,passing:90,pairedCopies:2,
+ assert.equal(rows.reduce((n,x)=>n+x.passing,0),96);
+ console.log('QA1456_NATIVE_BROWSER_RAW_DIGEST_BOUNDARY_96 '+JSON.stringify({
+  schema:'QA1442-actual-Chrome-raw-SHA256-native-boundary-96-paired-cases-nonrelease-v1',
+  actualSourceSHA256:SOURCE,passing:96,pairedCopies:2,
   oldNativeBoundaryListenerWired:true,physicalSends:0,
   QA132PhysicalSendDispatchNotWired:true,release:'BLOCKED',rows}));
 }finally{fs.rmSync(tmp,{recursive:true,force:true});}
