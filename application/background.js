@@ -17921,7 +17921,25 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                     entry.sourceTabId===guard.sourceTabId &&
                     entry.sourceUrlAtSend===guard.sourceUrl &&
                     entry.sourceClickIntentAt===guard.clickLatchedAt);
-                return matching.length!==1 ||
+                // Sparse or malformed historical entries are missing
+                // provenance, not evidence that no other click occurred.
+                // Array.from visits holes; .every on the raw sparse array
+                // would incorrectly skip those missing indices.
+                return !Array.from(s.unresolvedSubmissions).every(
+                    (entry,index)=>Object.hasOwn(s.unresolvedSubmissions,index) &&
+                    entry && typeof entry==='object' &&
+                    !Array.isArray(entry) &&
+                    typeof entry.runEpoch==='string' && entry.runEpoch &&
+                    typeof entry.message==='string' && entry.message &&
+                    Number.isSafeInteger(entry.sourceTabId) &&
+                    entry.sourceTabId>0 &&
+                    typeof entry.sourceUrlAtSend==='string' &&
+                    entry.sourceUrlAtSend.startsWith('https://chatgpt.com/') &&
+                    Number.isSafeInteger(entry.sourceClickIntentAt) &&
+                    entry.sourceClickIntentAt>0 &&
+                    typeof entry.possibleSubmission==='boolean' &&
+                    typeof entry.replayAllowed==='boolean') ||
+                    matching.length!==1 ||
                     !Object.hasOwn(matching[0],'message') ||
                     matching[0].message!==guard.sourceMessage ||
                     matching[0].possibleSubmission!==true ||
@@ -18609,7 +18627,23 @@ async function qa867PrototypeObserveNativeOnceTerminalNoAdvance(state) {
                 x.sourceTabId===archived.sourceTabId &&
                 x.sourceUrlAtSend===archived.sourceUrl &&
                 x.sourceClickIntentAt===archived.clickLatchedAt);
-            return matching.length!==1 ||
+            // Reject sparse, null and non-record history before
+            // accepting a unique archived physical click witness.
+            return !Array.from(state.unresolvedSubmissions).every(
+                (entry,index)=>Object.hasOwn(state.unresolvedSubmissions,index) &&
+                entry && typeof entry==='object' &&
+                !Array.isArray(entry) &&
+                typeof entry.runEpoch==='string' && entry.runEpoch &&
+                typeof entry.message==='string' && entry.message &&
+                Number.isSafeInteger(entry.sourceTabId) &&
+                entry.sourceTabId>0 &&
+                typeof entry.sourceUrlAtSend==='string' &&
+                entry.sourceUrlAtSend.startsWith('https://chatgpt.com/') &&
+                Number.isSafeInteger(entry.sourceClickIntentAt) &&
+                entry.sourceClickIntentAt>0 &&
+                typeof entry.possibleSubmission==='boolean' &&
+                typeof entry.replayAllowed==='boolean') ||
+                matching.length!==1 ||
                 !Object.hasOwn(matching[0],'message') ||
                 matching[0].message!==archived.sourceMessage ||
                 matching[0].possibleSubmission!==true ||

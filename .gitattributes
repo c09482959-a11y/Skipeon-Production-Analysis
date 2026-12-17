@@ -10,3 +10,4 @@ tests/native-qa988/** -text
 # Keep the full G16 legacy VM test bytes unchanged on Windows checkout.
 tests/g16/** -text
 tests/native-archive/** -text
+tests/native-ledger/** -text

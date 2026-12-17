@@ -9,6 +9,7 @@ on:
       - "tests/qa132/**"
       - "tests/native-qa988/**"
       - "tests/native-archive/**"
+      - "tests/native-ledger/**"
       - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
@@ -82,6 +83,9 @@ jobs:
       - name: Qualify actual source archive physical click uniqueness with 28 negative and positive checks
         shell: pwsh
         run: node tests/native-archive/qa1179-hosted.cjs
+      - name: Reject sparse and malformed archived Send history in two exact-source guards (52 checks)
+        shell: pwsh
+        run: node tests/native-ledger/qa1187-hosted.cjs
   staged-source-codeql:
     name: CodeQL actual staged Skipeon JavaScript
     runs-on: windows-2025
