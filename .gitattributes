@@ -1,0 +1,4 @@
+# The SHA-256 admission gate requires the exact immutable staged bytes.
+# Do not let Windows Git checkout rewrite line endings in application files.
+application/* -text
+application/** -text
