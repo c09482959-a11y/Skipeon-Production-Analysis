@@ -1,0 +1,13 @@
+{
+  "name": "skipeon-windows-chrome-infrastructure-bootstrap",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Public-safe synthetic MV3 infrastructure qualification only; not the Skipeon production application.",
+  "scripts": {
+    "test:browser": "node tests/smoke.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "26.3.0"
+  }
+}

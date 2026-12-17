@@ -1,0 +1,58 @@
+name: Windows Chrome MV3 infrastructure bootstrap (synthetic only)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-chrome-puppeteer:
+    name: Real Chrome for Testing MV3 synthetic fixture
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - name: Checkout exact public-safe scaffold
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js runtime
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+          cache: npm
+      - name: Install locked Puppeteer core
+        shell: pwsh
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Download version-pinned Chrome for Testing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '159.0.8154.107'
+          $url = "https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-win64.zip"
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\chrome-win64.zip"
+          $zipHash = (Get-FileHash "$env:RUNNER_TEMP\chrome-win64.zip" -Algorithm SHA256).Hash
+          Expand-Archive -Path "$env:RUNNER_TEMP\chrome-win64.zip" -DestinationPath "$env:RUNNER_TEMP\chrome-cft"
+          $chrome = Join-Path $env:RUNNER_TEMP 'chrome-cft\chrome-win64\chrome.exe'
+          if (!(Test-Path $chrome)) { throw 'Pinned Chrome executable missing' }
+          Write-Host "Pinned Chrome zip SHA256: $zipHash"
+          & $chrome --version
+          "CHROME_BIN=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Exercise actual Chrome MV3 service worker, popup and local test page
+        shell: pwsh
+        run: npm run test:browser
+
+  codeql-infrastructure:
+    name: Static security scan of synthetic scaffold only
+    runs-on: windows-2025
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - name: Checkout exact scaffold
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Initialize CodeQL for JavaScript
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: javascript-typescript
+      - name: Analyze checked out scaffold
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
