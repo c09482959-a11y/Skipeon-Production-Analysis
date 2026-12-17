@@ -11,3 +11,4 @@ tests/native-qa988/** -text
 tests/g16/** -text
 tests/native-archive/** -text
 tests/native-ledger/** -text
+tests/native-qa132/** -text
