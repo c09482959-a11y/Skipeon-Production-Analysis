@@ -8,6 +8,7 @@ on:
       - "tests/stop-hosted.mjs"
       - "tests/qa132/**"
       - "tests/native-qa988/**"
+      - "tests/native-archive/**"
       - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
@@ -78,6 +79,9 @@ jobs:
       - name: Qualify actual runtime native once terminal two independent observations
         shell: pwsh
         run: node tests/native-qa988/qa1139-hosted.cjs
+      - name: Qualify actual source archive physical click uniqueness with 28 negative and positive checks
+        shell: pwsh
+        run: node tests/native-archive/qa1179-hosted.cjs
   staged-source-codeql:
     name: CodeQL actual staged Skipeon JavaScript
     runs-on: windows-2025

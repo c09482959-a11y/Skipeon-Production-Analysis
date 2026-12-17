@@ -17910,14 +17910,23 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
             typeof guard.documentId!=='string' || !guard.documentId ||
             !Number.isFinite(guard.clickLatchedAt) ||
             !Array.isArray(s.unresolvedSubmissions) ||
-            s.unresolvedSubmissions.filter(entry=>
-                entry && entry.runEpoch===request.runEpoch &&
-                entry.message===guard.sourceMessage &&
-                entry.sourceTabId===guard.sourceTabId &&
-                entry.sourceUrlAtSend===guard.sourceUrl &&
-                entry.sourceClickIntentAt===guard.clickLatchedAt &&
-                entry.possibleSubmission===true &&
-                entry.replayAllowed===false).length!==1 ||
+            // One physical click may have exactly one original record.
+            // Do not filter out a contradictory message, replayable twin,
+            // or altered possible-Send flag before checking uniqueness.
+            (() => {
+                const matching=s.unresolvedSubmissions.filter(entry=>
+                    entry && typeof entry==='object' &&
+                    !Array.isArray(entry) &&
+                    entry.runEpoch===request.runEpoch &&
+                    entry.sourceTabId===guard.sourceTabId &&
+                    entry.sourceUrlAtSend===guard.sourceUrl &&
+                    entry.sourceClickIntentAt===guard.clickLatchedAt);
+                return matching.length!==1 ||
+                    !Object.hasOwn(matching[0],'message') ||
+                    matching[0].message!==guard.sourceMessage ||
+                    matching[0].possibleSubmission!==true ||
+                    matching[0].replayAllowed!==false;
+            })() ||
             !rollover ||
             rollover.creationReceiptNonce!==request.creationReceiptNonce ||
             rollover.newTabId!==request.tabId ||
@@ -18592,15 +18601,19 @@ async function qa867PrototypeObserveNativeOnceTerminalNoAdvance(state) {
         !archived.sourceMessage ||
         !Array.isArray(state.unresolvedSubmissions) ||
         (() => {
+            // Contradictory records for the same physical click are
+            // competing provenance even when they deny Send or replay.
             const matching=state.unresolvedSubmissions.filter(x=>x &&
-                x.possibleSubmission===true && x.replayAllowed===false &&
+                typeof x==='object' && !Array.isArray(x) &&
                 x.runEpoch===archived.runEpoch &&
                 x.sourceTabId===archived.sourceTabId &&
                 x.sourceUrlAtSend===archived.sourceUrl &&
                 x.sourceClickIntentAt===archived.clickLatchedAt);
             return matching.length!==1 ||
                 !Object.hasOwn(matching[0],'message') ||
-                matching[0].message!==archived.sourceMessage;
+                matching[0].message!==archived.sourceMessage ||
+                matching[0].possibleSubmission!==true ||
+                matching[0].replayAllowed!==false;
         })())
         return null;
     const expectedPrompt=state.queue[0];
