@@ -6,6 +6,8 @@ on:
       - "application/**"
       - "tests/application-hosted.mjs"
       - "tests/stop-hosted.mjs"
+      - "tests/qa132/**"
+      - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
   workflow_dispatch:
@@ -45,6 +47,21 @@ jobs:
       - name: Prove Manual Stop v4 and preserved canonical no-replay evidence in real browser
         shell: pwsh
         run: node tests/stop-hosted.mjs
+  qa132-owner-contract:
+    name: QA132 isolated one-use ownership and anti-replay contract (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact staged source plus paired QA132 fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js to native Chrome test runtime
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+          cache: npm
+      - name: Qualify old 160 plus seven newly closed negative cases per copy
+        shell: pwsh
+        run: node tests/qa132/qa132-hosted.cjs
   staged-source-codeql:
     name: CodeQL actual staged Skipeon JavaScript
     runs-on: windows-2025

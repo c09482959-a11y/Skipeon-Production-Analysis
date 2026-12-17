@@ -2,3 +2,6 @@
 # Do not let Windows Git checkout rewrite line endings in application files.
 application/* -text
 application/** -text
+
+# Retain the exact SHA-bound QA132 fixture bytes on Windows.
+tests/qa132/** -text
