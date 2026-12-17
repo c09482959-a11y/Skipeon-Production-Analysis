@@ -1220,13 +1220,41 @@ async function test(name, callback) {
                 set:async()=>{}
             }}}
         });
+        ctx.TextEncoder=TextEncoder;
+        ctx.crypto={subtle:webcrypto.subtle,randomUUID:()=> 'test-run-epoch'};
         evaluate(ctx,queueRunner);
+        const responseStartedAt=Date.now()-5000;
         const s={
             status:'RUNNING',phase:'WAITING',runEpoch:'run-1',schema:5,
+            tabId:33,targetUrl:'https://chatgpt.com/c/a',
+            responseStartedAt,sendAttempt:1,submittedUserTurnKey:'physical-user-key-1',
+            userTurnKeysBefore:[],
             queue:['already completed'],currentMessage:'already completed',
+            repeatSequence:['already completed'],sourceSequence:['already completed'],
+            cyclesCompleted:0,cycleReceiptSchema:1,currentCycleVerifiedResponses:0,
+            currentCycleUnresolved:0,repeatContinuously:false,
             submittedUserTurnCommitted:true,
-            lastAttemptOutcome:{kind:'RESPONSE',signature:'verified'}
+            lastAttemptOutcome:{kind:'RESPONSE',signature:'verified',
+                runEpoch:'run-1',sourceTabId:33,targetUrl:'https://chatgpt.com/c/a',
+                responseStartedAt,observedAt:Date.now()-1000,sendAttempt:1,
+                submittedUserTurnKey:'physical-user-key-1'}
         };
+        assert.equal(ctx.terminalOutcomeMatchesOccurrence(s,s.lastAttemptOutcome),true);
+        // A restored terminal marker must not credit any foreign physical Send.
+        const forgedSnapshots=[
+            {...s,sendAttempt:0},
+            {...s,submittedUserTurnKey:'fallback-turn-forged'},
+            {...s,userTurnKeysBefore:['physical-user-key-1']},
+            {...s,runEpoch:'foreign-epoch'},
+            {...s,tabId:91},
+            {...s,targetUrl:'https://chatgpt.com/c/foreign'},
+            {...s,responseStartedAt:s.responseStartedAt+100},
+            {...s,lastAttemptOutcome:{...s.lastAttemptOutcome,submittedUserTurnKey:'foreign-key'}},
+            {...s,lastAttemptOutcome:{...s.lastAttemptOutcome,observedAt:Date.now()+30000}},
+            {...s,lastAttemptOutcome:{...s.lastAttemptOutcome,kind:'ERROR'}}
+        ];
+        for (const forged of forgedSnapshots)
+            assert.equal(ctx.terminalOutcomeMatchesOccurrence(forged,forged.lastAttemptOutcome),false);
         await ctx.processQueue(s);
         assert.equal(observed,0);
         assert.equal(s.queue.length,0);
@@ -1319,15 +1347,47 @@ async function test(name, callback) {
         let deferred=0;
         const ctx=makeContext({
             isRunning:true,
-            waitForResponse:async(s)=>{s.lastAttemptOutcome={kind:'ERROR',text:'Task failed'};},
+            waitForResponse:async(s)=>{s.lastAttemptOutcome={
+                kind:'ERROR',text:'Task failed',runEpoch:s.runEpoch,
+                sourceTabId:s.tabId,targetUrl:s.targetUrl,
+                responseStartedAt:s.responseStartedAt,observedAt:Date.now()-1000,
+                sendAttempt:s.sendAttempt,submittedUserTurnKey:s.submittedUserTurnKey
+            };},
             deferUnconfirmedSubmission:async(s,k)=>{
                 deferred++;s.unresolvedSubmissions=[{message:s.queue[0],kind:k}];
                 s.queue.shift();s.status='STOPPED';return true;
             }
         });
         evaluate(ctx,queueRunner);
+        const responseStartedAt=Date.now()-5000;
         const s={status:'RUNNING',phase:'WAITING',
+            runEpoch:'run-error',tabId:33,targetUrl:'https://chatgpt.com/c/a',
+            responseStartedAt,sendAttempt:1,submittedUserTurnKey:'physical-error-turn',
+            userTurnKeysBefore:[],currentMessage:'may have side effects',
             queue:['may have side effects','next'],submittedUserTurnCommitted:true};
+        const exactErrorProof={
+            kind:'ERROR',runEpoch:s.runEpoch,sourceTabId:s.tabId,
+            targetUrl:s.targetUrl,responseStartedAt:s.responseStartedAt,
+            observedAt:Date.now()-1000,sendAttempt:s.sendAttempt,
+            submittedUserTurnKey:s.submittedUserTurnKey
+        };
+        assert.equal(ctx.terminalOutcomeMatchesOccurrence(s,exactErrorProof,'ERROR'),true);
+        const foreignErrors=[
+            {...s,tabId:99},
+            {...s,runEpoch:'foreign-run'},
+            {...s,targetUrl:'https://chatgpt.com/c/foreign'},
+            {...s,sendAttempt:0},
+            {...s,submittedUserTurnKey:'fallback-turn-lying'},
+            {...s,userTurnKeysBefore:['physical-error-turn']},
+            {...s,responseStartedAt:s.responseStartedAt+100},
+            {...s,submittedUserTurnKey:'another-turn'},
+            {...s,lastAttemptOutcome:exactErrorProof,
+                submittedUserTurnKey:'physical-error-turn',sendAttempt:2}
+        ];
+        for (const foreign of foreignErrors)
+            assert.equal(ctx.terminalOutcomeMatchesOccurrence(foreign,exactErrorProof,'ERROR'),false);
+        assert.equal(ctx.terminalOutcomeMatchesOccurrence(s,{
+            ...exactErrorProof,observedAt:Date.now()+30000},'ERROR'),false);
         await ctx.processQueue(s);
         assert.equal(deferred,1);
         assert.equal(s.queue[0],'next');
