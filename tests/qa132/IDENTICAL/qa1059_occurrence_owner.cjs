@@ -20,7 +20,11 @@ function currentOccurrence(s){
   s.submittedUserTurnCommitted===true||Boolean(s.submittedUserTurnKey)||
   !denseStrings(s.repeatSequence)||!denseStrings(s.queue)||
   !safeEqual(s.queue,s.repeatSequence.slice(s.repeatSequence.length-s.queue.length))||
-  !Array.isArray(s.unresolvedSubmissions)||!Array.isArray(s.recentOccurrenceReceipts))
+  !Array.isArray(s.unresolvedSubmissions)||!Array.isArray(s.recentOccurrenceReceipts)||
+  // A sparse original Send ledger is missing history, not empty evidence.
+  !Array.from(s.unresolvedSubmissions).every((x,i)=>
+   Object.hasOwn(s.unresolvedSubmissions,i)&&x&&
+   typeof x==='object'&&!Array.isArray(x)))
   return null;
  const cycle=s.cyclesCompleted+1,ordinal=s.repeatSequence.length-s.queue.length+1;
  if(ordinal<2||ordinal>s.repeatSequence.length)return null;
@@ -133,8 +137,17 @@ function terminalCredit(s,p,owner,durable,observations){
   durable.runEpoch!==owner.runEpoch||durable.epoch!==p.stopEpoch||
   durable.version!==p.expectedVersion||
   durable.activeOwnerFingerprint!==p.ownerFingerprint||
-  !Array.isArray(observations)||observations.length!==2)return null;
- const attempt=durable.attempts?.[owner.occurrenceNonce];
+  !Array.isArray(observations)||observations.length!==2||
+  // The intent ledger must be an object and may never contain a second
+  // occurrence that can claim this nonce or physical queue ordinal.
+  !durable.attempts||typeof durable.attempts!=='object'||
+  Array.isArray(durable.attempts)||
+  Object.entries(durable.attempts).some(([key,x])=>
+   key!==owner.occurrenceNonce&&
+   (!x||typeof x!=='object'||Array.isArray(x)||
+    x.nonce===p.attemptNonce||x.occurrenceId===owner.occurrenceId)))
+  return null;
+ const attempt=durable.attempts[owner.occurrenceNonce];
  if(!attempt||attempt.schema!=='QA1061_PER_OCCURRENCE_ONE_USE_INTENT_V1'||
   attempt.occurrenceId!==owner.occurrenceId||
   attempt.runEpoch!==owner.runEpoch||
@@ -162,13 +175,14 @@ function terminalCredit(s,p,owner,durable,observations){
    o.userTurnKey!==o.userTurnKey.trim()||
    /^fallback-turn-/i.test(o.userTurnKey)||
    typeof o.assistantSignature!=='string'||!o.assistantSignature||
-   !Number.isFinite(o.observedAt)||o.observedAt<attempt.createdAt||
+   !Number.isSafeInteger(o.observedAt)||o.observedAt<attempt.createdAt||
    o.observedAt>p.now||o.terminalConfirmed!==true||
    o.originalSourceStillQuarantined!==true)return null;
  }
  if(observations[0].userTurnKey!==observations[1].userTurnKey||
   observations[0].assistantSignature!==observations[1].assistantSignature||
-  observations[0].observedAt>observations[1].observedAt||
+  observations[0]===observations[1]||
+  observations[0].observedAt>=observations[1].observedAt||
   // Each physical turn can certify exactly one queue occurrence.
   // Reject a key already retained in immutable occurrence history.
   s.recentOccurrenceReceipts.some(r=>r&&r.userTurnKey===observations[0].userTurnKey))

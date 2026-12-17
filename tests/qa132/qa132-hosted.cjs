@@ -10,9 +10,10 @@ const cp=require('node:child_process');
 const root=path.resolve(__dirname);
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
 const BG='AEA1E4DBE07F0A8291EDEBE5EB8B3B66D929F7990F848AA9F80DD39C8A3C7C72';
-const PROTO='1100A388DB01ED2E916BF4A96F084593CE56A2F182443C83393825FBCA632BE9';
+const PROTO='FDAC666B5D118E5325433D509CEB77C8A3A3DD14946F71B48D22E7816CC76921';
 const LEGACY='EB8D643B2EBB739B8508363506AD3886F476F9D12CB7C01B03CF9807CB137B85';
 const NEGATIVE='8D2665D3594F83D81E8E3E918670D7FDFFC270B2487F0A0D37EE1AD93F1AC786';
+const TERMINAL='67891BBEBA7A428D931B036AEB7F55FA09871BC1BD32FAB755BD854FC1B50E29';
 const source=path.resolve('application','background.js');
 assert.equal(sha(source),BG,'Application source mismatch');
 const rows=[];
@@ -25,13 +26,17 @@ try {
   const owner=path.join(dir,'qa1059_occurrence_owner.cjs');
   const legacy=path.join(dir,'qa1059_ownership_tests.cjs');
   const negative=path.join(dir,'qa1102_negative8.cjs');
+  const terminal=path.join(dir,'qa1110_terminal8.cjs');
   assert.equal(sha(owner),PROTO,'QA132 owner source SHA mismatch');
   assert.equal(sha(legacy),LEGACY,'QA132 exact 160-test source SHA mismatch');
   assert.equal(sha(negative),NEGATIVE,'QA132 negative harness SHA mismatch');
+  assert.equal(sha(terminal),TERMINAL,'QA132 terminal adversarial harness SHA mismatch');
   const one=path.join(tmp,lane+'-160.json'),two=path.join(tmp,lane+'-8.json');
+  const three=path.join(tmp,lane+'-terminal8.json');
   const jobs=[
    {label:'established160',args:[legacy,source,one],target:one,population:160},
    {label:'negative8',args:[negative,owner,two],target:two,population:8},
+   {label:'terminal8',args:[terminal,owner,three],target:three,population:8},
   ];
   for(const job of jobs){
    const run=cp.spawnSync(process.execPath,job.args,{
@@ -42,7 +47,8 @@ try {
    const result=JSON.parse(fs.readFileSync(job.target,'utf8'));
    assert.equal(result.passing,job.population,job.label+' failures in '+lane);
    assert.equal(result.failed??result.failing,0);
-   assert.equal(result.sourceSHA256??result.sourcePrototypeSHA256,job.label==='established160'?BG:PROTO);
+   assert.equal(result.sourceSHA256??result.sourcePrototypeSHA256??result.prototypeSHA256,
+     job.label==='established160'?BG:PROTO);
    assert.equal(result.prototypeSHA256??result.sourcePrototypeSHA256,PROTO);
    assert.equal(result.caseCount??result.population,job.population);
    assert.equal(result.sourceWiredIntoApplication??false,false);
@@ -50,17 +56,18 @@ try {
    assert.equal(result.rows?.length??result.cases?.length,job.population);
    assert.ok((result.rows??result.cases).every(x=>x.pass));
    rows.push({lane,suite:job.label,population:job.population,passing:job.population,
-    fixtureSHA256:sha(job.label==='established160'?legacy:negative),
+    fixtureSHA256:sha(job.label==='established160'?legacy:
+      job.label==='negative8'?negative:terminal),
     ownerSourceSHA256:sha(owner),appSourceSHA256:BG});
   }
  }
- assert.equal(rows.length,4);
- assert.equal(rows.reduce((n,r)=>n+r.passing,0),336);
+ assert.equal(rows.length,6);
+ assert.equal(rows.reduce((n,r)=>n+r.passing,0),352);
  console.log('QA132_HOSTED_NONDISPATCHABLE_IDENTITY_PROOF '+JSON.stringify({
-  schema:'QA1105-exact-source-paired-QA132-identity-and-replay-negatives-v1',
+  schema:'QA1113-exact-source-QA132-physical-terminal-nonce-durable-history-352-v1',
   sourceSHA256:BG,prototypeSHA256:PROTO,pairedCopies:2,
-  sourceExactEstablishedCases:320,redGreenNewNegativeCases:16,
-  totalCasesPassing:336,physicalAuthenticatedSends:0,installed:false,
+  sourceExactEstablishedCases:320,redGreenNewNegativeCases:32,
+  totalCasesPassing:352,physicalAuthenticatedSends:0,installed:false,
   sourceWiredIntoExtension:false,dispatchAuthorized:false,
   caseGroups:rows,QA132:'CRITICAL_OPEN_NOT_NATIVE_SEND_INTEGRATED',
   G17:'BLOCKED',G18:'BLOCKED',release:'BLOCKED'
