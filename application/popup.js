@@ -232,8 +232,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     // A modern acknowledgement hold is an observation-only Start contract.
     // Keep the background as the sole mutation and dispatch authority.
-    function resetControllerStatus() {
-        return 'Stopped; controller reset. No pending or unresolved Sends. Saved sequences retained. Start begins a new run of the selected sequence.';
+    function resetControllerStatus(state) {
+        const pending = Array.isArray(state?.queue) ? state.queue.length : 0;
+        return 'Stopped; controller is inert. ' + pending +
+            ' pending prompts retained without automatic replay. ' +
+            'Any uncertain Send history remains protected. Saved sequences retained. ' +
+            'A separate manual Start is required.';
     }
     function resetEditableMessages(data) {
         if (Array.isArray(data.messages)) return [...data.messages];
@@ -354,13 +358,15 @@ document.addEventListener('DOMContentLoaded', function () {
                 statusIndicator.textContent += sendPipelineStatus(data.automationState);
 
             } else if (data.automationUserStop === true &&
-                data.automationState?.stopResetVersion === 3) {
+                data.automationState?.stopResetVersion === 4 &&
+                data.automationState?.stopHistoricalNoReplayAnchorRequiredV1 === true &&
+                Array.isArray(data.automationState?.stopHistoricalNoReplayAnchorV1)) {
                 messages = resetEditableMessages(data);
                 updateSequenceDropdown(selected, false);
                 updateMessagesList();
                 attentionReviewPending = false;
                 toggleUI(false);
-                statusIndicator.textContent = resetControllerStatus();
+                statusIndicator.textContent = resetControllerStatus(data.automationState);
                 statusIndicator.style.display = 'block';
                 statusIndicator.style.background = '#fff8e1';
                 statusIndicator.style.color = '#6d4c00';
@@ -539,11 +545,13 @@ document.addEventListener('DOMContentLoaded', function () {
                     ? '#fff8e1' : '#e3f2fd';
                 statusIndicator.style.color = safetyPause || state.recoveryReason
                     ? '#6d4c00' : '#0d47a1';
-            } else if (data.automationUserStop === true && state?.stopResetVersion === 3) {
+            } else if (data.automationUserStop === true && state?.stopResetVersion === 4 &&
+                state?.stopHistoricalNoReplayAnchorRequiredV1 === true &&
+                Array.isArray(state?.stopHistoricalNoReplayAnchorV1)) {
                 messages = resetEditableMessages(data);
                 updateMessagesList();
                 attentionReviewPending = false;
-                statusIndicator.textContent = resetControllerStatus();
+                statusIndicator.textContent = resetControllerStatus(state);
                 statusIndicator.style.background = '#fff8e1';
                 statusIndicator.style.color = '#6d4c00';
             } else if (state && state.status === 'STOPPED') {
@@ -952,18 +960,28 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             const stored = await chrome.storage.local.get([
-                'automationState','automationUserStop','messages','sequences','selectedSequence'
+                'automationState','automationUserStop','messages','sequences','selectedSequence',
+                'skipeonStopPriorityIntentV1','skipeonStoppedUncertainReceiptsV1'
             ]);
             if (stored.automationUserStop !== true ||
-                stored.automationState?.stopResetVersion !== 3 ||
+                stored.automationState?.stopResetVersion !== 4 ||
                 stored.automationState.status !== 'STOPPED' ||
-                stored.automationState.queue?.length !== 0)
-                throw new Error('Blank controller reset was not verified.');
+                stored.automationState.phase !== 'STOPPED' ||
+                !Array.isArray(stored.automationState.queue) ||
+                stored.automationState.stopHistoricalNoReplayAnchorRequiredV1 !== true ||
+                !Array.isArray(stored.automationState.stopHistoricalNoReplayAnchorV1) ||
+                !Array.isArray(stored.skipeonStoppedUncertainReceiptsV1) ||
+                JSON.stringify(stored.automationState.stopHistoricalNoReplayAnchorV1) !==
+                    JSON.stringify(stored.skipeonStoppedUncertainReceiptsV1) ||
+                !stored.automationState.stopPriorityIntentNonce ||
+                stored.skipeonStopPriorityIntentV1?.nonce !==
+                    stored.automationState.stopPriorityIntentNonce)
+                throw new Error('Durable STOPPED controller postimage was not verified.');
             messages = resetEditableMessages(stored);
             updateMessagesList();
             attentionReviewPending = false;
             toggleUI(false);
-            statusIndicator.textContent = resetControllerStatus();
+            statusIndicator.textContent = resetControllerStatus(stored.automationState);
             statusIndicator.style.display = 'block';
             statusIndicator.style.background = '#fff8e1';
             statusIndicator.style.color = '#6d4c00';

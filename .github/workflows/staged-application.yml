@@ -41,6 +41,9 @@ jobs:
       - name: Test actual staged extension in clean unsignin Chrome
         shell: pwsh
         run: node tests/application-hosted.mjs
+      - name: Prove Manual Stop v4 and preserved canonical no-replay evidence in real browser
+        shell: pwsh
+        run: node tests/stop-hosted.mjs
   staged-source-codeql:
     name: CodeQL actual staged Skipeon JavaScript
     runs-on: windows-2025
