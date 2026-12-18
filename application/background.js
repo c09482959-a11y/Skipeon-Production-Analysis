@@ -1446,7 +1446,7 @@ function recordDevelopmentTurnEvent(candidate, code, disposition, metrics = null
     return true;
 }
 
-async function persistState(state, running = true) {
+async function persistState(state, running = true, queueAdvanceRequiresStopProof = false) {
     // Capture the complete requested owner at API entry, before waiting
     // for the exclusive cross-context lock or any asynchronous storage I/O.
     // No awaited writer may rebase itself onto a changed local Stop/run/
@@ -2106,6 +2106,14 @@ async function persistState(state, running = true) {
                 state.phase = 'STOPPED';
                 return false;
             }
+            // Even a cached no-op may complete after emergency Stop.
+            if (queueAdvanceRequiresStopProof &&
+                !await exactReadyPostwriteOwner(state, () =>
+                    durableStateFingerprint(state,effectiveRunning) ===
+                        requestedFingerprint)) {
+                lastPersistenceGate='QUEUE_ADVANCE_NOOP_STOP_OWNER_REVOKED';
+                return false;
+            }
             return true;
         }
 
@@ -2192,6 +2200,17 @@ async function persistState(state, running = true) {
         // Never let an optional diagnostic write authorize or block Send.
         if (state.developmentDiagnosticsEnabled === true)
             queueDevelopmentTurnFileMirror(state);
+        // The queue-advance transaction owns progress, repeat accounting
+        // and the next potentially physical Send. Do not return a success
+        // from the final storage commit until both local Stop controls and
+        // the independently durable emergency session fence are re-read.
+        if (queueAdvanceRequiresStopProof &&
+            !await exactReadyPostwriteOwner(state, () =>
+                durableStateFingerprint(state,effectiveRunning) ===
+                    requestedFingerprint)) {
+            lastPersistenceGate='QUEUE_ADVANCE_POSTWRITE_STOP_OWNER_REVOKED';
+            return false;
+        }
         return effectiveRunning;
     });
 }
@@ -16107,7 +16126,7 @@ async function commitNextQueuedOccurrence(state, deferred = null) {
     if (!stillOccurrenceOwner()) return false;
     let committed;
     try {
-        committed = await persistState(next, true);
+        committed = await persistState(next, true, true);
     } catch (error) {
         // Original queue and its click evidence remain unmodified.
         throw error;
