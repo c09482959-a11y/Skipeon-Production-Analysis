@@ -1,0 +1,59 @@
+{
+  "schema": "qa1617-saved-sequence-source-exact-validated-selection-v1",
+  "previousPopupSHA256": "BA7DB0AEF13C1C21A61D8A629E34F9F27CCAEFCCD02C8DBAD219C662ECED964F",
+  "newPopupSHA256": "C90A9B8B99F87AC901375D059DABAA455531EB3853B050B38257074DDB84EA12",
+  "replacements": [
+    {
+      "before": "    let savedSequences = {};",
+      "after": "    /** @type {Record<string, unknown>} */\n    let savedSequences = {};"
+    },
+    {
+      "before": "    function resetEditableMessages(data) {\n        if (Array.isArray(data.messages)) return [...data.messages];\n        const selected = data.sequences && data.sequences[data.selectedSequence];\n        return Array.isArray(selected) ? [...selected] : [];\n    }",
+      "after": "    function resetEditableMessages(data) {\n        if (Array.isArray(data.messages)) return [...data.messages];\n        const selected = validSavedSequence(data.selectedSequence);\n        return selected === null ? [] : [...selected];\n    }"
+    },
+    {
+      "before": "    // Initial Sync and Listener",
+      "after": "    // Stored named sequences are untrusted. An invalid entry stays in the\n    // original storage for inspection, but cannot be selected or submitted.\n    /** @param {unknown} name @returns {string[] | null} */\n    function validSavedSequence(name) {\n        if (typeof name !== 'string' ||\n            !Object.prototype.hasOwnProperty.call(savedSequences, name))\n            return null;\n        const sequence = savedSequences[name];\n        return Array.isArray(sequence) &&\n            sequence.every(value => typeof value === 'string' && value.trim())\n            ? sequence : null;\n    }\n\n    // Initial Sync and Listener"
+    },
+    {
+      "before": "            if (data.sequences) savedSequences = data.sequences;",
+      "after": "            if (data.sequences && typeof data.sequences === 'object' &&\n                !Array.isArray(data.sequences))\n                savedSequences = Object.fromEntries(Object.entries(data.sequences));"
+    },
+    {
+      "before": "            const names = Object.keys(savedSequences);",
+      "after": "            const names = Object.keys(savedSequences)\n                .filter(name => validSavedSequence(name) !== null);"
+    },
+    {
+      "before": "                data.selectedSequence && savedSequences[data.selectedSequence]",
+      "after": "                validSavedSequence(data.selectedSequence) !== null"
+    },
+    {
+      "before": "                    ? [...data.messages] : [...savedSequences[selected]];",
+      "after": "                    ? [...data.messages] : [...(validSavedSequence(selected) || [])];"
+    },
+    {
+      "before": "        const names = Object.keys(savedSequences);",
+      "after": "        const names = Object.keys(savedSequences)\n            .filter(name => validSavedSequence(name) !== null);"
+    },
+    {
+      "before": "            selectedName && savedSequences[selectedName]",
+      "after": "            validSavedSequence(selectedName) !== null"
+    },
+    {
+      "before": "                messages = [...savedSequences[selected]];",
+      "after": "                messages = [...(validSavedSequence(selected) || [])];"
+    },
+    {
+      "before": "        if (this.value && savedSequences[this.value]) {",
+      "after": "        const selection = validSavedSequence(this.value);\n        if (selection !== null) {"
+    },
+    {
+      "before": "            messages = [...savedSequences[this.value]];",
+      "after": "            messages = [...selection];"
+    }
+  ],
+  "immutableSourceReconstructionRequired": true,
+  "rawInvalidStorageEntriesPreservedNotOverwrittenOnRead": true,
+  "noSelectedInvalidSequenceLoaded": true,
+  "frozenG16FixtureBodiesUnchanged": true
+}

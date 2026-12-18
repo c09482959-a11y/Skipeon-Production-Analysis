@@ -4,8 +4,17 @@ crypto=require('node:crypto'),vm=require('node:vm');
 const root=path.resolve(__dirname,'../..');
 const m=require('./qa1607_canonical_edit_jsdoc_manifest.json');
 const guard=require('./qa1612_source_guard_manifest.json');
-const latest=fs.readFileSync(path.join(root,'application/popup.js'),'utf8');
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex').toUpperCase();
+const upstream=require('./qa1617_source_selection_manifest.json');
+const latestSource=fs.readFileSync(path.join(root,'application/popup.js'),'utf8');
+assert.equal(sha(latestSource),upstream.newPopupSHA256);
+let sourceNow=latestSource;
+for(const {before,after} of [...upstream.replacements].reverse()){
+ assert.equal(sourceNow.split(after).length-1,1,'new source change must be unique');
+ sourceNow=sourceNow.replace(after,before);
+}
+assert.equal(sha(sourceNow),upstream.previousPopupSHA256);
+const latest=sourceNow;
 assert.equal(sha(latest),guard.newPopupSHA256);
 assert.equal(latest.split(guard.after).length-1,1,'new edit input guard must be unique');
 const src=latest.replace(guard.after,guard.before);

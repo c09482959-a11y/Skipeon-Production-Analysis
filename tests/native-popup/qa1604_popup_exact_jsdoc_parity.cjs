@@ -5,8 +5,17 @@ const root=path.resolve(__dirname,'../..');
 const m=require('./qa1604_exact_parameter_contract_manifest.json');
 const successor=require('./qa1607_canonical_edit_jsdoc_manifest.json');
 const guard=require('./qa1612_source_guard_manifest.json');
-const sourceNow=fs.readFileSync(path.join(root,'application/popup.js'),'utf8');
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
+const upstream=require('./qa1617_source_selection_manifest.json');
+const latestSource=fs.readFileSync(path.join(root,'application/popup.js'),'utf8');
+assert.equal(sha(latestSource),upstream.newPopupSHA256);
+let sourceNow=latestSource;
+for(const {before,after} of [...upstream.replacements].reverse()){
+ assert.equal(sourceNow.split(after).length-1,1,'new source change must be unique');
+ sourceNow=sourceNow.replace(after,before);
+}
+assert.equal(sha(sourceNow),upstream.previousPopupSHA256);
+
 assert.equal(sha(sourceNow),guard.newPopupSHA256);
 assert.equal(sourceNow.split(guard.after).length-1,1,'malformed input guard unique');
 const latest=sourceNow.replace(guard.after,guard.before);

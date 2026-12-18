@@ -4,8 +4,9 @@ fs=require('node:fs'),crypto=require('node:crypto'),cp=require('node:child_proce
 const root=path.resolve(__dirname,'../..');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
 const sourceSHA='BA7DB0AEF13C1C21A61D8A629E34F9F27CCAEFCCD02C8DBAD219C662ECED964F';
-const fixtureSHA='B9FBB5D9C93A1E9E695C9C927FC9B3C0E8D2B3526835604893E00A774EB0C0BE';
-assert.equal(sha(path.join(root,'application/popup.js')),sourceSHA);
+const currentApplicationSHA='C90A9B8B99F87AC901375D059DABAA455531EB3853B050B38257074DDB84EA12';
+const fixtureSHA='451EB4660B78F6DDCEB8F35D65AB4882B925D61ADD41EDB1C800BB9D2166DFCB';
+assert.equal(sha(path.join(root,'application/popup.js')),currentApplicationSHA);
 let total=0;
 for(const lane of ['PRIMARY','IDENTICAL']){
  const file=path.join(__dirname,lane,'qa1612_corrupted_edit_boundary_15.cjs');

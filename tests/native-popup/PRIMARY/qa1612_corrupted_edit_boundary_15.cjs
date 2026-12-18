@@ -1,9 +1,17 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),
 crypto=require('node:crypto'),assert=require('node:assert/strict');
-const source=fs.readFileSync(path.resolve(__dirname,'../../../application/popup.js'),'utf8');
+const upstream=require('../qa1617_source_selection_manifest.json');
+const latest=fs.readFileSync(path.resolve(__dirname,'../../../application/popup.js'),'utf8');
 const manifest=require('../qa1612_source_guard_manifest.json');
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
+assert.equal(sha(latest),upstream.newPopupSHA256);
+let source=latest;
+for(const {before,after} of [...upstream.replacements].reverse()){
+ assert.equal(source.split(after).length-1,1,'valid selection source change unique');
+ source=source.replace(after,before);
+}
+assert.equal(sha(source),upstream.previousPopupSHA256);
 assert.equal(sha(source),manifest.newPopupSHA256);
 assert.equal(source.split(manifest.after).length-1,1);
 const prior=source.replace(manifest.after,manifest.before);

@@ -30,6 +30,7 @@ document.addEventListener('DOMContentLoaded', function () {
     /** @type {string[]} */
     let messages = [];
     let queueEditorLocked = false;
+    /** @type {Record<string, unknown>} */
     let savedSequences = {};
     const runModeToggle = requirePopupElement('toggle-continuous', HTMLButtonElement);
     const autoNamesToggle = requirePopupElement('toggle-auto-names', HTMLButtonElement);
@@ -279,8 +280,8 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     function resetEditableMessages(data) {
         if (Array.isArray(data.messages)) return [...data.messages];
-        const selected = data.sequences && data.sequences[data.selectedSequence];
-        return Array.isArray(selected) ? [...selected] : [];
+        const selected = validSavedSequence(data.selectedSequence);
+        return selected === null ? [] : [...selected];
     }
     // A completed run must NEVER silently repopulate an uncertain previous
     // occurrence from a selected saved template. At the same time, it may
@@ -349,15 +350,31 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    // Stored named sequences are untrusted. An invalid entry stays in the
+    // original storage for inspection, but cannot be selected or submitted.
+    /** @param {unknown} name @returns {string[] | null} */
+    function validSavedSequence(name) {
+        if (typeof name !== 'string' ||
+            !Object.prototype.hasOwnProperty.call(savedSequences, name))
+            return null;
+        const sequence = savedSequences[name];
+        return Array.isArray(sequence) &&
+            sequence.every(value => typeof value === 'string' && value.trim())
+            ? sequence : null;
+    }
+
     // Initial Sync and Listener
     chrome.storage.local.get(
         ['messages', 'sequences', 'selectedSequence', 'isRunning', 'showReviewBanner', 'automationState', 'automationUserStop'],
         function (data) {
-            if (data.sequences) savedSequences = data.sequences;
+            if (data.sequences && typeof data.sequences === 'object' &&
+                !Array.isArray(data.sequences))
+                savedSequences = Object.fromEntries(Object.entries(data.sequences));
 
-            const names = Object.keys(savedSequences);
+            const names = Object.keys(savedSequences)
+                .filter(name => validSavedSequence(name) !== null);
             const selected =
-                data.selectedSequence && savedSequences[data.selectedSequence]
+                validSavedSequence(data.selectedSequence) !== null
                     ? data.selectedSequence
                     : (names.length > 0 ? names[0] : null);
 
@@ -517,7 +534,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 // from the saved template if no editable message cache exists.
                 const hasEditableDraft = Array.isArray(data.messages);
                 messages = hasEditableDraft
-                    ? [...data.messages] : [...savedSequences[selected]];
+                    ? [...data.messages] : [...(validSavedSequence(selected) || [])];
                 updateSequenceDropdown(selected, false);
                 if (!hasEditableDraft) saveMessages();
                 updateMessagesList();
@@ -1211,7 +1228,8 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function updateSequenceDropdown(selectedName, loadSequence = true) {
-        const names = Object.keys(savedSequences);
+        const names = Object.keys(savedSequences)
+            .filter(name => validSavedSequence(name) !== null);
         const options = names.length === 0
             ? (() => {
                 const option = document.createElement('option');
@@ -1229,7 +1247,7 @@ document.addEventListener('DOMContentLoaded', function () {
         sequenceDropdown.replaceChildren(...options);
 
         const selected =
-            selectedName && savedSequences[selectedName]
+            validSavedSequence(selectedName) !== null
                 ? selectedName
                 : (names.length > 0 ? names[0] : null);
 
@@ -1238,7 +1256,7 @@ document.addEventListener('DOMContentLoaded', function () {
             chrome.storage.local.set({ selectedSequence: selected });
 
             if (loadSequence) {
-                messages = [...savedSequences[selected]];
+                messages = [...(validSavedSequence(selected) || [])];
                 saveMessages();
                 updateMessagesList();
             }
@@ -1328,9 +1346,10 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     sequenceDropdown.addEventListener('change', function () {
-        if (this.value && savedSequences[this.value]) {
+        const selection = validSavedSequence(this.value);
+        if (selection !== null) {
             chrome.storage.local.set({ selectedSequence: this.value });
-            messages = [...savedSequences[this.value]];
+            messages = [...selection];
             saveMessages();
             updateMessagesList();
             refreshVarDropdown();

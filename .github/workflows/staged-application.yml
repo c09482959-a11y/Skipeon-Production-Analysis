@@ -56,6 +56,9 @@ jobs:
       - name: Verify QA630 unwired code is archived byte-exact and absent from shipped runtime (nonrelease)
         shell: pwsh
         run: node tests/prototypes/qa1579_exact_unwired_boundary.cjs
+      - name: Qualify saved sequence validation in exact-source popup and stopped reset against 60 paired cases
+        shell: pwsh
+        run: node tests/native-popup/qa1617-hosted.cjs
       - name: Qualify malformed canonical popup edit input against 30 exact-source negative and positive cases
         shell: pwsh
         run: node tests/native-popup/qa1612-hosted.cjs
