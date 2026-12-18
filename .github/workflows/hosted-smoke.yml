@@ -1,7 +1,7 @@
 name: Windows Chrome MV3 infrastructure bootstrap (synthetic only)
 on:
   push:
-    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner, qa1472-post-read-stop-fence, qa1473-tab-storage-owner-fence, qa1474-rebind-session-stop-priority, qa1475-tab-final-owner-admission, qa1476-review-stop-owner-proof, qa1477-implicit-review-owner-experimental, qa1478-postread-review-owner-experimental, qa1479-priority-session-held-review-experimental, qa1480-central-review-owner-experimental]
+    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner, qa1472-post-read-stop-fence, qa1473-tab-storage-owner-fence, qa1474-rebind-session-stop-priority, qa1475-tab-final-owner-admission, qa1476-review-stop-owner-proof, qa1477-implicit-review-owner-experimental, qa1478-postread-review-owner-experimental, qa1479-priority-session-held-review-experimental, qa1480-central-review-owner-experimental, qa1481-legacy-vm-g16-storage-contract-diagnostic]
   workflow_dispatch:
 permissions:
   contents: read
