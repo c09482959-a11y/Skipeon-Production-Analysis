@@ -5,6 +5,26 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import puppeteer from 'puppeteer-core';
 
+async function attachChromeServiceWorker(browser) {
+ let lastTargetAttachFailure=null;
+ for(let attempt=1;attempt<=3;attempt++) {
+  const target=await browser.waitForTarget(t=>t.type()==='service_worker'&&
+   t.url().startsWith('chrome-extension://'),{timeout:15000});
+  try {
+   const worker=await target.worker();
+   if(worker)return {target,worker,attempts:attempt};
+   if(attempt===3)throw Error('Actual staged MV3 worker unavailable after three verified targets');
+  } catch(error) {
+   if(!(error instanceof Error) ||
+      !error.message.includes('Protocol error (Target.attachToTarget): No target with given id found') ||
+      attempt===3)throw error;
+   lastTargetAttachFailure=error;
+  }
+  await new Promise(resolve=>setTimeout(resolve,350));
+ }
+ throw lastTargetAttachFailure||Error('Actual staged MV3 worker never attached');
+}
+
 const application=resolve('application');
 const inventory=JSON.parse(readFileSync(resolve(application,'SHA256.json'),'utf8'));
 assert.equal(inventory.kind,'QA1072_EXACT_STAGE_APPLICATION_SOURCE');
@@ -35,11 +55,9 @@ try {
  });
  const browserVersion=await browser.version();
  assert.ok(browserVersion.includes('159.0.8154.107'),browserVersion);
- const target=await browser.waitForTarget(t=>t.type()==='service_worker'&&
-  t.url().startsWith('chrome-extension://'),{timeout:45000});
+ const {target,worker}=await attachChromeServiceWorker(browser);
  const extensionId=new URL(target.url()).hostname;
  assert.match(extensionId,/^[a-p]{32}$/);
- const worker=await target.worker();
  assert.ok(worker,'Actual staged extension MV3 worker unavailable');
  const workerManifest=await worker.evaluate(()=>chrome.runtime.getManifest());
  assert.equal(workerManifest.version,'1.52.333');

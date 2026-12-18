@@ -47,6 +47,9 @@ jobs:
           if (!(Test-Path $chrome)) { throw 'Pinned Chrome executable missing' }
           & $chrome --version
           "CHROME_BIN=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Qualify MV3 worker attach races across 22 exact-source fail-closed cases
+        shell: pwsh
+        run: node tests/native-chrome/qa1619-hosted.cjs
       - name: Test actual staged extension in clean unsignin Chrome
         shell: pwsh
         run: node tests/application-hosted.mjs

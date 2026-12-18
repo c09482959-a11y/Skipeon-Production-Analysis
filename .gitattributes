@@ -135,3 +135,5 @@ tests/native-popup/PRIMARY/qa1612_corrupted_edit_boundary_15.cjs text eol=lf
 tests/native-popup/IDENTICAL/qa1612_corrupted_edit_boundary_15.cjs text eol=lf
 tests/native-popup/PRIMARY/qa1617_saved_sequence_source_exact_30.cjs text eol=lf
 tests/native-popup/IDENTICAL/qa1617_saved_sequence_source_exact_30.cjs text eol=lf
+tests/native-chrome/PRIMARY/qa1619_mv3_source_worker_attach_11.cjs text eol=lf
+tests/native-chrome/IDENTICAL/qa1619_mv3_source_worker_attach_11.cjs text eol=lf
