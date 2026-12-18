@@ -1,0 +1,11 @@
+{
+  "schema": "qa1612-source-corrupt-edit-input-stop-exact-v1",
+  "priorPopupSHA256": "E460F52A40CBAD580222711D67D03B565C8F24A80B2394E6F717F6107D41DE39",
+  "newPopupSHA256": "BA7DB0AEF13C1C21A61D8A629E34F9F27CCAEFCCD02C8DBAD219C662ECED964F",
+  "before": "                    if (canonical.length !== messages.length ||\n                        canonical.some((value, index) => value !== messages[index])) {",
+  "after": "                    if (canonical.length !== messages.length ||\n                        canonical.some((value, index) =>\n                            typeof value !== 'string' ||\n                            value !== messages[index])) {",
+  "runtimeSemanticsChangedOnlyForMalformedCanonicalElements": true,
+  "requiredProof": "No transformation of malformed input and no storage write; verify success and stale/stopped paths unchanged.",
+  "noHistoricalSourcePinsOverwritten": true,
+  "frozenG16OriginalAdaptedUnmodified": true
+}

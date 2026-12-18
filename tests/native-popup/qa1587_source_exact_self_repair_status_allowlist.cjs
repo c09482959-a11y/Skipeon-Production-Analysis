@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),crypto=require('node:crypto');
 const src=fs.readFileSync(path.resolve(__dirname,'../../application/popup.js'),'utf8');
-assert.equal(crypto.createHash('sha256').update(src).digest('hex').toUpperCase(),'E460F52A40CBAD580222711D67D03B565C8F24A80B2394E6F717F6107D41DE39');
+assert.equal(crypto.createHash('sha256').update(src).digest('hex').toUpperCase(),'BA7DB0AEF13C1C21A61D8A629E34F9F27CCAEFCCD02C8DBAD219C662ECED964F');
 const start=src.indexOf('    function displayToggle(button, enabled, prefix) {');
 const end=src.indexOf('    async function refreshDiagnosticPublisher(',start);
 assert.ok(start>0 && end>start);

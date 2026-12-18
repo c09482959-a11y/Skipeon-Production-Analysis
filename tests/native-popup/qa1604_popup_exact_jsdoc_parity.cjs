@@ -4,8 +4,13 @@ crypto=require('node:crypto'),vm=require('node:vm');
 const root=path.resolve(__dirname,'../..');
 const m=require('./qa1604_exact_parameter_contract_manifest.json');
 const successor=require('./qa1607_canonical_edit_jsdoc_manifest.json');
-const latest=fs.readFileSync(path.join(root,'application/popup.js'),'utf8');
+const guard=require('./qa1612_source_guard_manifest.json');
+const sourceNow=fs.readFileSync(path.join(root,'application/popup.js'),'utf8');
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
+assert.equal(sha(sourceNow),guard.newPopupSHA256);
+assert.equal(sourceNow.split(guard.after).length-1,1,'malformed input guard unique');
+const latest=sourceNow.replace(guard.after,guard.before);
+assert.equal(sha(latest),guard.priorPopupSHA256);
 // The historical QA1604 subject is reconstructed from its later JSDoc-only
 // successor before evaluating ANY original QA1604 assertions.
 assert.equal(sha(latest),successor.newPopupSHA256);

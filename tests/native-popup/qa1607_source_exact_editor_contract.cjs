@@ -3,8 +3,13 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 crypto=require('node:crypto'),vm=require('node:vm');
 const root=path.resolve(__dirname,'../..');
 const m=require('./qa1607_canonical_edit_jsdoc_manifest.json');
-const src=fs.readFileSync(path.join(root,'application/popup.js'),'utf8');
+const guard=require('./qa1612_source_guard_manifest.json');
+const latest=fs.readFileSync(path.join(root,'application/popup.js'),'utf8');
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex').toUpperCase();
+assert.equal(sha(latest),guard.newPopupSHA256);
+assert.equal(latest.split(guard.after).length-1,1,'new edit input guard must be unique');
+const src=latest.replace(guard.after,guard.before);
+assert.equal(sha(src),guard.priorPopupSHA256);
 assert.equal(sha(src),m.newPopupSHA256);
 const exact=m.insertion+m.anchor;
 assert.equal(src.split(exact).length-1,1,'contract insertion must appear once');

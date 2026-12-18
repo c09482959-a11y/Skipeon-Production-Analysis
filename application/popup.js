@@ -1079,7 +1079,9 @@ document.addEventListener('DOMContentLoaded', function () {
                         ? saved.messages : [];
                     current = [...canonical];
                     if (canonical.length !== messages.length ||
-                        canonical.some((value, index) => value !== messages[index])) {
+                        canonical.some((value, index) =>
+                            typeof value !== 'string' ||
+                            value !== messages[index])) {
                         result = 'STALE_POPUP';
                         return;
                     }
