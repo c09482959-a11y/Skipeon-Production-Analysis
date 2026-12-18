@@ -306,3 +306,20 @@ jobs:
       - name: Run copied-only nonrelease original-G16 dependency analysis with exact historical case identities
         shell: pwsh
         run: node tests/g16/diagnostic/qa1532-source-exact-owner-context.cjs '${{ matrix.lane }}'
+
+  qa1537-update-marker-differential:
+    name: QA1537 original vs typed update-marker 26-case read-only differential (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact public-safe analysis branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pinned Node 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Validate immutable baseline and 26 genuine positive/negative read-only contracts
+        shell: pwsh
+        run: node tests/native-update/qa1537_marker_read_differential.cjs tests/native-update/QA1537_BASELINE_MARKER_READER.js application/update_marker_reader.js
