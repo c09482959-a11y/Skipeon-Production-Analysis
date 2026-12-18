@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'../..');
 const app=path.join(root,'application/background.js');
 const fixture=path.join(__dirname,'qa1177-exact-source.cjs');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const SOURCE='432EF60801B867362E1A6573DB325EE961BCC8C832B91C7FB65B8E7AB8E1DCDF';
+const SOURCE='23FDC229B811269CC6A70B47C7E3C9B775BD34484A4BDBF922C2766C0C2BA9B9';
 const FIXTURE='0D6B38F769EC822437D32B22135AC7C9A05A5D2BC695D48A72794F1C16F50990';
 assert.equal(sha(app),SOURCE,'EXACT_NATIVE_ARCHIVE_SOURCE_SHA_MISMATCH');
 assert.equal(sha(fixture),FIXTURE,'EXACT_NATIVE_ARCHIVE_FIXTURE_SHA_MISMATCH');

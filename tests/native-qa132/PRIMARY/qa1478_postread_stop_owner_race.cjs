@@ -19,7 +19,8 @@ async function exercise(name,stop,expected,mutate=null,implicit=false,afterRead=
    unresolvedSubmissions:[{message:'prompt-A',uncertain:true}],
    sendAttempt:1,updatedAt:99};
  const durable=structuredClone(owner);
- const data={automationState:durable,automationRunEpoch:'epoch-owner'};
+ const data={automationState:durable,automationRunEpoch:'epoch-owner',
+   skipeonStopPriorityIntentV1:null};
  if(stop!==Symbol.for('missing'))data.automationUserStop=stop;
  if(mutate)mutate(data);
  let observations=0,reads=0;
@@ -35,7 +36,7 @@ async function exercise(name,stop,expected,mutate=null,implicit=false,afterRead=
       .filter(k=>Object.hasOwn(data,k))
       .map(k=>[k,structuredClone(data[k])]));
     if(reads===1 && afterRead)afterRead(data);
-    return captured;}}}},
+    return captured;}},session:{get:async key=>({skipeonStopRecoveryFenceV1:null})}}},
   yieldAtUpdateBoundary:async()=>false,
   hasUnconfirmedLatchedOccurrence:()=>implicit,
   retainExpiredIntentForReview:async()=>{observations++;return false;}

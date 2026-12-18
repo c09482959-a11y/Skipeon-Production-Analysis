@@ -23572,11 +23572,16 @@ async function processQueue(state, ownedGeneration = null) {
             // Validate the entire durable owner twice on independently
             // acquired snapshots before entering any held-review callback.
             const reviewOwnerKeys=[
-                AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY
+                AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY,
+                'skipeonStopPriorityIntentV1'
             ];
             const ownsHeldReview=control=>{
                 const live=control?.[AUTOMATION_STATE_KEY];
                 return Boolean(live &&
+                    // A Stop-priority marker is a separate immediate
+                    // revocation: absent/null must never be conflated.
+                    Object.hasOwn(control,'skipeonStopPriorityIntentV1') &&
+                    control.skipeonStopPriorityIntentV1===null &&
                     // Absent/null is NOT proof of a non-stopped owner.
                     control[AUTOMATION_STOP_KEY]===false &&
                     (state.runEpoch
@@ -23595,6 +23600,19 @@ async function processQueue(state, ownedGeneration = null) {
             };
             if (!ownsHeldReview(await chrome.storage.local.get(reviewOwnerKeys)))
                 return;
+            if (!ownsHeldReview(await chrome.storage.local.get(reviewOwnerKeys)))
+                return;
+            // Emergency session Stop is independent of durable Stop and
+            // may be committed before the local owner changes.
+            if (!chrome.storage.session?.get) return;
+            const emergency=await chrome.storage.session.get(
+                'skipeonStopRecoveryFenceV1');
+            if (!emergency ||
+                !Object.hasOwn(emergency,'skipeonStopRecoveryFenceV1') ||
+                emergency.skipeonStopRecoveryFenceV1!==null)
+                return;
+            // Re-read local owner after the session await: a priority
+            // Stop or replacement could have landed during that read.
             if (!ownsHeldReview(await chrome.storage.local.get(reviewOwnerKeys)))
                 return;
             if (!await retainExpiredIntentForReview(state)) return;
