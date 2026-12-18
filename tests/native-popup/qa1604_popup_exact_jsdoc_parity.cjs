@@ -3,8 +3,20 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 crypto=require('node:crypto'),vm=require('node:vm');
 const root=path.resolve(__dirname,'../..');
 const m=require('./qa1604_exact_parameter_contract_manifest.json');
-const current=fs.readFileSync(path.join(root,'application/popup.js'),'utf8');
+const successor=require('./qa1607_canonical_edit_jsdoc_manifest.json');
+const latest=fs.readFileSync(path.join(root,'application/popup.js'),'utf8');
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
+// The historical QA1604 subject is reconstructed from its later JSDoc-only
+// successor before evaluating ANY original QA1604 assertions.
+assert.equal(sha(latest),successor.newPopupSHA256);
+const latestInsertion=successor.insertion+successor.anchor;
+assert.equal(latest.split(latestInsertion).length-1,1,
+ 'canonical edit type contract appears exactly once');
+assert.equal(successor.insertion.replace(/\/\*\*[\s\S]*?\*\//g,'').trim(),'',
+ 'successor must contain JSDoc alone');
+const current=latest.replace(latestInsertion,successor.anchor);
+assert.equal(sha(current),successor.priorPopupSHA256,
+ 'immediate predecessor must restore byte-exact');
 assert.equal(sha(current),m.candidatePopupSHA256);
 let old=current;
 for(const {anchor,inserted} of m.insertions){
