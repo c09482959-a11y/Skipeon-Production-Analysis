@@ -3,7 +3,7 @@ const fs=require('node:fs'),crypto=require('node:crypto'),cp=require('node:child
 const root=path.resolve(__dirname,'../..');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
 const src=path.join(root,'application/background.js');
-const expected='9B0C00D257321D8A49D40168E7E42127D04A80804186C981F79283B2DF6A452C',fixtureSHA='02E45C95ED660C904B92791E145C679E032DB42DF32BD62785E7C502D3BAB6F9';
+const expected='18A3AEAA92211958F6B39DAEE87BF39D59EE61A7B208AD64A75D62D70A756DB2',fixtureSHA='02E45C95ED660C904B92791E145C679E032DB42DF32BD62785E7C502D3BAB6F9';
 assert.equal(sha(src),expected);
 const proto=path.join(root,'tests/qa132/PRIMARY/qa1059_occurrence_owner.cjs');
 let total=0;

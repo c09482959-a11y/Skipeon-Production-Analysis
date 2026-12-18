@@ -27,7 +27,7 @@ const requested=process.argv[2];
 assert.ok(Object.hasOwn(known,requested),'Explicit ORIGINAL or ADAPTED lane required');
 const lane=known[requested];
 const parentSource=fs.readFileSync(path.join(root,'application','background.js'));
-assert.equal(sha(parentSource),'9B0C00D257321D8A49D40168E7E42127D04A80804186C981F79283B2DF6A452C',
+assert.equal(sha(parentSource),'18A3AEAA92211958F6B39DAEE87BF39D59EE61A7B208AD64A75D62D70A756DB2',
  'Diagnostic cannot analyze wrong candidate');
 const frozenPath=path.join(root,'tests','g16',requested,'queue_regression_tests.js');
 const frozen=fs.readFileSync(frozenPath);

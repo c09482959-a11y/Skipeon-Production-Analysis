@@ -18212,6 +18212,38 @@ async function prepareHeldIdleDistinctSuccessorOwner(state,sourceDocumentId) {
                         (sourceFinal.pendingUrl &&
                          normalizeChatTargetUrl(sourceFinal.pendingUrl)!==state.targetUrl))
                         return false;
+                    // A source DOM/tab snapshot cannot prove that another
+                    // worker did not commit Stop during the awaited reads.
+                    // Revalidate the exact reserved queue/run and both
+                    // durable Stop stores immediately before this irreversible
+                    // one-use Chrome Create. Unknown storage fails closed.
+                    const stillCreateOwner=()=> owns() &&
+                        state.heldIdleDistinctSuccessorReservation===reserved &&
+                        readyBusyTurnFingerprint(state.queue)===queueDigest &&
+                        readyBusyTurnFingerprint(state.sourceSequence)===sourceDigest &&
+                        readyBusyTurnFingerprint([state.queue[1]])===successorDigest;
+                    if (!await exactReadyPostwriteOwner(state,stillCreateOwner))
+                        return false;
+                    let finalCreateStop, finalCreateSession;
+                    try {
+                        finalCreateStop=await chrome.storage.local.get([
+                            AUTOMATION_STOP_KEY,'skipeonStopPriorityIntentV1',
+                            AUTOMATION_EPOCH_KEY]);
+                        if (!stillCreateOwner() ||
+                            finalCreateStop[AUTOMATION_STOP_KEY]!==false ||
+                            !Object.hasOwn(finalCreateStop,
+                                'skipeonStopPriorityIntentV1') ||
+                            finalCreateStop.skipeonStopPriorityIntentV1!==null ||
+                            finalCreateStop[AUTOMATION_EPOCH_KEY]!==state.runEpoch)
+                            return false;
+                        finalCreateSession=await chrome.storage.session.get(
+                            'skipeonStopRecoveryFenceV1');
+                    } catch { return false; }
+                    if (!stillCreateOwner() || !finalCreateSession ||
+                        !Object.hasOwn(finalCreateSession,
+                            'skipeonStopRecoveryFenceV1') ||
+                        finalCreateSession.skipeonStopRecoveryFenceV1!==null)
+                        return false;
                     const created=await chrome.tabs.create({
                         url:'https://chatgpt.com/',active:false,
                         openerTabId:state.tabId,

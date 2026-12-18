@@ -1,7 +1,14 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),zlib=require('node:zlib');
 const root=path.resolve(__dirname,'../..');
-const src=fs.readFileSync(path.join(root,'application/background.js'));
+const now=fs.readFileSync(path.join(root,'application/background.js'));
+const finalGuard=require('../native-qa132/qa1603_second_create_insertion.json');
+const sourceNow=now.toString('utf8');
+const hashFinal=b=>crypto.createHash('sha256').update(b).digest('hex').toUpperCase();
+assert.equal(hashFinal(now),finalGuard.newBackgroundSHA256);
+assert.equal(sourceNow.split(finalGuard.insertion).length-1,1);
+const src=Buffer.from(sourceNow.replace(finalGuard.insertion,''),'utf8');
+assert.equal(hashFinal(src),finalGuard.priorBackgroundSHA256);
 const original=zlib.gunzipSync(fs.readFileSync(path.join(__dirname,'qa630_unwired_original_source.txt.gz')));
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex').toUpperCase();
 assert.equal(hash(original),'8CE1856F8E1CE686D53C67C6088697B11E5D7E7D99D792AF69391350CDB7BF0E');

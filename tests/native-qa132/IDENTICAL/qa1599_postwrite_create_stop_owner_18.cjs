@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const sourcePath=path.resolve(__dirname,'../../../application/background.js');
 const source=fs.readFileSync(sourcePath,'utf8');
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex').toUpperCase();
-const EXPECTED_SOURCE='9B0C00D257321D8A49D40168E7E42127D04A80804186C981F79283B2DF6A452C';
+const EXPECTED_SOURCE='18A3AEAA92211958F6B39DAEE87BF39D59EE61A7B208AD64A75D62D70A756DB2';
 assert.equal(sha(source),EXPECTED_SOURCE,'exact source must be tested');
 const helperStart='async function exactReadyPostwriteOwner(next, stillOwned) {';
 const helperEnd='\n}\n\nasync function recordBusyReadyObservation';

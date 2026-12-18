@@ -3,8 +3,8 @@ const cp=require('node:child_process'),fs=require('node:fs'),crypto=require('nod
 const root=path.resolve(__dirname,'../..');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
 const background=path.join(root,'application/background.js');
-const expectedSource='9B0C00D257321D8A49D40168E7E42127D04A80804186C981F79283B2DF6A452C';
-const expectedFixture='FDD70EDDBFD0E445AEF004B0C7C970B3E79771E51FA181C2D1ABE29AB08C01A7';
+const expectedSource='18A3AEAA92211958F6B39DAEE87BF39D59EE61A7B208AD64A75D62D70A756DB2';
+const expectedFixture='5C88BE6A92E3043EE990DBC47E3A3B6E98AA6BF78AB3FB820148C2A797D6F35C';
 assert.equal(sha(background),expectedSource);
 let total=0;
 for(const lane of ['PRIMARY','IDENTICAL']){

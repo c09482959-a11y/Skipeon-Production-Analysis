@@ -56,6 +56,9 @@ jobs:
       - name: Verify QA630 unwired code is archived byte-exact and absent from shipped runtime (nonrelease)
         shell: pwsh
         run: node tests/prototypes/qa1579_exact_unwired_boundary.cjs
+      - name: Qualify held distinct-successor second Chrome Create against 46 independently paired Stop-owner cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1603-hosted.cjs
       - name: Qualify postwrite pre-Chrome-Create dual-Stop and owner safety, 36 independently paired cases
         shell: pwsh
         run: node tests/native-qa132/qa1599-hosted.cjs
@@ -299,7 +302,7 @@ jobs:
       - name: Verify exact candidate immutable source and fail-closed 10-case ownership race
         shell: pwsh
         env:
-          QA1526_SOURCE_SHA: '9B0C00D257321D8A49D40168E7E42127D04A80804186C981F79283B2DF6A452C'
+          QA1526_SOURCE_SHA: '18A3AEAA92211958F6B39DAEE87BF39D59EE61A7B208AD64A75D62D70A756DB2'
           QA1526_EXPECT_ALL_GREEN: '1'
         run: node tests/native-ack/qa1526-source-bound-ack-postwrite-owner.cjs
 
