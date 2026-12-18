@@ -125,3 +125,5 @@ tests/native-qa132/qa1502-hosted.cjs -text
 tests/native-qa132/qa1504-hosted.cjs -text
 tests/native-qa132/qa1506-hosted.cjs -text
 tests/native-qa132/qa1507-hosted.cjs -text
+# Exact original QA1548 update handshake bytes and test vectors on Windows.
+tests/native-update-handshake/** -text

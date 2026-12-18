@@ -408,3 +408,26 @@ jobs:
       - name: Run 46 independent plus 1 exclusive original-source Node wrappers without waivers
         shell: pwsh
         run: node tests/native-qa1546/qa1546_all_47_hosted.cjs
+
+  qa1548-update-handshake-source-exact:
+    name: QA1548 exact update handshake AST identity and 32 negative/positive original source cases (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact original and typed handshake source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Reproduce locked AST parser version with no lifecycle scripts
+        shell: pwsh
+        run: npm ci --prefix quality --ignore-scripts --no-fund --no-audit
+      - name: Verify real original and typed source executable AST identity, no semantic changes
+        shell: pwsh
+        run: node tests/native-update-handshake/qa1548_executable_ast_equivalence.cjs quality/node_modules/espree/dist/espree.cjs tests/native-update-handshake/QA1548_BASELINE_UPDATE_HANDSHAKE.js application/update_handshake.js
+      - name: Enforce 32 exact coordinator, real WebCrypto, file authorization, race and rollback negative-positive cases
+        shell: pwsh
+        run: node tests/native-update-handshake/qa1548_update_handshake_ab_32.cjs tests/native-update-handshake/QA1548_BASELINE_UPDATE_HANDSHAKE.js application/update_handshake.js
