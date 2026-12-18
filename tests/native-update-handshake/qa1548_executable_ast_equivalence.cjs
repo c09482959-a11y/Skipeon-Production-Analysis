@@ -2,8 +2,10 @@
 // Strict executable AST identical: typed JSDoc may not alter a single
 // expression, statement, branch, assignment, or security-bearing call.
 const assert=require('node:assert/strict'),fs=require('node:fs');
-const crypto=require('node:crypto');
-const espree=require(process.argv[2]),oldFile=process.argv[3],newFile=process.argv[4];
+const crypto=require('node:crypto'),path=require('node:path');
+// Resolve against the checked-out repository CWD, not this test file's own
+// directory or a bare package name. npm ci already pinned this parser.
+const espree=require(path.resolve(process.argv[2])),oldFile=process.argv[3],newFile=process.argv[4];
 assert(oldFile&&newFile);
 const parse=f=>espree.parse(fs.readFileSync(f,'utf8'),
  {ecmaVersion:'latest',sourceType:'script',range:false,loc:false,comment:false,tokens:false});

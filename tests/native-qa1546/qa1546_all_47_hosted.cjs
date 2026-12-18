@@ -15,8 +15,16 @@ for(const p of cases){
  assert.ok(p.startsWith('tests/')&&p.endsWith('.cjs')&&!p.includes('..'),'UNSAFE_TEST_CASE_PATH');
  assert.ok(fs.statSync(path.join(root,p)).isFile(),'MISSING_SOURCE_BOUND_CASE '+p);
 }
-const isolated=cases.filter(p=>p.includes('qa1469-hosted.cjs'));
-assert.deepEqual(isolated,['tests/native-qa132/qa1469-hosted.cjs']);
+// QA1552: G16 QA1471 and QA1472 both own tests/g16/background.js.
+ // Never execute either with another source-bound wrapper, or with each
+ // other. The prior four-worker scheduling produced an ENOENT race in real
+ // Windows hosted qualification. Preserve four-way parallelism elsewhere.
+const exclusiveSharedG16=new Set(['tests/g16/qa1471-hosted.cjs',
+                                  'tests/g16/qa1472-hosted.cjs']);
+const isolated=cases.filter(p=>exclusiveSharedG16.has(p)||p.includes('qa1469-hosted.cjs'));
+assert.deepEqual(isolated,['tests/g16/qa1471-hosted.cjs',
+                           'tests/g16/qa1472-hosted.cjs',
+                           'tests/native-qa132/qa1469-hosted.cjs']);
 const parallel=cases.filter(p=>!isolated.includes(p));
 async function run(p){
  return new Promise(resolve=>{
@@ -59,6 +67,8 @@ async function run(p){
   appHealthSHA256:source('application/health.js'),
   total:rows.length,passed:rows.length-failures.length,failed:failures.length,
   originalG16NotWaived:true,qa1469RunExclusively:true,
+  mutuallyExclusiveSharedG16:['tests/g16/qa1471-hosted.cjs','tests/g16/qa1472-hosted.cjs'],
+  sharedG16MutableBackgroundNeverConcurrent:true,
   maxConcurrentOtherWrappers:4,physicalAuthenticatedSends:0,
   release:'BLOCKED'};
  console.log('QA1546_ALL_47_SOURCE_BOUND '+JSON.stringify(summary));
