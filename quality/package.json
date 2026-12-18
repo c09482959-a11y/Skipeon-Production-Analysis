@@ -1,0 +1,13 @@
+{
+  "name": "skipeon-qa1508-current-static-only",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Isolated QA static analyzer with current supported pinned toolchain, not distributable source",
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/chrome": "0.3.10",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "typescript": "7.1.2"
+  }
+}
