@@ -146,3 +146,7 @@ tests/native-popup/qa1630_real_chrome_corrupted_storage.mjs text eol=lf
 tests/native-qa132/qa1634-readonly-jsdoc-parity.cjs text eol=lf
 tests/native-qa132/qa1634_source_exact_read_only_jsdoc_manifest.json text eol=lf
 tests/native-chrome/qa1619-hosted.cjs text eol=lf
+tests/prototypes/qa1579_exact_unwired_boundary.cjs text eol=lf
+tests/native-qa132/qa1592_exact_type_only_source_parity.cjs text eol=lf
+tests/native-qa132/qa1603-hosted.cjs text eol=lf
+tests/native-qa132/qa1599-hosted.cjs text eol=lf

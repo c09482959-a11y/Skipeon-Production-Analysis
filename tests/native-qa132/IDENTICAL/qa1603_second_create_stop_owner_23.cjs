@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),
 crypto=require('node:crypto'),assert=require('node:assert/strict');
 const source=fs.readFileSync(path.resolve(__dirname,'../../../application/background.js'),'utf8');
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-const sourceSHA='AD7F8B3E8E575479DB446E79AEB38E215A9FF98DFAA0368214075A0F2D579460';
+const sourceSHA='18A3AEAA92211958F6B39DAEE87BF39D59EE61A7B208AD64A75D62D70A756DB2';
 assert.equal(sha(source),sourceSHA);
 const first='async function exactReadyPostwriteOwner(next, stillOwned) {';
 const end='\n}\n\nasync function recordBusyReadyObservation';
