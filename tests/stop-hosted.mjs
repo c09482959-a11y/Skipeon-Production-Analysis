@@ -9,7 +9,7 @@ const inventory=JSON.parse(readFileSync(resolve(application,'SHA256.json'),'utf8
 const repairedPopup='02B44548EAC7410E3911916E80D980BE2BCFBBB2C69BF3B23173B105D0CF4A57';
 assert.equal(inventory.files['popup.js'],repairedPopup);
 assert.equal(inventory.applicationBackgroundSHA256,
- '960CB37296E0306DCD64436EF516020EB220700E1BD67D16CBBC2AFD7309586D');
+ 'F22581925376054EB92862C6BC6A01812F86E7C92D380E7AA3E5F756393993E7');
 for (const [name,digest] of Object.entries(inventory.files)) {
  const actual=createHash('sha256').update(readFileSync(resolve(application,name))).digest('hex').toUpperCase();
  assert.equal(actual,digest,'SOURCE_CHECKOUT_HASH_MISMATCH:'+name);

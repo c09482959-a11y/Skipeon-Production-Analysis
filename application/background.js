@@ -16430,7 +16430,7 @@ async function commitPreparedSubmissionIntent(state, preparation) {
         recordDevelopmentPageTrace(candidate,preparation);
     if (typeof recordDevelopmentTurnEvent==='function')
         recordDevelopmentTurnEvent(candidate,'SEND_INTENT','OPEN');
-    const committed=await persistState(candidate,true);
+    const committed=await persistState(candidate,true,true);
     if (!committed || candidate.status!=='RUNNING') {
         if(stillPreparedIntentOwner())state.status='STOPPED';
         return false;
@@ -16477,7 +16477,7 @@ async function commitSubmissionIntent(state) {
     if (typeof recordDevelopmentTurnEvent === 'function')
         recordDevelopmentTurnEvent(candidate, 'SEND_INTENT', 'OPEN');
     if (!stillIntentOwner()) return false;
-    const committed = await persistState(candidate, true);
+    const committed = await persistState(candidate, true, true);
     if (!committed || candidate.status !== 'RUNNING') {
         if (stillIntentOwner()) state.status = 'STOPPED';
         return false;
@@ -16578,7 +16578,7 @@ async function commitSubmissionAcknowledgment(state, evidence) {
             evidence.metrics || null);
     }
     if (!ownsAcknowledgement()) return false;
-    const committed = await persistState(next, true);
+    const committed = await persistState(next, true, true);
     if (!committed || next.status !== 'RUNNING') {
         // A rejected durability write may only stop its own occurrence.
         // A successor's Stop, queue, or epoch cannot be overwritten.

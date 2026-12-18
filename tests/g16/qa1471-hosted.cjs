@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process');
 const root=path.resolve(__dirname,'../..');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const expectedSource='960CB37296E0306DCD64436EF516020EB220700E1BD67D16CBBC2AFD7309586D',expectedBase='D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D',expectedInc='36BF1DEC9EEE89F75A40F307217329FF22D34F2681C866D8099349E1AC0E4A0F';
+const expectedSource='F22581925376054EB92862C6BC6A01812F86E7C92D380E7AA3E5F756393993E7',expectedBase='D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D',expectedInc='36BF1DEC9EEE89F75A40F307217329FF22D34F2681C866D8099349E1AC0E4A0F';
 const source=path.join(root,'application/background.js');
 const base=path.join(root,'tests/g16/ORIGINAL/queue_regression_tests.js');
 const addon=path.join(root,'tests/g16/qa1471-seven-owner-fallback-cases.inc.js');
