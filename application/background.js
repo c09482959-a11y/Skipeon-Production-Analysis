@@ -12285,7 +12285,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                     JSON.stringify(state.conversationRollover) === originalRolloverValue;
                 if (!stillExactRolloverReservationOwner() ||
                     !stillQueueDigestOwner()) return false;
-                if (!await persistState(held,true) || held.status !== 'RUNNING')
+                if (!await persistState(held,true,true) || held.status !== 'RUNNING')
                     return false;
                 if (!stillExactRolloverReservationOwner() ||
                     !stillQueueDigestOwner()) return false;
