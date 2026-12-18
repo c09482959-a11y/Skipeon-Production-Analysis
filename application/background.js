@@ -23571,7 +23571,10 @@ async function processQueue(state, ownedGeneration = null) {
                     AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY
                 ]);
                 const live=control[AUTOMATION_STATE_KEY];
-                if (!live || control[AUTOMATION_STOP_KEY]===true ||
+                // A missing or null durable Stop bit is not proof that
+                // this uncertain Send remains authorized for observation.
+                // Explicit false is required before any held review work.
+                if (!live || control[AUTOMATION_STOP_KEY]!==false ||
                     (state.runEpoch
                         ? control[AUTOMATION_EPOCH_KEY]!==state.runEpoch || live.runEpoch!==state.runEpoch
                         : Boolean(control[AUTOMATION_EPOCH_KEY]) || Boolean(live.runEpoch) ||

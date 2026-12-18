@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner, qa1472-post-read-stop-fence, qa1473-tab-storage-owner-fence, qa1474-rebind-session-stop-priority, qa1475-tab-final-owner-admission]
+    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner, qa1472-post-read-stop-fence, qa1473-tab-storage-owner-fence, qa1474-rebind-session-stop-priority, qa1475-tab-final-owner-admission, qa1476-review-stop-owner-proof]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
@@ -233,3 +233,18 @@ jobs:
       - name: Test 30 paired final local owner and Stop race cases
         shell: pwsh
         run: node tests/native-qa132/qa1475-hosted.cjs
+
+  qa1476-held-review-durable-stop:
+    name: QA1476 held uncertain-Send review requires explicitly false Stop (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact QA1476 source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Test 14 paired missing and null durable Stop held-review cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1476-hosted.cjs
