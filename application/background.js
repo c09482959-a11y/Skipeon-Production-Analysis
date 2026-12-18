@@ -7505,6 +7505,10 @@ async function resolveTargetTab(state) {
                 if (!await persistState(retired, true) ||
                     retired.status !== 'RUNNING' ||
                     !stillExactReservationOwner()) return null;
+                // A later Manual Stop, priority Stop, emergency Stop or
+                // successor run can revoke the tab-receipt retirement.
+                if (!await exactReadyPostwriteOwner(retired, stillExactReservationOwner))
+                    return null;
                 Object.assign(state, retired);
                 return null;
             }
@@ -7545,6 +7549,10 @@ async function resolveTargetTab(state) {
             if (!await persistState(next, true) ||
                 next.status !== 'RUNNING' ||
                 !stillExactReservationOwner()) return null;
+            // Never activate a receipted physical tab using stale canonical
+            // ownership after the binding write returned.
+            if (!await exactReadyPostwriteOwner(next, stillExactReservationOwner))
+                return null;
             Object.assign(state, next);
             lockedTabId = physical.id;
             return physical;
