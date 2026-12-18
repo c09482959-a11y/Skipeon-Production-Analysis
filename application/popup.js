@@ -47,6 +47,11 @@ document.addEventListener('DOMContentLoaded', function () {
     let selfRepairTask = null;
 
 
+    /**
+     * @param {HTMLButtonElement} button
+     * @param {boolean} enabled
+     * @param {string} prefix
+     */
     function displayToggle(button, enabled, prefix) {
         button.setAttribute('aria-checked', String(enabled));
         button.textContent = prefix + (enabled ? ': ON' : ': OFF');
@@ -103,6 +108,12 @@ document.addEventListener('DOMContentLoaded', function () {
             if(detailedDiagnostics) void refreshDiagnosticPublisher(true);
         }).catch(() => { refreshOptions(); });
     refreshOptions();
+    /**
+     * @param {HTMLButtonElement} button
+     * @param {'skipeonRepeatContinuously'|'skipeonAutoGenerateNames'|'skipeonDetailedDiagnostics'|'skipeonSelfRemediationEnabled'} key
+     * @param {() => boolean} getter
+     * @param {(value: boolean) => void} setter
+     */
     function addToggle(button, key, getter, setter) {
         button.addEventListener('click', async () => {
             const next = !getter();
