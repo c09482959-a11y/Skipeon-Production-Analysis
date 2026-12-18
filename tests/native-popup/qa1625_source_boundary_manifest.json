@@ -1,0 +1,48 @@
+{
+  "schema": "qa1625-exact-reversible-independent-url-and-prompt-validation-v1",
+  "previousPopupSHA256": "C90A9B8B99F87AC901375D059DABAA455531EB3853B050B38257074DDB84EA12",
+  "newPopupSHA256": "83E36F48BC7CB4AE650E8388795785D6B0294D073BE9FB34DF33FBBC44567565",
+  "waveAUrlSHA256": "1BA876844D0DA3014019FD575ED84A9655D3A90320C6AEFFD1C4DFBAD741C51D",
+  "waveBPromptArraySHA256": "CA154D6ACFA5BAB23B308E4FA9FF5E84C523D612BCB814097C016983456B79F6",
+  "waveAReplacements": 2,
+  "waveBReplacements": 7,
+  "replacements": [
+    {
+      "before": "                messages = Array.isArray(data.messages) ? data.messages : [];\n",
+      "after": "                messages = isSafePromptArray(data.messages) ? [...data.messages] : [];\n"
+    },
+    {
+      "before": "                const hasEditableDraft = Array.isArray(data.messages);\n",
+      "after": "                const hasEditableDraft = isSafePromptArray(data.messages);\n"
+    },
+    {
+      "before": "        return Array.isArray(data.messages) ? [...data.messages] : [];\n",
+      "after": "        return isSafePromptArray(data.messages) ? [...data.messages] : [];\n"
+    },
+    {
+      "before": "        if (Array.isArray(data.messages)) return [...data.messages];\n",
+      "after": "        if (isSafePromptArray(data.messages)) return [...data.messages];\n"
+    },
+    {
+      "before": "        if (state && Array.isArray(state.repeatSequence) &&\n            state.repeatSequence.length > 0) {\n            return [...state.repeatSequence];\n        }\n        if (state && Array.isArray(state.queue) &&\n            state.queue.length > 0) {\n            return [...state.queue];\n        }\n        return Array.isArray(fallback) ? [...fallback] : [];\n",
+      "after": "        return isSafePromptArray(fallback) ? [...fallback] : [];\n"
+    },
+    {
+      "before": "        if (state && Array.isArray(state.sourceSequence) &&\n            state.sourceSequence.length > 0) {\n            return [...state.sourceSequence];\n",
+      "after": "        if (state && typeof state === 'object' && !Array.isArray(state)) {\n            const source = /** @type {Record<string, unknown>} */ (state);\n            if (isSafePromptArray(source.sourceSequence) &&\n                source.sourceSequence.length > 0) return [...source.sourceSequence];\n            if (isSafePromptArray(source.repeatSequence) &&\n                source.repeatSequence.length > 0) return [...source.repeatSequence];\n            if (isSafePromptArray(source.queue) &&\n                source.queue.length > 0) return [...source.queue];\n"
+    },
+    {
+      "before": "    // The queue shrinks while running; it must never be rendered as the\n    // saved source or overwrite the source on Stop/Start.\n    function originalSequence(state, fallback = []) {\n",
+      "after": "    // The queue shrinks while running; it must never be rendered as the\n    // saved source or overwrite the source on Stop/Start.\n    /** @param {unknown} value @returns {value is string[]} */\n    function isSafePromptArray(value) {\n        return Array.isArray(value) &&\n            value.every(entry => typeof entry === 'string' && entry.trim().length > 0);\n    }\n\n    /** @param {unknown} state\n     * @param {unknown} fallback\n     * @returns {string[]}\n     */\n    function originalSequence(state, fallback = []) {\n"
+    },
+    {
+      "before": "\n    function chatTargetUrl(value) {\n        try {\n",
+      "after": "\n    function chatTargetUrl(value) {\n        if (typeof value !== 'string') return null;\n        try {\n"
+    },
+    {
+      "before": "    }\n\n    function chatTargetUrl(value) {\n",
+      "after": "    }\n\n    /** @param {unknown} value @returns {string | null} */\n    function chatTargetUrl(value) {\n"
+    }
+  ],
+  "originalFrozenG16AndPriorSourceManifestsUnchanged": true
+}

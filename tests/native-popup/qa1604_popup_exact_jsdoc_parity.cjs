@@ -7,7 +7,15 @@ const successor=require('./qa1607_canonical_edit_jsdoc_manifest.json');
 const guard=require('./qa1612_source_guard_manifest.json');
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 const upstream=require('./qa1617_source_selection_manifest.json');
-const latestSource=fs.readFileSync(path.join(root,'application/popup.js'),'utf8');
+const latestManifest=require('./qa1625_source_boundary_manifest.json');
+const currentSource=fs.readFileSync(path.join(root,'application/popup.js'),'utf8');
+assert.equal(sha(currentSource),latestManifest.newPopupSHA256);
+let latestSource=currentSource;
+for(const {before,after} of [...latestManifest.replacements].reverse()){
+ assert.equal(latestSource.split(after).length-1,1,'latest source delta must occur exactly once');
+ latestSource=latestSource.replace(after,before);
+}
+assert.equal(sha(latestSource),latestManifest.previousPopupSHA256);
 assert.equal(sha(latestSource),upstream.newPopupSHA256);
 let sourceNow=latestSource;
 for(const {before,after} of [...upstream.replacements].reverse()){

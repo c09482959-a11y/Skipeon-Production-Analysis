@@ -138,3 +138,5 @@ tests/native-popup/IDENTICAL/qa1617_saved_sequence_source_exact_30.cjs text eol=
 tests/native-chrome/PRIMARY/qa1619_mv3_source_worker_attach_11.cjs text eol=lf
 tests/native-chrome/IDENTICAL/qa1619_mv3_source_worker_attach_11.cjs text eol=lf
 tests/application-hosted.mjs text eol=lf
+tests/native-popup/PRIMARY/qa1625_untrusted_prompt_and_url_85.cjs text eol=lf
+tests/native-popup/IDENTICAL/qa1625_untrusted_prompt_and_url_85.cjs text eol=lf

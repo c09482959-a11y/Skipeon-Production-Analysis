@@ -3,8 +3,16 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
  vm=require('node:vm'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../../..');
 const manifest=require('../qa1617_source_selection_manifest.json');
-const source=fs.readFileSync(path.join(root,'application/popup.js'),'utf8');
+const newest=require('../qa1625_source_boundary_manifest.json');
+const disk=fs.readFileSync(path.join(root,'application/popup.js'),'utf8');
+let source=disk;
 const sha=t=>crypto.createHash('sha256').update(t).digest('hex').toUpperCase();
+assert.equal(sha(disk),newest.newPopupSHA256);
+for(const {before,after} of [...newest.replacements].reverse()){
+ assert.equal(source.split(after).length-1,1,'QA1625 source reconstruction unique');
+ source=source.replace(after,before);
+}
+assert.equal(sha(source),newest.previousPopupSHA256);
 assert.equal(sha(source),manifest.newPopupSHA256);
 let original=source;
 for(const {before,after} of [...manifest.replacements].reverse()){

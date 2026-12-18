@@ -188,20 +188,27 @@ document.addEventListener('DOMContentLoaded', function () {
     // Editable saved commands and execution progress are distinct owners.
     // The queue shrinks while running; it must never be rendered as the
     // saved source or overwrite the source on Stop/Start.
+    /** @param {unknown} value @returns {value is string[]} */
+    function isSafePromptArray(value) {
+        return Array.isArray(value) &&
+            value.every(entry => typeof entry === 'string' && entry.trim().length > 0);
+    }
+
+    /** @param {unknown} state
+     * @param {unknown} fallback
+     * @returns {string[]}
+     */
     function originalSequence(state, fallback = []) {
-        if (state && Array.isArray(state.sourceSequence) &&
-            state.sourceSequence.length > 0) {
-            return [...state.sourceSequence];
+        if (state && typeof state === 'object' && !Array.isArray(state)) {
+            const source = /** @type {Record<string, unknown>} */ (state);
+            if (isSafePromptArray(source.sourceSequence) &&
+                source.sourceSequence.length > 0) return [...source.sourceSequence];
+            if (isSafePromptArray(source.repeatSequence) &&
+                source.repeatSequence.length > 0) return [...source.repeatSequence];
+            if (isSafePromptArray(source.queue) &&
+                source.queue.length > 0) return [...source.queue];
         }
-        if (state && Array.isArray(state.repeatSequence) &&
-            state.repeatSequence.length > 0) {
-            return [...state.repeatSequence];
-        }
-        if (state && Array.isArray(state.queue) &&
-            state.queue.length > 0) {
-            return [...state.queue];
-        }
-        return Array.isArray(fallback) ? [...fallback] : [];
+        return isSafePromptArray(fallback) ? [...fallback] : [];
     }
 
     // The durable queue includes its in-flight head until response settlement.
@@ -279,7 +286,7 @@ document.addEventListener('DOMContentLoaded', function () {
             'A separate manual Start is required.';
     }
     function resetEditableMessages(data) {
-        if (Array.isArray(data.messages)) return [...data.messages];
+        if (isSafePromptArray(data.messages)) return [...data.messages];
         const selected = validSavedSequence(data.selectedSequence);
         return selected === null ? [] : [...selected];
     }
@@ -289,7 +296,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // after the user adds or restores it. Empty and absent caches differ.
     /** @param {{messages?: unknown}} data */
     function postRunEditableMessages(data) {
-        return Array.isArray(data.messages) ? [...data.messages] : [];
+        return isSafePromptArray(data.messages) ? [...data.messages] : [];
     }
     function heldStartBlock() {
         // Historical stopped-run evidence never blocks an explicit new Start.
@@ -336,7 +343,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 : ' Successful-cycle verification not yet available.');
     }
 
+    /** @param {unknown} value @returns {string | null} */
     function chatTargetUrl(value) {
+        if (typeof value !== 'string') return null;
         try {
             const url = new URL(value);
             if (url.origin !== 'https://chatgpt.com') return null;
@@ -532,14 +541,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 // A selected sequence is a reference, not permission to erase
                 // an edited draft whenever the popup reopens. Only initialize
                 // from the saved template if no editable message cache exists.
-                const hasEditableDraft = Array.isArray(data.messages);
+                const hasEditableDraft = isSafePromptArray(data.messages);
                 messages = hasEditableDraft
                     ? [...data.messages] : [...(validSavedSequence(selected) || [])];
                 updateSequenceDropdown(selected, false);
                 if (!hasEditableDraft) saveMessages();
                 updateMessagesList();
             } else {
-                messages = Array.isArray(data.messages) ? data.messages : [];
+                messages = isSafePromptArray(data.messages) ? [...data.messages] : [];
                 updateSequenceDropdown(null, false);
                 updateMessagesList();
             }
