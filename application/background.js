@@ -5890,7 +5890,7 @@ function appendLifecycleControlReceipt(state, action, source, pendingCount, at) 
     ];
 }
 
-async function stopSequence(origin = null) {
+async function stopSequence() {
     stopInFlightCount += 1;
     try {
     // Stop is a manual cancellation and controller RESET. The next Start is
