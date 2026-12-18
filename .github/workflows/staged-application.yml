@@ -431,3 +431,26 @@ jobs:
       - name: Enforce 32 exact coordinator, real WebCrypto, file authorization, race and rollback negative-positive cases
         shell: pwsh
         run: node tests/native-update-handshake/qa1548_update_handshake_ab_32.cjs tests/native-update-handshake/QA1548_BASELINE_UPDATE_HANDSHAKE.js application/update_handshake.js
+
+  qa1555-coordinator-null-receipt-source-exact:
+    name: QA1555 32-case original/typed update coordinator and seven fail-closed receipt guards (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout original and typed coordinator exact source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Reproduce AST parser from exact locked toolchain without lifecycle scripts
+        shell: pwsh
+        run: npm ci --prefix quality --ignore-scripts --no-fund --no-audit
+      - name: Enforce all executable AST unchanged except seven exact fail-closed null guards
+        shell: pwsh
+        run: node tests/native-update-coordinator/qa1555_coordinator_ast_seven_guards.cjs ./quality/node_modules/espree/dist/espree.cjs tests/native-update-coordinator/update_coordinator.js application/update_coordinator.js
+      - name: Enforce 32 original vs typed coordinator positive and negative read-only native WebCrypto contracts
+        shell: pwsh
+        run: node tests/native-update-coordinator/qa1555_coordinator_source_ab_32.cjs tests/native-update-coordinator/update_handshake.js application/update_handshake.js
