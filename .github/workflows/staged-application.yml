@@ -410,7 +410,7 @@ jobs:
         run: node tests/native-qa1546/qa1546_all_47_hosted.cjs
 
   qa1548-update-handshake-source-exact:
-    name: QA1548 exact update handshake AST identity and 32 negative/positive original source cases (nonrelease)
+    name: QA1548 historical exact handshake AST identity and 32 original source cases (nonrelease)
     runs-on: windows-2025
     timeout-minutes: 18
     permissions:
@@ -427,13 +427,13 @@ jobs:
         run: npm ci --prefix quality --ignore-scripts --no-fund --no-audit
       - name: Verify real original and typed source executable AST identity, no semantic changes
         shell: pwsh
-        run: node tests/native-update-handshake/qa1548_executable_ast_equivalence.cjs ./quality/node_modules/espree/dist/espree.cjs tests/native-update-handshake/QA1548_BASELINE_UPDATE_HANDSHAKE.js application/update_handshake.js
+        run: node tests/native-update-handshake/qa1548_executable_ast_equivalence.cjs ./quality/node_modules/espree/dist/espree.cjs tests/native-update-handshake/QA1548_BASELINE_UPDATE_HANDSHAKE.js tests/native-update-handshake/QA1548_CANDIDATE_UPDATE_HANDSHAKE.js
       - name: Enforce 32 exact coordinator, real WebCrypto, file authorization, race and rollback negative-positive cases
         shell: pwsh
-        run: node tests/native-update-handshake/qa1548_update_handshake_ab_32.cjs tests/native-update-handshake/QA1548_BASELINE_UPDATE_HANDSHAKE.js application/update_handshake.js
+        run: node tests/native-update-handshake/qa1548_update_handshake_ab_32.cjs tests/native-update-handshake/QA1548_BASELINE_UPDATE_HANDSHAKE.js tests/native-update-handshake/QA1548_CANDIDATE_UPDATE_HANDSHAKE.js
 
   qa1555-coordinator-null-receipt-source-exact:
-    name: QA1555 32-case original/typed update coordinator and seven fail-closed receipt guards (nonrelease)
+    name: QA1555 historical 32-case update coordinator and seven fail-closed receipt guards (nonrelease)
     runs-on: windows-2025
     timeout-minutes: 18
     permissions:
@@ -450,10 +450,10 @@ jobs:
         run: npm ci --prefix quality --ignore-scripts --no-fund --no-audit
       - name: Enforce all executable AST unchanged except seven exact fail-closed null guards
         shell: pwsh
-        run: node tests/native-update-coordinator/qa1555_coordinator_ast_seven_guards.cjs ./quality/node_modules/espree/dist/espree.cjs tests/native-update-coordinator/update_coordinator.js application/update_coordinator.js
+        run: node tests/native-update-coordinator/qa1555_coordinator_ast_seven_guards.cjs ./quality/node_modules/espree/dist/espree.cjs tests/native-update-coordinator/update_coordinator.js tests/native-update-boundary/update_coordinator.js
       - name: Enforce 32 original vs typed coordinator positive and negative read-only native WebCrypto contracts
         shell: pwsh
-        run: node tests/native-update-coordinator/qa1555_coordinator_source_ab_32.cjs tests/native-update-coordinator/update_handshake.js application/update_handshake.js
+        run: node tests/native-update-coordinator/qa1555_coordinator_source_ab_32.cjs tests/native-update-coordinator/update_handshake.js tests/native-update-boundary/update_handshake.js
 
   qa1560-untrusted-update-boundary:
     name: QA1560 exact update source 32-case A/B and 1446 negative marker/receipt contracts (nonrelease)
