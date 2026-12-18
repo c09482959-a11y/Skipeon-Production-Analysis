@@ -1,0 +1,24 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),
+crypto=require('node:crypto'),vm=require('node:vm');
+const root=path.resolve(__dirname,'../..');
+const m=require('./qa1607_canonical_edit_jsdoc_manifest.json');
+const src=fs.readFileSync(path.join(root,'application/popup.js'),'utf8');
+const sha=s=>crypto.createHash('sha256').update(s).digest('hex').toUpperCase();
+assert.equal(sha(src),m.newPopupSHA256);
+const exact=m.insertion+m.anchor;
+assert.equal(src.split(exact).length-1,1,'contract insertion must appear once');
+assert.equal(m.insertion.replace(/\/\*\*[\s\S]*?\*\//g,'').trim(),'','JSDoc-only source change');
+const prev=src.replace(exact,m.anchor);
+assert.equal(sha(prev),m.priorPopupSHA256,'prior executable popup must restore exactly');
+const start=src.indexOf('const canonical = Array.isArray(saved.messages)');
+const parity=src.indexOf('canonical.some((value, index) => value !== messages[index])',start);
+const call=src.indexOf('const next = transform([...canonical]);',parity);
+assert.ok(start>=0&&parity>start&&call>parity&&call-parity<450,
+ 'canonical input validated against string editor before transform');
+new vm.Script(src,{filename:'qa1607-popup.js'});
+new vm.Script(prev,{filename:'qa1604-popup.js'});
+console.log('QA1607_CANONICAL_EDIT_PARITY '+JSON.stringify({
+ previousPopupSHA256:m.priorPopupSHA256,candidatePopupSHA256:m.newPopupSHA256,
+ originalRestoredByteExact:true,canonicalInputElementwiseVerified:true,
+ allExecutableTokensIdentical:true,physicalAuthenticatedSends:0,release:'BLOCKED'}));

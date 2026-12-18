@@ -56,6 +56,9 @@ jobs:
       - name: Verify QA630 unwired code is archived byte-exact and absent from shipped runtime (nonrelease)
         shell: pwsh
         run: node tests/prototypes/qa1579_exact_unwired_boundary.cjs
+      - name: Prove canonical edit transform type contract is JSDoc only and saved source restores byte exact
+        shell: pwsh
+        run: node tests/native-popup/qa1607_source_exact_editor_contract.cjs
       - name: Prove narrow popup parameter contracts are comments only with byte-exact restoration
         shell: pwsh
         run: node tests/native-popup/qa1604_popup_exact_jsdoc_parity.cjs

@@ -1052,6 +1052,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Editing is a storage transaction, not a popup-only queue mutation.
     // The controller uses the same Web Lock for Start, Stop and durable state.
+    /**
+     * The canonical edit input is elementwise equal to the string-only
+     * editable UI cache before the transform is invoked.
+     * @param {(current: string[]) => string[] | null} transform
+     */
     async function commitEditableMutation(transform) {
         if (queueEditorLocked) return false;
         let result = 'UNVERIFIED';

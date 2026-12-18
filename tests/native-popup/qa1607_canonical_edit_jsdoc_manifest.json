@@ -1,0 +1,12 @@
+{
+  "schema": "qa1607-canonical-edit-transaction-type-only-proof-v1",
+  "priorPopupSHA256": "3521F653B1EED1E242C1617C86CCD0B33F00FB479EF6B920D52BB1F0A017C100",
+  "newPopupSHA256": "E460F52A40CBAD580222711D67D03B565C8F24A80B2394E6F717F6107D41DE39",
+  "insertion": "    /**\n     * The canonical edit input is elementwise equal to the string-only\n     * editable UI cache before the transform is invoked.\n     * @param {(current: string[]) => string[] | null} transform\n     */\n",
+  "anchor": "    async function commitEditableMutation(transform) {",
+  "singleInsertion": true,
+  "originalExecutableRestored": true,
+  "typeContractProof": "Before transform is invoked, canonical.length === messages.length and every canonical[i] === messages[i]; messages has string[] invariant.",
+  "originalG16Unmodified": true,
+  "installedProductionUnmodified": true
+}
