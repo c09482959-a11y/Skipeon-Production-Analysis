@@ -5,6 +5,7 @@ on:
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
+      - "tests/native-popup/**"
       - "tests/stop-hosted.mjs"
       - "tests/qa132/**"
       - "tests/native-qa132/**"
@@ -48,6 +49,9 @@ jobs:
       - name: Test actual staged extension in clean unsignin Chrome
         shell: pwsh
         run: node tests/application-hosted.mjs
+      - name: Validate actual popup DOM controls and negative type-fence behavior (72 exact cases)
+        shell: pwsh
+        run: node tests/native-popup/qa1568-exact-dom-control-boundary.cjs
       - name: Prove Manual Stop v4 and preserved canonical no-replay evidence in real browser
         shell: pwsh
         run: node tests/stop-hosted.mjs

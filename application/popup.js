@@ -1,29 +1,43 @@
 // Production popup; preserves installed extension and storage identity.
 document.addEventListener('DOMContentLoaded', function () {
-    const messageList = document.getElementById('messages-list');
-    const editorQueueCount = document.getElementById('editor-queue-count');
-    const newMessageInput = document.getElementById('new-message');
-    const addMessageButton = document.getElementById('add-message');
-    const varSelect = document.getElementById('var-select');
-    const sendMessagesButton = document.getElementById('send-messages');
-    const stopAutomationButton = document.getElementById('stop-automation');
-    const statusIndicator = document.getElementById('status-indicator');
-    const clearMessagesButton = document.getElementById('clear-messages');
-    const saveSequenceButton = document.getElementById('save-sequence');
-    const sequenceDropdown = document.getElementById('sequence-dropdown');
-    const deleteSequenceButton = document.getElementById('delete-sequence');
+    /**
+     * Verify each required control's actual DOM type before wiring handlers.
+     * @template {HTMLElement} T
+     * @param {string} id
+     * @param {new () => T} expectedElementType
+     * @returns {T}
+     */
+    function requirePopupElement(id, expectedElementType) {
+        const element = document.getElementById(id);
+        if (!(element instanceof expectedElementType)) {
+            throw new Error('SKIPEON_POPUP_REQUIRED_CONTROL_INVALID: ' + id);
+        }
+        return element;
+    }
+    const messageList = requirePopupElement('messages-list', HTMLDivElement);
+    const editorQueueCount = requirePopupElement('editor-queue-count', HTMLDivElement);
+    const newMessageInput = requirePopupElement('new-message', HTMLTextAreaElement);
+    const addMessageButton = requirePopupElement('add-message', HTMLButtonElement);
+    const varSelect = requirePopupElement('var-select', HTMLSelectElement);
+    const sendMessagesButton = requirePopupElement('send-messages', HTMLButtonElement);
+    const stopAutomationButton = requirePopupElement('stop-automation', HTMLButtonElement);
+    const statusIndicator = requirePopupElement('status-indicator', HTMLDivElement);
+    const clearMessagesButton = requirePopupElement('clear-messages', HTMLButtonElement);
+    const saveSequenceButton = requirePopupElement('save-sequence', HTMLButtonElement);
+    const sequenceDropdown = requirePopupElement('sequence-dropdown', HTMLSelectElement);
+    const deleteSequenceButton = requirePopupElement('delete-sequence', HTMLButtonElement);
 
     let messages = [];
     let queueEditorLocked = false;
     let savedSequences = {};
-    const runModeToggle = document.getElementById('toggle-continuous');
-    const autoNamesToggle = document.getElementById('toggle-auto-names');
-    const diagnosticToggle = document.getElementById('toggle-dev-logs');
-    const selfRepairToggle = document.getElementById('toggle-self-repair');
-    const manualNameInput = document.getElementById('manual-sequence-name');
-    const logStatus = document.getElementById('log-action-status');
-    const selfRepairStatus = document.getElementById('self-repair-status');
-    const logExport = document.getElementById('export-dev-logs');
+    const runModeToggle = requirePopupElement('toggle-continuous', HTMLButtonElement);
+    const autoNamesToggle = requirePopupElement('toggle-auto-names', HTMLButtonElement);
+    const diagnosticToggle = requirePopupElement('toggle-dev-logs', HTMLButtonElement);
+    const selfRepairToggle = requirePopupElement('toggle-self-repair', HTMLButtonElement);
+    const manualNameInput = requirePopupElement('manual-sequence-name', HTMLInputElement);
+    const logStatus = requirePopupElement('log-action-status', HTMLDivElement);
+    const selfRepairStatus = requirePopupElement('self-repair-status', HTMLDivElement);
+    const logExport = requirePopupElement('export-dev-logs', HTMLButtonElement);
 
 
     let repeatContinuously = true;
@@ -675,10 +689,10 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
     // Review Prompt Logic
-    const reviewPrompt = document.getElementById('review-prompt');
-    const rateNowBtn = document.getElementById('rate-now');
-    const rateLaterBtn = document.getElementById('rate-later');
-    const rateNeverBtn = document.getElementById('rate-never');
+    const reviewPrompt = requirePopupElement('review-prompt', HTMLDivElement);
+    const rateNowBtn = requirePopupElement('rate-now', HTMLButtonElement);
+    const rateLaterBtn = requirePopupElement('rate-later', HTMLButtonElement);
+    const rateNeverBtn = requirePopupElement('rate-never', HTMLButtonElement);
     const CHROME_STORE_URL = "https://chromewebstore.google.com/detail/ChatGPT%20Prompt%20Automation%20Queue/cbklehpbfkfcddaodpbaeohjkliliecg";
 
     rateNowBtn.addEventListener('click', function() {
