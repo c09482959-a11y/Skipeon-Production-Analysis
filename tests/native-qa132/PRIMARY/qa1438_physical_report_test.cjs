@@ -85,7 +85,7 @@ function fresh(){
   if(f.docMissing)return [];
   return f.docOverride?[deep(f.docOverride)]:[{
    documentId:f.p.documentId,frameId:0,
-   result:{href:'https://chatgpt.com/',ready:'complete'}}];
+   result:{href:f.writes>=2?f.tab.url:'https://chatgpt.com/',ready:'complete'}}];
  }}};
  chrome.runtime={id:'test-extension'};
  const context={crypto:crypto.webcrypto,TextEncoder,Uint8Array,

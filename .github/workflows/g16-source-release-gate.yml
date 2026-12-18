@@ -1,7 +1,7 @@
 name: G16 actual staged source full 648-case release gate (unwaived)
 on:
   push:
-    branches: [main]
+    branches: [main, qa1469-postwrite-safety]
     paths:
       - "application/**"
       - "tests/g16/**"

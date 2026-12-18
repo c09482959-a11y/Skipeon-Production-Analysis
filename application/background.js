@@ -762,7 +762,13 @@ async function creditNativeCAS(state,p) {
      owner.tabId,owner.runEpoch);
     if(account!==owner.accountDigest||!fence())return null;
     const previous=ledger.physicalReports||{};
-    if(!previous||typeof previous!=='object'||Array.isArray(previous)||
+    // A complete durable report is not the sole one-use witness:
+    // if its readback is incomplete after an uncertain write, retain
+    // the independently persisted occurrence watermark and never retry.
+    const reported=ledger.nativeBoundaryReportedNonces||{};
+    if(!reported||typeof reported!=='object'||Array.isArray(reported)||
+       Object.hasOwn(reported,owner.occurrenceNonce)||
+       !previous||typeof previous!=='object'||Array.isArray(previous)||
        Object.values(previous).some(x=>!x||typeof x!=='object'||
         x.attemptNonce===owner.attemptNonce||
         x.occurrenceId===owner.occurrenceId||
@@ -777,16 +783,63 @@ async function creditNativeCAS(state,p) {
       clickedAt:r.nativeAt,recordedAt:Date.now(),
       delivery:'UNCONFIRMED',replayAllowed:false};
     const next={...ledger,version:ledger.version+1,
+     nativeBoundaryReportedNonces:{
+      ...reported,[owner.occurrenceNonce]:owner.attemptNonce},
      physicalReports:{...previous,[owner.occurrenceNonce]:report}};
     await chrome.storage.local.set({[key]:next});
-    const back=await chrome.storage.local.get([key,'automationUserStop',
-     'automationRunEpoch','isRunning','skipeonStopPriorityIntentV1']);
-    if(!fence()||back.automationUserStop!==false||
+    const back=await chrome.storage.local.get([key,'automationState',
+     'automationUserStop','automationRunEpoch','isRunning',
+     'skipeonStopPriorityIntentV1']);
+    if(!fence()||!back||back.automationUserStop!==false||
        back.automationRunEpoch!==owner.runEpoch||
        back.isRunning!==true||back.skipeonStopPriorityIntentV1!==null||
-       back[key]?.version!==next.version||
-       back[key]?.physicalReports?.[owner.occurrenceNonce]?.attemptNonce!==
-        owner.attemptNonce)return null;
+       !back.automationState||!back[key]||
+       !sameDurableSerializedOwners(
+        durableStateFingerprint(back.automationState,true),
+        durableStateFingerprint(state,true))||
+       back[key].version!==next.version)return null;
+    // The entire persisted one-use ledger and physical report must match
+    // the proposed postimage, not merely a version and attempt nonce.
+    // Chrome may reorder JSON keys across storage serialization.
+    const canonical=value=>Array.isArray(value)?value.map(canonical):
+     value&&typeof value==='object'?
+      Object.fromEntries(Object.keys(value).sort().map(
+       name=>[name,canonical(value[name])])):value;
+    if(await hash(canonical(back[key]))!==await hash(canonical(next))||
+       !fence())return null;
+    // Physical report readback can race an emergency Stop, a tab takeover,
+    // or an account switch after the durable write. A committed report is
+    // never a license to ignore revoked session and physical owner proof.
+    // Unknown results return null; the persisted one-use watermark prevents
+    // this already-possible physical call from being reported again.
+    const postStop=await chrome.storage.session.get(
+      'skipeonStopRecoveryFenceV1');
+    if(!postStop||
+       !Object.hasOwn(postStop,'skipeonStopRecoveryFenceV1')||
+       postStop.skipeonStopRecoveryFenceV1!==null||!fence())return null;
+    const postTab=await chrome.tabs.get(owner.tabId);
+    if(!postTab||postTab.id!==owner.tabId||
+       postTab.windowId!==owner.windowId||
+       postTab.status!=='complete'||postTab.incognito===true||
+       postTab.url!==r.target||
+       (postTab.pendingUrl&&postTab.pendingUrl!==r.target)||
+       !fence())return null;
+    const postAccount=await readBoundChatGPTSessionIdentity(
+      owner.tabId,owner.runEpoch);
+    if(postAccount!==owner.accountDigest||!fence())return null;
+    // A same-tab same-URL reload can replace the physical document while
+    // leaving account, window, tab ID and address unchanged. Bind the final
+    // readback to the original browser documentId and main frame too.
+    const postDocument=await chrome.scripting.executeScript({
+      target:{tabId:owner.tabId},
+      func:()=>({href:location.href,ready:document.readyState})
+    });
+    if(!Array.isArray(postDocument)||postDocument.length!==1||
+       postDocument[0]?.documentId!==owner.documentId||
+       postDocument[0]?.frameId!==0||
+       postDocument[0]?.result?.href!==r.target||
+       !['interactive','complete'].includes(postDocument[0]?.result?.ready)||
+       !fence())return null;
     return {schema:'QA1438_BOUND_NATIVE_CALL_REPORTED_UNCONFIRMED_V1',
       occurrenceId:owner.occurrenceId,durableVersion:next.version,
       possibleSend:true,replayAllowed:false,dispatchAuthorized:false,
