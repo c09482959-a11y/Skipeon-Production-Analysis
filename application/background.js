@@ -13204,6 +13204,8 @@ async function waitForSafeSubmissionWindow(state) {
                     };
                     if (!stillReadyOwner() || !await persistState(next, true) || !stillReadyOwner() ||
                         next.status !== 'RUNNING') return null;
+                    // A durable Stop or successor may revoke this READY admission after persistence.
+                    if (!await exactReadyPostwriteOwner(next, stillReadyOwner)) return null;
                     Object.assign(state, next);
                     return {
                         snapshot: finalSnapshot,
@@ -13271,6 +13273,8 @@ async function waitForSafeSubmissionWindow(state) {
                         };
                         if (!stillReadyOwner() || !await persistState(next, true) || !stillReadyOwner() ||
                             next.status !== 'RUNNING') return null;
+                        // A durable Stop or successor may revoke this READY admission after persistence.
+                        if (!await exactReadyPostwriteOwner(next, stillReadyOwner)) return null;
                         Object.assign(state, next);
                         return {kind: 'PRE_SEND_OBSERVATION_PENDING'};
                     }
@@ -13354,6 +13358,8 @@ async function waitForSafeSubmissionWindow(state) {
                     };
                     if (!stillReadyOwner() || !await persistState(next, true) || !stillReadyOwner() ||
                         next.status !== 'RUNNING') return null;
+                    // A durable Stop or successor may revoke this READY admission after persistence.
+                    if (!await exactReadyPostwriteOwner(next, stillReadyOwner)) return null;
                     Object.assign(state, next);
                     return {kind: 'PRE_SEND_OBSERVATION_PENDING'};
                 }
@@ -13443,6 +13449,8 @@ async function waitForSafeSubmissionWindow(state) {
                 clearRecovery(acceptedWindow);
                 if (!stillReadyOwner() || !await persistState(acceptedWindow, true) || !stillReadyOwner() ||
                     acceptedWindow.status !== 'RUNNING') return null;
+                // A durable Stop or successor may revoke this READY admission after persistence.
+                if (!await exactReadyPostwriteOwner(acceptedWindow, stillReadyOwner)) return null;
                 Object.assign(state, acceptedWindow);
                 return {
                     snapshot: finalSnapshot,
@@ -13467,6 +13475,8 @@ async function waitForSafeSubmissionWindow(state) {
             };
             if (!stillReadyOwner() || !await persistState(clearedWindow, true) || !stillReadyOwner() ||
                 clearedWindow.status !== 'RUNNING') return null;
+            // A durable Stop or successor may revoke this READY admission after persistence.
+            if (!await exactReadyPostwriteOwner(clearedWindow, stillReadyOwner)) return null;
             Object.assign(state, clearedWindow);
         }
 
