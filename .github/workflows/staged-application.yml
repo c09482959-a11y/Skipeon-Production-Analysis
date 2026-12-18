@@ -458,3 +458,18 @@ jobs:
       - name: Verify independent native call reporting after false or rejected legacy evidence write
         shell: pwsh
         run: node tests/native-qa132/qa1490-hosted.cjs
+
+  qa1490-real-native-cas-source-bound:
+    name: QA1490 real native CAS after ambiguous legacy evidence 16 paired cases (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact QA1490 source with original native physical-report fixture
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify actual native CAS durable record after ambiguous legacy write without replay or credit
+        shell: pwsh
+        run: node tests/native-qa132/qa1490-integrated-hosted.cjs
