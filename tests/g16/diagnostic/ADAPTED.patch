@@ -1,0 +1,91 @@
+--- a/ADAPTED/queue_regression_tests.js
++++ b/ADAPTED/queue_regression_tests.js
+@@ -206,11 +206,68 @@
+         vm.runInContext('let storageMutationChain = Promise.resolve();\n' + owner, context);
+     }
+     // QA984 exact-current-source legacy phase classifier dependency; no mock.
+     vm.runInContext(between('function classifyRecoveredQueuePhase(', '\n}\n')+'\n}', context);
++
++    // QA1530 DIAGNOSTIC HARNESS ONLY: isolated old cases omitted Chrome's
++    // full native local and session storage after mocked successful writes.
++    // Reconstruct accepted records only from actual mock persistState success.
++    // Never fabricate a Stop-clear proof before a successful write.
++    if (extra.__QA1530NativeOwnerContext===true) {
++        if (context.chrome) throw Error('QA1530 refused explicit native Chrome fixture override');
++        const originalPersist=context.persistState;
++        if(typeof originalPersist!=='function') throw Error('QA1530 requires real case persistence');
++        let accepted=null;
++        context.chrome={storage:{
++            local:{get:async keys=>{
++                const record=accepted===null
++                    ? {automationState:null,automationRunEpoch:null,
++                       automationUserStop:false,skipeonStopPriorityIntentV1:null}
++                    : {automationState:structuredClone(accepted),
++                       automationRunEpoch:accepted.runEpoch,
++                       automationUserStop:false,skipeonStopPriorityIntentV1:null};
++                const requested=typeof keys==='string'?[keys]:
++                    Array.isArray(keys)?keys:Object.keys(keys||{});
++                return Object.fromEntries(requested
++                    .filter(k=>Object.hasOwn(record,k))
++                    .map(k=>[k,structuredClone(record[k])]));
++            }},
++            session:{get:async key=>{
++                const record={skipeonStopRecoveryFenceV1:null};
++                const keys=typeof key==='string'?[key]:
++                    Array.isArray(key)?key:Object.keys(key||{});
++                return Object.fromEntries(keys
++                    .filter(k=>Object.hasOwn(record,k))
++                    .map(k=>[k,record[k]]));
++            }}
++        }};
++        context.persistState=async (...args)=>{
++            const result=await originalPersist(...args);
++            if(result===true && args[0] && args[0].status==='RUNNING' &&
++               typeof args[0].runEpoch==='string') {
++                accepted=structuredClone(args[0]);
++            }
++            return result;
++        };
++    }
+     return context;
+ }
+ function evaluate(context, ...fragments) {
++
++    // QA1531 DIAGNOSTIC TEST HARNESS ONLY: exact native source dependencies
++    // omitted from the historic two isolated owner-positive contexts. No
++    // test assertion changes, no fixture-owned allow/deny shortcuts.
++    if(context.__QA1530NativeOwnerContext===true) {
++        if(vm.runInContext('typeof sameDurableSerializedOwners',context)==='undefined')
++            vm.runInContext(between('function sameDurableSerializedOwners(',
++                '// Normalize developer-visible failures'),context);
++        if(vm.runInContext('typeof exactReadyPostwriteOwner',context)==='undefined')
++            vm.runInContext(between('async function exactReadyPostwriteOwner(',
++                'async function recordBusyReadyObservation('),context);
++        if(vm.runInContext('typeof requireManualReview',context)==='undefined')
++            vm.runInContext(between('async function requireManualReview(',
++                'function normalizeChatTargetUrl('),context);
++    }
+     // Test-only exact-current-source dependency; no mock or weakened native checks.
+     // Historical VM source extraction omitted the canonical ACK diagnostic helper
+     // and would throw ReferenceError when full owner context admits read-only hold.
+     // Source-exact ACK scope dependency for legacy VM fragments. Avoid
+@@ -753,8 +810,9 @@
+ 
+     await test('Durable pre-click write occurs before any injected send attempt', async () => {
+         const timeline=[];
+         const context=makeContext({
++            __QA1530NativeOwnerContext:true,
+             isRunning:true, normalizeText,
+             resolveTargetTab:async()=>({id:33}),
+             inspectConversation:async()=>({
+                 href:'https://chatgpt.com/c/a',
+@@ -5597,8 +5655,9 @@
+ 
+     await test('Durable positive Send acknowledgment commits WAITING before modifying active worker',async()=>{
+         let committed=null;
+         const ctx=makeContext({
++            __QA1530NativeOwnerContext:true,
+             persistState:async candidate=>{
+                 assert.equal(candidate.phase,'WAITING');
+                 assert.equal(candidate.submissionClickLatchedAt,null);
+                 committed=JSON.parse(JSON.stringify(candidate));

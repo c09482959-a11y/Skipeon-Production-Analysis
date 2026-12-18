@@ -285,3 +285,24 @@ jobs:
           QA1526_SOURCE_SHA: '5A297209F2463A1C5FD5DF63FC910816BCF00B41FBFEE2343AFC17639331BDAA'
           QA1526_EXPECT_ALL_GREEN: '1'
         run: node tests/native-ack/qa1526-source-bound-ack-postwrite-owner.cjs
+
+  qa1532-source-bound-G16-diagnostic:
+    name: QA1532 G16 original-test VM owner-context diagnostic ${{ matrix.lane }} (not release)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [ORIGINAL, ADAPTED]
+    steps:
+      - name: Checkout source-identical public-safe analysis branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin qualified Node 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Run copied-only nonrelease original-G16 dependency analysis with exact historical case identities
+        shell: pwsh
+        run: node tests/g16/diagnostic/qa1532-source-exact-owner-context.cjs '${{ matrix.lane }}'
