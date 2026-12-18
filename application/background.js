@@ -12389,7 +12389,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                 state.conversationRollover === postCreateIntentRef &&
                 JSON.stringify(state.conversationRollover) === postCreateIntentValue;
             if (!stillExactPostCreateOwner()) return false;
-            if (!await persistState(pending, true) ||
+            if (!await persistState(pending, true, true) ||
                 pending.status !== 'RUNNING') return false;
             if (!stillExactPostCreateOwner()) return false;
             Object.assign(state, pending);
@@ -12451,7 +12451,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
             // one canonical owner predicate used for all rollover writes.
             const ownsMissingTabRetry = rolloverExactOwnerFence(state);
             if (!ownsMissingTabRetry()) return false;
-            if (!await persistState(retry, true) ||
+            if (!await persistState(retry, true, true) ||
                 retry.status !== 'RUNNING') return false;
             if (!ownsMissingTabRetry()) return false;
             Object.assign(state, retry);
@@ -12563,7 +12563,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
         // changed queue or superseding rollover before publishing lockedTabId.
         const ownsFinalBoundTab = rolloverExactOwnerFence(state);
         if (!ownsFinalBoundTab()) return false;
-        if (!await persistState(next, true) ||
+        if (!await persistState(next, true, true) ||
             next.status !== 'RUNNING') return false;
         if (!ownsFinalBoundTab()) return false;
         Object.assign(state, next);
