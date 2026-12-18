@@ -16,3 +16,5 @@ tests/native-qa132/** -text
 tests/native-offscreen/** -text
 # Immutable QA1541 original HMAC update transport fixture exact on Windows.
 tests/native-update-transport/** -text
+# Exact QA1544 original read-only health source, stable on Windows.
+tests/native-health/** -text

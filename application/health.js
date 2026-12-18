@@ -4,6 +4,7 @@
     const FILE='skipeon-production-live.json';
     const DB='skipeon-production-live-file-v1';
     const LOCK='skipeon-production-live-file-lock-v1';
+    /** @template T @param {IDBTransactionMode} mode @param {(store: IDBObjectStore)=>IDBRequest<T>} action @returns {Promise<T|undefined>} */
     function access(mode,action) {
         return new Promise((resolve,reject)=>{
             const open=indexedDB.open(DB,1);
@@ -12,7 +13,10 @@
             open.onblocked=()=>reject(new Error('DIAGNOSTIC_DB_BLOCKED'));
             open.onsuccess=()=>{
                 const db=open.result;
-                let tx,result;
+                /** @type {IDBTransaction | undefined} */
+                let tx;
+                /** @type {T | undefined} */
+                let result;
                 try {
                     tx=db.transaction('settings',mode);
                     const request=action(tx.objectStore('settings'));
@@ -25,13 +29,17 @@
     }
     const get=()=>access('readonly',store=>store.get('file'));
     const enabled=async()=> (await chrome.storage.local.get('skipeonDetailedDiagnostics')).skipeonDetailedDiagnostics===true;
+    /** @typedef {FileSystemFileHandle & {queryPermission(options:{mode:'read'|'readwrite'}):Promise<PermissionState>}} AuthorizedDiagnosticFile */
+    /** @param {AuthorizedDiagnosticFile|null|undefined} h @returns {h is AuthorizedDiagnosticFile} */
     const valid=h=>Boolean(h && h.kind==='file' && h.name===FILE &&
         typeof h.queryPermission==='function' && typeof h.createWritable==='function');
+    /** @template T @param {()=>Promise<T>} f @returns {Promise<T|{status:string}>} */
     const locked=async f=>{
         if(!globalThis.navigator?.locks?.request) throw new Error('DIAGNOSTIC_LOCK_UNAVAILABLE');
         return navigator.locks.request(LOCK,{mode:'exclusive',ifAvailable:true},
             lock=>lock?f():{status:'BUSY'});
     };
+    /** @param {AuthorizedDiagnosticFile|null|undefined} handle */
     async function configure(handle) {
         if(!valid(handle)) return {status:'WRONG_FILENAME'};
         return locked(async()=>{
@@ -41,6 +49,7 @@
             return {status:'ENABLED'};
         });
     }
+    /** @param {()=>Promise<{schema:string,scope:string,deliveryProvenByReport:boolean,collectedAt:number}>} snapshot */
     async function write(snapshot) {
         try {
             return await locked(async()=>{
@@ -70,18 +79,30 @@
             });
         } catch { return {status:'FILE_ACCESS_UNAVAILABLE'}; }
     }
-    globalThis.SkipeonLiveDiagnosticFile=Object.freeze({FILE,configure,write});
+    const healthDiagnosticApi=Object.freeze({FILE,configure,write});
+    (/** @type {typeof globalThis & {SkipeonLiveDiagnosticFile?: typeof healthDiagnosticApi}} */ (globalThis)).SkipeonLiveDiagnosticFile=healthDiagnosticApi;
 })();
 
 if(typeof document!=='undefined') {
-    const status=document.getElementById('live-status');
-    const out=document.getElementById('health');
-    const enable=document.getElementById('live-enable');
+    const status=(/** @type {HTMLElement} */ (document.getElementById('live-status')));
+    const out=(/** @type {HTMLElement} */ (document.getElementById('health')));
+    const enable=(/** @type {HTMLButtonElement} */ (document.getElementById('live-enable')));
+    const pickerWindow=(/** @type {Window & {
+        showSaveFilePicker?: (options:{suggestedName:string,types:object[],excludeAcceptAllOption:boolean})=>Promise<FileSystemFileHandle & {queryPermission(options:{mode:'read'|'readwrite'}):Promise<PermissionState>}>,
+        showDirectoryPicker?: (options:{mode:'readwrite'})=>Promise<FileSystemDirectoryHandle>
+    }} */ (window));
+    const diagnosticApi=(/** @type {typeof globalThis & {SkipeonLiveDiagnosticFile: {
+        FILE:string, configure:(handle:FileSystemFileHandle & {queryPermission(options:{mode:'read'|'readwrite'}):Promise<PermissionState>})=>Promise<{status:string}>
+    }}} */ (globalThis)).SkipeonLiveDiagnosticFile;
+    const updateTransportApi=(/** @type {typeof globalThis & {
+        SkipeonUpdateTransport:{enroll:(handle:FileSystemDirectoryHandle,raw:string)=>Promise<string>}
+    }} */ (globalThis)).SkipeonUpdateTransport;
     // Only one diagnostic-read request may remain outstanding. MV3 worker
     // activation can be slow after extension Reload; the five-second
     // refresh timer must not pile up duplicate read requests or leave the
     // page displaying an unexplained initial "Checking..." indefinitely.
     // This is a read-only UI guard and never authorizes Send or recovery.
+    /** @type {Promise<void>|null} */
     let refreshInFlight=null;
     let forcedRefreshPending=false;
     // MV3 activation can leave read-only messages pending. Bound each logical
@@ -185,7 +206,7 @@ if(typeof document!=='undefined') {
                 out.textContent=JSON.stringify(result.report,null,2);
             } catch (error) {
                 if(refreshInFlight===work) {
-                    if(error?.message==='DIAGNOSTIC_WORKER_READ_DEADLINE') {
+                    if((/** @type {Error} */ (error))?.message==='DIAGNOSTIC_WORKER_READ_DEADLINE') {
                         workerDeadlineFailures=Math.min(workerDeadlineFailures+1,5);
                         const waitMs=Math.min(5*60*1000,30000*2**(workerDeadlineFailures-1));
                         workerRetryNotBefore=Date.now()+waitMs;
@@ -212,28 +233,28 @@ if(typeof document!=='undefined') {
     enable.addEventListener('click',async()=>{
         enable.disabled=true;
         try {
-            if(typeof window.showSaveFilePicker!=='function') {
+            if(typeof pickerWindow.showSaveFilePicker!=='function') {
                 status.textContent='Chrome file picker unavailable.';return;
             }
-            const handle=await window.showSaveFilePicker({
-                suggestedName:SkipeonLiveDiagnosticFile.FILE,
+            const handle=await pickerWindow.showSaveFilePicker({
+                suggestedName:diagnosticApi.FILE,
                 types:[{description:'Production diagnostic JSON',accept:{'application/json':['.json']}}],
                 excludeAcceptAllOption:true
             });
-            const result=await SkipeonLiveDiagnosticFile.configure(handle);
+            const result=await diagnosticApi.configure(handle);
             status.textContent=result.status;
             if(result.status==='ENABLED') await refresh(true);
         } catch {status.textContent='File selection cancelled or permission unavailable.';}
         finally {enable.disabled=false;}
     });
-    const updateButton=document.getElementById('update-enroll'),updateKey=document.getElementById('update-key'),updateStatus=document.getElementById('update-status');
+    const updateButton=(/** @type {HTMLButtonElement} */(document.getElementById('update-enroll'))),updateKey=(/** @type {HTMLInputElement} */(document.getElementById('update-key'))),updateStatus=document.getElementById('update-status');
     if(updateButton&&updateKey&&updateStatus) updateButton.addEventListener('click',async()=>{
         updateButton.disabled=true;
         const raw=updateKey.value.trim();updateKey.value='';
         try{
-            if(!/^[a-f0-9]{64}$/.test(raw)||typeof window.showDirectoryPicker!=='function'){updateStatus.textContent='Valid installer key and directory picker required.';return;}
-            const dir=await window.showDirectoryPicker({mode:'readwrite'});
-            const status=await SkipeonUpdateTransport.enroll(dir,raw);
+            if(!/^[a-f0-9]{64}$/.test(raw)||typeof pickerWindow.showDirectoryPicker!=='function'){updateStatus.textContent='Valid installer key and directory picker required.';return;}
+            const dir=await pickerWindow.showDirectoryPicker({mode:'readwrite'});
+            const status=await updateTransportApi.enroll(dir,raw);
             updateStatus.textContent=status;
             if(['ENROLLED','RECONNECTED'].includes(status)) await chrome.runtime.sendMessage({action:'productionUpdateStatus'});
         }catch{updateStatus.textContent='Update enrollment unavailable or cancelled.';}
