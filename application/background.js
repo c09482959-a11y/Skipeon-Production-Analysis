@@ -12702,6 +12702,33 @@ function readyObservationOwner(state) {
         !state.conversationRollover && (state.sendAttempt || 0)===0 &&
         rolloverSafeReady(state));
 }
+async function exactReadyPostwriteOwner(next, stillOwned) {
+        if (!chrome?.storage?.local?.get ||
+            !chrome?.storage?.session?.get || !stillOwned()) return false;
+        const keys=[AUTOMATION_STATE_KEY,AUTOMATION_EPOCH_KEY,
+            AUTOMATION_STOP_KEY,'skipeonStopPriorityIntentV1'];
+        const validLocal=control => Boolean(control &&
+            control[AUTOMATION_STOP_KEY]===false &&
+            Object.hasOwn(control,'skipeonStopPriorityIntentV1') &&
+            control.skipeonStopPriorityIntentV1===null &&
+            control[AUTOMATION_EPOCH_KEY]===next.runEpoch &&
+            control[AUTOMATION_STATE_KEY]?.runEpoch===next.runEpoch &&
+            sameDurableSerializedOwners(
+                durableStateFingerprint(control[AUTOMATION_STATE_KEY],true),
+                durableStateFingerprint(next,true)) && stillOwned());
+        const validSession=record => Boolean(record &&
+            Object.hasOwn(record,'skipeonStopRecoveryFenceV1') &&
+            record.skipeonStopRecoveryFenceV1===null && stillOwned());
+        try {
+            for(let check=0;check<2;check++) {
+                if(!validLocal(await chrome.storage.local.get(keys)) ||
+                    !validSession(await chrome.storage.session.get(
+                        'skipeonStopRecoveryFenceV1'))) return false;
+            }
+            return validLocal(await chrome.storage.local.get(keys));
+        }catch(_){return false;}
+}
+
 async function recordBusyReadyObservation(state, snapshot) {
     if (!rolloverSafeReady(state) || !state.runEpoch ||
         !state.queue.length || (state.sendAttempt || 0) !== 0 ||
@@ -12799,6 +12826,9 @@ async function recordBusyReadyObservation(state, snapshot) {
     if (!stillOwned() || !await persistState(next, true) || !stillOwned() ||
         next.status !== 'RUNNING')
         return false;
+    // An independently published Stop or newer run can invalidate the
+    // just-persisted busy READY handoff before in-memory adoption.
+    if (!await exactReadyPostwriteOwner(next, stillOwned)) return null;
     Object.assign(state, next);
     return true;
 }
@@ -12859,35 +12889,10 @@ async function recordUnstableReadyAssistantObservation(state, first) {
     // The in-memory owner fence alone does not see that new Stop or successor
     // Start. Re-adopt a refreshed READY receipt only after both physical Stop
     // stores and the complete newly committed canonical state agree twice.
-    const exactReadyPostwriteOwner = async () => {
-        if (!chrome?.storage?.local?.get ||
-            !chrome?.storage?.session?.get || !stillOwned()) return false;
-        const keys=[AUTOMATION_STATE_KEY,AUTOMATION_EPOCH_KEY,
-            AUTOMATION_STOP_KEY,'skipeonStopPriorityIntentV1'];
-        const validLocal=control => Boolean(control &&
-            control[AUTOMATION_STOP_KEY]===false &&
-            Object.hasOwn(control,'skipeonStopPriorityIntentV1') &&
-            control.skipeonStopPriorityIntentV1===null &&
-            control[AUTOMATION_EPOCH_KEY]===next.runEpoch &&
-            control[AUTOMATION_STATE_KEY]?.runEpoch===next.runEpoch &&
-            sameDurableSerializedOwners(
-                durableStateFingerprint(control[AUTOMATION_STATE_KEY],true),
-                durableStateFingerprint(next,true)) && stillOwned());
-        const validSession=record => Boolean(record &&
-            Object.hasOwn(record,'skipeonStopRecoveryFenceV1') &&
-            record.skipeonStopRecoveryFenceV1===null && stillOwned());
-        try {
-            for(let check=0;check<2;check++) {
-                if(!validLocal(await chrome.storage.local.get(keys)) ||
-                    !validSession(await chrome.storage.session.get(
-                        'skipeonStopRecoveryFenceV1'))) return false;
-            }
-            return validLocal(await chrome.storage.local.get(keys));
-        }catch(_){return false;}
-    };
+    // Shared exact postwrite READY proof covers both busy and unstable observations.
+    if (!await exactReadyPostwriteOwner(next, stillOwned)) return null;
     // Distinguish a revoked durable writer from an ordinary ineligible
     // observation: READY must abort instead of spinning on stale storage.
-    if (!await exactReadyPostwriteOwner()) return null;
     Object.assign(state, next);
     return true;
 }
@@ -13053,9 +13058,9 @@ async function waitForSafeSubmissionWindow(state) {
             // without overwriting it with a generic ACTIVE_STALL receipt
             // or writing an unchanged READY window on every DOM poll.
             const priorBusyObservation = state.lastPreSubmissionOutcome;
-            if (await recordBusyReadyObservation(state, snapshot)) {
-                return {kind: 'PRE_SEND_OBSERVATION_PENDING'};
-            }
+            const busyObservation = await recordBusyReadyObservation(state,snapshot);
+            if (busyObservation === null) return null; // revoked durable owner
+            if (busyObservation) return {kind:'PRE_SEND_OBSERVATION_PENDING'};
             if (identicalPriorBusySnapshot && priorBusyObservation &&
                 ['PRE_SUBMISSION_UNCHANGED_GENERATION',
                  'PRE_SUBMISSION_CONTINUOUS_GENERATION'].includes(

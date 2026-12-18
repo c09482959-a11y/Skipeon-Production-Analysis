@@ -7,6 +7,10 @@ const start='async function recordUnstableReadyAssistantObservation(state, first
 const a=text.indexOf(start),b=text.indexOf('\n}\n',a+start.length);
 assert(a>=0&&b>a,'exact source function missing');
 const exact=text.slice(a,b+3);
+const sharedStart='async function exactReadyPostwriteOwner(next, stillOwned) {';
+const sharedAt=text.indexOf(sharedStart);
+const sharedEnd=sharedAt<0?-1:text.indexOf('\n}\n\nasync function recordBusyReadyObservation',sharedAt);
+const shared=sharedAt<0?'':text.slice(sharedAt,sharedEnd+3);
 const tests=[];
 async function test(name,expected,opts={}){
  let now=1200000,persistCount=0,tabReads=0,inspectReads=0,localReads=0,sessionReads=0;
@@ -63,7 +67,7 @@ async function test(name,expected,opts={}){
  if(opts.noSessionAPI)delete ctx.chrome.storage.session;
  let actual,err;
  try{
-  vm.runInNewContext(exact+';globalThis.fn=recordUnstableReadyAssistantObservation;',ctx);
+  vm.runInNewContext(shared+';'+exact+';globalThis.fn=recordUnstableReadyAssistantObservation;',ctx);
   actual=await ctx.fn(state,view);
   assert.equal(actual,expected?true:null,name+' rejection must abort READY caller');
   assert.equal(persistCount,1,name+' attempted one legal post-observation write');
