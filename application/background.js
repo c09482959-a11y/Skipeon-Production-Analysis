@@ -23563,28 +23563,27 @@ async function processQueue(state, ownedGeneration = null) {
         if(await yieldAtUpdateBoundary(state)) return;
         if (ownedGeneration!==null && typeof productionHealthCheckpoint==='function' && await productionHealthCheckpoint(state,ownedGeneration)) continue;
         if (state.acknowledgementReviewHold===true || hasUnconfirmedLatchedOccurrence(state)) {
-            // Retaining a hold is not a grant to continue observing an
-            // occurrence after its durable owner has changed. A previously
-            // held snapshot must still match the exact saved owner.
-            if (state.acknowledgementReviewHold===true) {
-                const control=await chrome.storage.local.get([
-                    AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY
-                ]);
-                const live=control[AUTOMATION_STATE_KEY];
-                // A missing or null durable Stop bit is not proof that
-                // this uncertain Send remains authorized for observation.
-                // Explicit false is required before any held review work.
-                if (!live || control[AUTOMATION_STOP_KEY]!==false ||
-                    (state.runEpoch
-                        ? control[AUTOMATION_EPOCH_KEY]!==state.runEpoch || live.runEpoch!==state.runEpoch
-                        : Boolean(control[AUTOMATION_EPOCH_KEY]) || Boolean(live.runEpoch) ||
-                          !Number.isFinite(state.startedAt) || live.startedAt!==state.startedAt) ||
-                    !sameDurableSerializedOwners(
-                        durableStateFingerprint(live,true),
-                        durableStateFingerprint(state,true)) ||
-                    !isRunning || (ownedGeneration!==null && ownedGeneration!==controllerGeneration))
-                    return;
-            }
+            // Both an explicit acknowledgementReviewHold and an implicitly
+            // detected unconfirmed latch require the same exact durable
+            // owner, independently explicit-false Stop and run-epoch proof.
+            // A hidden implicit hold must never skip this ownership fence.
+            const control=await chrome.storage.local.get([
+                AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY
+            ]);
+            const live=control[AUTOMATION_STATE_KEY];
+            // A missing or null durable Stop bit is not proof that
+            // this uncertain Send remains authorized for observation.
+            // Explicit false is required before any held review work.
+            if (!live || control[AUTOMATION_STOP_KEY]!==false ||
+                (state.runEpoch
+                    ? control[AUTOMATION_EPOCH_KEY]!==state.runEpoch || live.runEpoch!==state.runEpoch
+                    : Boolean(control[AUTOMATION_EPOCH_KEY]) || Boolean(live.runEpoch) ||
+                      !Number.isFinite(state.startedAt) || live.startedAt!==state.startedAt) ||
+                !sameDurableSerializedOwners(
+                    durableStateFingerprint(live,true),
+                    durableStateFingerprint(state,true)) ||
+                !isRunning || (ownedGeneration!==null && ownedGeneration!==controllerGeneration))
+                return;
             if (!await retainExpiredIntentForReview(state)) return;
             if (ownedGeneration!==null && typeof settleProductionExpiredAcknowledgement==='function' &&
                 expiredUnattributedIntent(state) && await settleProductionExpiredAcknowledgement(state,ownedGeneration)) continue;

@@ -3,7 +3,7 @@ const fs=require('node:fs'),crypto=require('node:crypto'),
  path=require('node:path'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../..');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const SOURCE='88BD880B9D987BAB3AFC51AD0A61504154912EC7C24D8F266CE08198E74C5FE9',FIXTURE='82A6D485D618CD8718127E5A0981929B4AD380DA7A34E2F85958DC3BBD270108',PROTO='B01FC9B3F3AA4D27E2F17F28B25FDC3FAE6380CC2800FC6664E2B64E76B60601';
+const SOURCE='21C9484503B6A8D89501F3A7D3E2ADF9F54BE02C134D762723C2A5187C349BA1',FIXTURE='82A6D485D618CD8718127E5A0981929B4AD380DA7A34E2F85958DC3BBD270108',PROTO='B01FC9B3F3AA4D27E2F17F28B25FDC3FAE6380CC2800FC6664E2B64E76B60601';
 const actual=path.join(root,'application/background.js');
 const proto=path.join(root,'tests/qa132/PRIMARY/qa1059_occurrence_owner.cjs');
 assert.equal(sha(actual),SOURCE,'Actual source does not match immutable qualification candidate');
