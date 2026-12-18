@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner, qa1472-post-read-stop-fence, qa1473-tab-storage-owner-fence, qa1474-rebind-session-stop-priority, qa1475-tab-final-owner-admission, qa1476-review-stop-owner-proof, qa1477-implicit-review-owner-experimental, qa1478-postread-review-owner-experimental, qa1479-priority-session-held-review-experimental, qa1480-central-review-owner-experimental, qa1481-legacy-vm-g16-storage-contract-diagnostic, qa1482-combined-g16-legacy-owner-mocks-diagnostic]
+    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner, qa1472-post-read-stop-fence, qa1473-tab-storage-owner-fence, qa1474-rebind-session-stop-priority, qa1475-tab-final-owner-admission, qa1476-review-stop-owner-proof, qa1477-implicit-review-owner-experimental, qa1478-postread-review-owner-experimental, qa1479-priority-session-held-review-experimental, qa1480-central-review-owner-experimental, qa1481-legacy-vm-g16-storage-contract-diagnostic, qa1482-combined-g16-legacy-owner-mocks-diagnostic, qa1483-ready-observer-postwrite-stop-owner-experimental]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
@@ -338,3 +338,18 @@ jobs:
       - name: Verify all 648 cases and exact historic 148 unwaived failures without waiver
         shell: pwsh
         run: node tests/g16/qa1482-combined-owner-reconciled-diagnostic.cjs
+
+  qa1483-ready-postwrite-owner:
+    name: QA1483 READY unstable assistant postwrite durable Stop and owner proof (experimental nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact experimental QA1483 application
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify 22 paired independent READY owner postwrite Stop safety cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1483-hosted.cjs

@@ -12855,6 +12855,39 @@ async function recordUnstableReadyAssistantObservation(state, first) {
     };
     if (!stillOwned() || !await persistState(next, true) ||
         !stillOwned() || next.status !== 'RUNNING') return false;
+    // Stop can be written independently while a READY observation persists.
+    // The in-memory owner fence alone does not see that new Stop or successor
+    // Start. Re-adopt a refreshed READY receipt only after both physical Stop
+    // stores and the complete newly committed canonical state agree twice.
+    const exactReadyPostwriteOwner = async () => {
+        if (!chrome?.storage?.local?.get ||
+            !chrome?.storage?.session?.get || !stillOwned()) return false;
+        const keys=[AUTOMATION_STATE_KEY,AUTOMATION_EPOCH_KEY,
+            AUTOMATION_STOP_KEY,'skipeonStopPriorityIntentV1'];
+        const validLocal=control => Boolean(control &&
+            control[AUTOMATION_STOP_KEY]===false &&
+            Object.hasOwn(control,'skipeonStopPriorityIntentV1') &&
+            control.skipeonStopPriorityIntentV1===null &&
+            control[AUTOMATION_EPOCH_KEY]===next.runEpoch &&
+            control[AUTOMATION_STATE_KEY]?.runEpoch===next.runEpoch &&
+            sameDurableSerializedOwners(
+                durableStateFingerprint(control[AUTOMATION_STATE_KEY],true),
+                durableStateFingerprint(next,true)) && stillOwned());
+        const validSession=record => Boolean(record &&
+            Object.hasOwn(record,'skipeonStopRecoveryFenceV1') &&
+            record.skipeonStopRecoveryFenceV1===null && stillOwned());
+        try {
+            for(let check=0;check<2;check++) {
+                if(!validLocal(await chrome.storage.local.get(keys)) ||
+                    !validSession(await chrome.storage.session.get(
+                        'skipeonStopRecoveryFenceV1'))) return false;
+            }
+            return validLocal(await chrome.storage.local.get(keys));
+        }catch(_){return false;}
+    };
+    // Distinguish a revoked durable writer from an ordinary ineligible
+    // observation: READY must abort instead of spinning on stale storage.
+    if (!await exactReadyPostwriteOwner()) return null;
     Object.assign(state, next);
     return true;
 }
@@ -13232,9 +13265,11 @@ async function waitForSafeSubmissionWindow(state) {
             : (snapshot.latestAssistantPostResponseAction ? 15000 : 60000);
 
         if (signature !== lastSignature) {
-            if (!errorTerminal && lastSignature &&
-                await recordUnstableReadyAssistantObservation(state, snapshot)) {
-                return {kind: 'PRE_SEND_OBSERVATION_PENDING'};
+            if (!errorTerminal && lastSignature) {
+                const result=await recordUnstableReadyAssistantObservation(
+                    state,snapshot);
+                if (result===null) return null; // independently revoked owner
+                if (result) return {kind:'PRE_SEND_OBSERVATION_PENDING'};
             }
             // A changing error card can never satisfy the ordinary
             // stable-error gate. After the bounded READY deadline, move
@@ -13375,9 +13410,11 @@ async function waitForSafeSubmissionWindow(state) {
                 };
             }
 
-            if (!errorTerminal && finalSignature !== signature &&
-                await recordUnstableReadyAssistantObservation(state, finalSnapshot)) {
-                return {kind: 'PRE_SEND_OBSERVATION_PENDING'};
+            if (!errorTerminal && finalSignature !== signature) {
+                const result=await recordUnstableReadyAssistantObservation(
+                    state,finalSnapshot);
+                if (result===null) return null; // never spin on revoked owner
+                if (result) return {kind:'PRE_SEND_OBSERVATION_PENDING'};
             }
             stableSince = null;
             lastSignature = null;
