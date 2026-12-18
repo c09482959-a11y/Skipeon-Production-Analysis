@@ -43,7 +43,7 @@ async function readEnvelope(dir,kind,key,cryptoApi=crypto){
   const f=await h.getFile();if(!Number.isSafeInteger(f.size)||f.size<1||f.size>MAX)return null;
   const s=await f.text();if(new TextEncoder().encode(s).length>MAX)return null;
   return await verify(kind,JSON.parse(s),key,cryptoApi);
- }catch(_){return null}
+ }catch{return null}
 }
 async function enroll(dir,raw){
  if(!dirOK(dir)||await dir.queryPermission({mode:'readwrite'})!=='granted')return 'PERMISSION_REQUIRED';
@@ -91,7 +91,7 @@ async function publishReceipt(e,receipt,authorization,now=Date.now(),cryptoApi=c
  if(h.kind!=='file'||h.name!==FILES.receipt)return false;
  let stream;
  try{stream=await h.createWritable({keepExistingData:false});await stream.write(JSON.stringify(envelope)+'\n');await stream.close();return true}
- catch(_){try{await stream?.abort()}catch(_){}return false}
+ catch{try{await stream?.abort()}catch { /* Abort is best-effort; publishing the receipt already failed and returns false. */ }return false}
 }
 const api=Object.freeze({FILES,canonical,importKey,sign,verify,readEnvelope,enroll,enrolled,publishReceipt});
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SkipeonUpdateTransport=api;

@@ -72,7 +72,7 @@ document.addEventListener('DOMContentLoaded', function () {
             else if(['FILE_SETUP_REQUIRED','PERMISSION_REQUIRED','INVALID_HANDLE'].includes(mirror?.status))
                 logStatus.textContent='Diagnostics ON; choose / reconnect diagnostic file.';
             else logStatus.textContent='Diagnostics ON; live file not verified as current.';
-        } catch (_) {if(detailedDiagnostics) logStatus.textContent='Diagnostics ON; publisher status unavailable.';}
+        } catch {if(detailedDiagnostics) logStatus.textContent='Diagnostics ON; publisher status unavailable.';}
     }
     // Settings belong to the next Start, not the currently executing epoch.
     void chrome.storage.local.get(['skipeonRepeatContinuously',
@@ -108,7 +108,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 refreshOptions();
                 if(key==='skipeonDetailedDiagnostics' && next) void refreshDiagnosticPublisher(true);
                 else if(key==='skipeonDetailedDiagnostics') logStatus.textContent='Diagnostics OFF; automatic file updates stopped.';
-            } catch (_) {
+            } catch {
                 logStatus.textContent = 'Unable to save option (' + key + ').';
             } finally { button.disabled = false; }
         });
@@ -145,7 +145,7 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             await exportProductionDiagnosticFile();
             logStatus.textContent = 'Diagnostic download requested. No prompts or conversation identifiers included.';
-        } catch (_) {
+        } catch {
             logStatus.textContent = 'Production diagnostic export unavailable. No queue changes made.';
         } finally { logExport.disabled = false; }
     });
@@ -251,7 +251,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function postRunEditableMessages(data) {
         return Array.isArray(data.messages) ? [...data.messages] : [];
     }
-    function heldStartBlock(state, tab, selected) {
+    function heldStartBlock() {
         // Historical stopped-run evidence never blocks an explicit new Start.
         return null;
     }
@@ -305,7 +305,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (pathname !== '/' && !/^(?:\/c\/[^/]+|\/uc\/[0-9a-fA-F-]{36})$/.test(pathname))
                 return null;
             return url.origin + pathname;
-        } catch (_) {
+        } catch {
             return null;
         }
     }
@@ -781,7 +781,7 @@ document.addEventListener('DOMContentLoaded', function () {
         let tab;
         try {
             [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-        } catch (error) {
+        } catch {
             statusIndicator.textContent =
                 'Cannot inspect the selected Chrome tab: ' + 'POPUP_TAB_QUERY_FAILURE';
             statusIndicator.style.display = 'block';
@@ -816,7 +816,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     statusIndicator.style.color = '#6d4c00';
                     return;
                 }
-            } catch (error) {
+            } catch {
                 statusIndicator.textContent =
                     'Automatic ChatGPT tab recovery failed: ' + 'POPUP_TAB_RECOVERY_FAILURE';
                 statusIndicator.style.display = 'block';
@@ -830,7 +830,7 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             const data = await chrome.storage.local.get('automationState');
             const previous = data.automationState;
-            const heldBlock = heldStartBlock(previous, tab, messages);
+            const heldBlock = heldStartBlock();
             if (heldBlock) {
                 statusIndicator.textContent = heldBlock;
                 statusIndicator.style.display = 'block';
@@ -854,7 +854,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 // choice; archive the superseded queue automatically.
                 allowTargetChange = true;
             }
-        } catch (error) {
+        } catch {
             statusIndicator.textContent =
                 'Cannot verify the saved conversation target: ' + 'POPUP_TARGET_QUERY_FAILURE';
             statusIndicator.style.display = 'block';
@@ -906,7 +906,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 statusIndicator.style.background = '#e3f2fd';
                 statusIndicator.style.color = '#0d47a1';
             }
-        } catch (error) {
+        } catch {
             let safeStatus = 'Unable to start automation: POPUP_START_FAILURE';
             try {
                 const latest = await chrome.storage.local.get([
@@ -922,11 +922,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     state.status === 'STOPPED' &&
                     state.acknowledgementReviewHold === true) {
                     stopAutomationButton.style.display = 'block';
-                    safeStatus = heldStartBlock(state,tab,messages) ||
+                    safeStatus = heldStartBlock() ||
                         stoppedReviewStatus(state) +
                         ' Observation Start was not acknowledged; original evidence remains retained.';
                 }
-            } catch (_) {
+            } catch {
                 toggleUI(false);
             }
             statusIndicator.textContent = safeStatus;
@@ -985,7 +985,7 @@ document.addEventListener('DOMContentLoaded', function () {
             statusIndicator.style.display = 'block';
             statusIndicator.style.background = '#fff8e1';
             statusIndicator.style.color = '#6d4c00';
-        } catch (error) {
+        } catch {
             toggleUI(true);
             statusIndicator.textContent =
                 'Unable to stop automation: ' + 'POPUP_STOP_FAILURE';
@@ -1048,7 +1048,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     result = 'COMMITTED';
                 }
             );
-        } catch (_) {
+        } catch {
             result = 'PERSISTENCE_FAILURE';
         }
         if (result === 'COMMITTED' || result === 'STALE_POPUP') {
@@ -1087,7 +1087,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const state = await chrome.storage.local.get(['isRunning','automationState']);
             if (state.isRunning === true || state.automationState?.status === 'RUNNING')
                 return;
-        } catch (_) { return; }
+        } catch { return; }
         const input = document.createElement('textarea');
         input.className = 'message-inline-editor';
         input.setAttribute('aria-label', 'Edit prompt ' + (index + 1));
@@ -1224,7 +1224,7 @@ document.addEventListener('DOMContentLoaded', function () {
             saveMessages();
             updateMessagesList();
             refreshVarDropdown();
-        } catch (error) {
+        } catch {
             statusIndicator.textContent =
                 'Unable to clear the queue: ' + 'POPUP_CLEAR_FAILURE';
             statusIndicator.style.display = 'block';
@@ -1257,7 +1257,7 @@ document.addEventListener('DOMContentLoaded', function () {
             await chrome.storage.local.set({ sequences: next });
             savedSequences = next;
             updateSequenceDropdown(selectedName);
-        } catch (error) {
+        } catch {
             statusIndicator.textContent =
                 'Unable to save sequence: ' + 'POPUP_SEQUENCE_SAVE_FAILURE';
             statusIndicator.style.display = 'block';
@@ -1284,7 +1284,7 @@ document.addEventListener('DOMContentLoaded', function () {
             await chrome.storage.local.set({ sequences: next });
             savedSequences = next;
             updateSequenceDropdown();
-        } catch (error) {
+        } catch {
             statusIndicator.textContent =
                 'Unable to delete sequence: ' + 'POPUP_SEQUENCE_DELETE_FAILURE';
             statusIndicator.style.display = 'block';
@@ -1294,7 +1294,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     function saveMessages() {
-        chrome.storage.local.set({ messages: [...messages] }).catch((error) => {
+        chrome.storage.local.set({ messages: [...messages] }).catch(() => {
             statusIndicator.textContent =
                 'Unable to save editable prompts: ' + 'POPUP_MESSAGES_SAVE_FAILURE';
             statusIndicator.style.display = 'block';

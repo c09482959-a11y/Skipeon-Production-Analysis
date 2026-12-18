@@ -39,7 +39,7 @@
         worker = null;
         lastWorkerTickAt = 0;
         if (obsolete && typeof obsolete.terminate === 'function') {
-            try { obsolete.terminate(); } catch (_) {}
+            try { obsolete.terminate(); } catch { /* A failed obsolete-worker termination must not restore it as the active worker. */ }
         }
     };
 
@@ -58,7 +58,7 @@
                 retireWorker();
                 send('worker-error');
             };
-        } catch (_) {
+        } catch {
             retireWorker();
         }
     };

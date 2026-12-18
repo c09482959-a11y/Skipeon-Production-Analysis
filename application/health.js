@@ -19,7 +19,7 @@
                     request.onsuccess=()=>{result=request.result;};
                     tx.oncomplete=()=>{db.close();resolve(result);};
                     tx.onabort=tx.onerror=()=>{db.close();reject(new Error('DIAGNOSTIC_DB_TRANSACTION_FAILED'));};
-                } catch (_) {db.close();reject(new Error('DIAGNOSTIC_DB_TRANSACTION_FAILED'));}
+                } catch {db.close();reject(new Error('DIAGNOSTIC_DB_TRANSACTION_FAILED'));}
             };
         });
     }
@@ -63,12 +63,12 @@
                     if(!await enabled()) {await stream.abort();return {status:'DIAGNOSTICS_OFF'};}
                     await stream.close();
                     return {status:'WRITTEN',collectedAt:report.collectedAt,writtenAt:Date.now()};
-                } catch (_) {
-                    try {if(stream) await stream.abort();} catch (_) {}
+                } catch {
+                    try {if(stream) await stream.abort();} catch { /* Abort failure must not override the recorded diagnostic write failure. */ }
                     return {status:'WRITE_FAILED'};
                 }
             });
-        } catch (_) { return {status:'FILE_ACCESS_UNAVAILABLE'}; }
+        } catch { return {status:'FILE_ACCESS_UNAVAILABLE'}; }
     }
     globalThis.SkipeonLiveDiagnosticFile=Object.freeze({FILE,configure,write});
 })();
@@ -117,7 +117,7 @@ if(typeof document!=='undefined') {
         try {
             let state;
             try {state=JSON.parse(sessionStorage.getItem(DIAGNOSTIC_PAGE_RELOAD_KEY)||'null');}
-            catch (_) {state=null;}
+            catch {state=null;}
             const fresh=state && Number.isSafeInteger(state.since) &&
                 Number.isSafeInteger(state.count) &&
                 state.count>=0 && now>=state.since &&
@@ -133,7 +133,7 @@ if(typeof document!=='undefined') {
             window.location.reload(); // only this health page; NEVER the extension.
             pageRecoveryReloadRequested=true;
             return true;
-        } catch (_) {
+        } catch {
             status.textContent='Diagnostic reads remain unresponsive; manual refresh is available.';
             return false;
         }
@@ -223,7 +223,7 @@ if(typeof document!=='undefined') {
             const result=await SkipeonLiveDiagnosticFile.configure(handle);
             status.textContent=result.status;
             if(result.status==='ENABLED') await refresh(true);
-        } catch (_) {status.textContent='File selection cancelled or permission unavailable.';}
+        } catch {status.textContent='File selection cancelled or permission unavailable.';}
         finally {enable.disabled=false;}
     });
     const updateButton=document.getElementById('update-enroll'),updateKey=document.getElementById('update-key'),updateStatus=document.getElementById('update-status');
@@ -236,7 +236,7 @@ if(typeof document!=='undefined') {
             const status=await SkipeonUpdateTransport.enroll(dir,raw);
             updateStatus.textContent=status;
             if(['ENROLLED','RECONNECTED'].includes(status)) await chrome.runtime.sendMessage({action:'productionUpdateStatus'});
-        }catch(_){updateStatus.textContent='Update enrollment unavailable or cancelled.';}
+        }catch{updateStatus.textContent='Update enrollment unavailable or cancelled.';}
         finally{updateButton.disabled=false;}
     });
     void refresh();

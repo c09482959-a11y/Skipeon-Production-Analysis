@@ -26,7 +26,7 @@ async function verifyPayload(m,readFile,sha256){
     try{
         for(const f of FILES){const data=await readFile(f);if(await sha256(data)!==m.inventory[f])return false;}
         return true;
-    }catch(_){return false;}
+    }catch{return false;}
 }
 function validReceipt(r){
     return r&&r.schema===SCHEMA&&Number.isSafeInteger(r.generation)&&r.generation>0&&
@@ -95,7 +95,7 @@ function createCoordinator(a){
             current?.extensionId!==a.extensionId||current.workerVersion!==m.fromVersion||current.manifestVersion!==m.fromVersion)return result('HOLD_FINAL_FENCE');
         const reserved={...prior,phase:'RELOAD_RESERVED',reservedAt:a.now()};
         await a.writeReceipt(reserved);
-        try{await a.reload();}catch(_){await a.writeReceipt({...reserved,phase:'RELOAD_FAILED',failedAt:a.now()});return result('HOLD_RELOAD_FAILED');}
+        try{await a.reload();}catch{await a.writeReceipt({...reserved,phase:'RELOAD_FAILED',failedAt:a.now()});return result('HOLD_RELOAD_FAILED');}
         return result('RELOAD_RESERVED',{generation:m.generation});
     }
     return Object.freeze({tick});

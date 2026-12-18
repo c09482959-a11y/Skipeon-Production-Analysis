@@ -426,7 +426,7 @@ async function reserveNativeCAS(state,p) {
     dispatchAuthorized:false,terminalAccepted:false,
     creditAuthorized:false};
   });
- }catch(_){return null;}
+ }catch{return null;}
 }
 // QA1422 REAL NATIVE TERMINAL CREDIT CAS — SOURCE STAGE, NOT DISPATCH.
 // No supplied observations confer authority: read real ChatGPT twice from
@@ -661,7 +661,7 @@ async function creditNativeCAS(state,p) {
     credited:true,dispatchAuthorized:false,
     physicalSendAuthorized:false,sourceQuarantined:true};
   });
- }catch(_){return null;}
+ }catch{return null;}
 }
 
  // QA1438: actual authenticated browser native boundary -> durable
@@ -762,7 +762,13 @@ async function creditNativeCAS(state,p) {
      owner.tabId,owner.runEpoch);
     if(account!==owner.accountDigest||!fence())return null;
     const previous=ledger.physicalReports||{};
-    if(!previous||typeof previous!=='object'||Array.isArray(previous)||
+    // A complete durable report is not the sole one-use witness:
+    // if its readback is incomplete after an uncertain write, retain
+    // the independently persisted occurrence watermark and never retry.
+    const reported=ledger.nativeBoundaryReportedNonces||{};
+    if(!reported||typeof reported!=='object'||Array.isArray(reported)||
+       Object.hasOwn(reported,owner.occurrenceNonce)||
+       !previous||typeof previous!=='object'||Array.isArray(previous)||
        Object.values(previous).some(x=>!x||typeof x!=='object'||
         x.attemptNonce===owner.attemptNonce||
         x.occurrenceId===owner.occurrenceId||
@@ -777,22 +783,96 @@ async function creditNativeCAS(state,p) {
       clickedAt:r.nativeAt,recordedAt:Date.now(),
       delivery:'UNCONFIRMED',replayAllowed:false};
     const next={...ledger,version:ledger.version+1,
+     nativeBoundaryReportedNonces:{
+      ...reported,[owner.occurrenceNonce]:owner.attemptNonce},
      physicalReports:{...previous,[owner.occurrenceNonce]:report}};
     await chrome.storage.local.set({[key]:next});
-    const back=await chrome.storage.local.get([key,'automationUserStop',
-     'automationRunEpoch','isRunning','skipeonStopPriorityIntentV1']);
-    if(!fence()||back.automationUserStop!==false||
+    const back=await chrome.storage.local.get([key,'automationState',
+     'automationUserStop','automationRunEpoch','isRunning',
+     'skipeonStopPriorityIntentV1']);
+    if(!fence()||!back||back.automationUserStop!==false||
        back.automationRunEpoch!==owner.runEpoch||
        back.isRunning!==true||back.skipeonStopPriorityIntentV1!==null||
-       back[key]?.version!==next.version||
-       back[key]?.physicalReports?.[owner.occurrenceNonce]?.attemptNonce!==
-        owner.attemptNonce)return null;
+       !back.automationState||!back[key]||
+       !sameDurableSerializedOwners(
+        durableStateFingerprint(back.automationState,true),
+        durableStateFingerprint(state,true))||
+       back[key].version!==next.version)return null;
+    // The entire persisted one-use ledger and physical report must match
+    // the proposed postimage, not merely a version and attempt nonce.
+    // Chrome may reorder JSON keys across storage serialization.
+    const canonical=value=>Array.isArray(value)?value.map(canonical):
+     value&&typeof value==='object'?
+      Object.fromEntries(Object.keys(value).sort().map(
+       name=>[name,canonical(value[name])])):value;
+    if(await hash(canonical(back[key]))!==await hash(canonical(next))||
+       !fence())return null;
+    // Physical report readback can race an emergency Stop, a tab takeover,
+    // or an account switch after the durable write. A committed report is
+    // never a license to ignore revoked session and physical owner proof.
+    // Unknown results return null; the persisted one-use watermark prevents
+    // this already-possible physical call from being reported again.
+    const postDocument=await chrome.scripting.executeScript({
+      target:{tabId:owner.tabId},
+      func:()=>({href:location.href,ready:document.readyState})
+    });
+    if(!Array.isArray(postDocument)||postDocument.length!==1||
+       postDocument[0]?.documentId!==owner.documentId||
+       postDocument[0]?.frameId!==0||
+       postDocument[0]?.result?.href!==r.target||
+       !['interactive','complete'].includes(postDocument[0]?.result?.ready)||
+       !fence())return null;
+    // Re-attest after the asynchronous exact-document probe. Stop, account,
+    // tab, owner and durable one-use CAS may have changed while Chrome
+    // resolved the document. The report remains UNCONFIRMED and one-use.
+    const postStop=await chrome.storage.session.get(
+      'skipeonStopRecoveryFenceV1');
+    if(!postStop||
+       !Object.hasOwn(postStop,'skipeonStopRecoveryFenceV1')||
+       postStop.skipeonStopRecoveryFenceV1!==null||!fence())return null;
+    const postTab=await chrome.tabs.get(owner.tabId);
+    if(!postTab||postTab.id!==owner.tabId||
+       postTab.windowId!==owner.windowId||
+       postTab.status!=='complete'||postTab.incognito===true||
+       postTab.url!==r.target||
+       (postTab.pendingUrl&&postTab.pendingUrl!==r.target)||
+       !fence())return null;
+    const postAccount=await readBoundChatGPTSessionIdentity(
+      owner.tabId,owner.runEpoch);
+    if(postAccount!==owner.accountDigest||!fence())return null;
+    // A same-tab same-URL reload can replace the physical document while
+    // leaving account, window, tab ID and address unchanged. Bind the final
+    // readback to the original browser documentId and main frame too.
+    const afterDocument=await chrome.storage.local.get([
+      key,'automationState','automationUserStop','automationRunEpoch',
+      'isRunning','skipeonStopPriorityIntentV1']);
+    if(!afterDocument||
+       afterDocument.automationUserStop!==false||
+       afterDocument.isRunning!==true||
+       afterDocument.skipeonStopPriorityIntentV1!==null||
+       afterDocument.automationRunEpoch!==owner.runEpoch||
+       !afterDocument.automationState||
+       !sameDurableSerializedOwners(
+         durableStateFingerprint(afterDocument.automationState,true),
+         durableStateFingerprint(state,true))||
+       afterDocument[key]?.version!==next.version||
+       await hash(canonical(afterDocument[key]))!==await hash(canonical(next))||
+       !fence())return null;
+    // A cross-context emergency Stop can arrive while the final local
+    // storage snapshot resolves. Reconfirm its independent session fence
+    // before exposing an accepted native physical-call report.
+    const finalSessionStop=await chrome.storage.session.get(
+      'skipeonStopRecoveryFenceV1');
+    if(!finalSessionStop||
+       !Object.hasOwn(finalSessionStop,'skipeonStopRecoveryFenceV1')||
+       finalSessionStop.skipeonStopRecoveryFenceV1!==null||!fence())
+      return null;
     return {schema:'QA1438_BOUND_NATIVE_CALL_REPORTED_UNCONFIRMED_V1',
       occurrenceId:owner.occurrenceId,durableVersion:next.version,
       possibleSend:true,replayAllowed:false,dispatchAuthorized:false,
       terminalCreditAuthorized:false};
    });
-  }catch(_){return null;}
+  }catch{return null;}
  }
 return Object.freeze({currentOccurrence,prepare,ownerIntact,
  reserveAttempt,reserveNativeCAS,recordNativeBoundaryCAS,creditNativeCAS,terminalCredit,denseStrings,safeEqual,hash});
@@ -1117,7 +1197,7 @@ function createControllerUpdateHandshake(transport,library,workerVersion) {
 // Runtime activation is conditional on explicit local enrollment. The
 // automatic scheduler is independent of the diagnostics preference.
 let productionUpdatePending=null;
-let productionUpdateLastStatus='NOT_CHECKED';
+
 async function productionUpdateTick() {
     if(productionUpdatePending) return productionUpdatePending;
     const run=async()=>{
@@ -1158,7 +1238,7 @@ async function productionUpdateTick() {
         return outcome.status;
     };
     productionUpdatePending=run().catch(()=> 'UPDATE_RUNTIME_FAILURE').then(status=>{
-        productionUpdateLastStatus=status;return status;
+        return status;
     }).finally(()=>{productionUpdatePending=null;});
     return productionUpdatePending;
 }
@@ -1185,7 +1265,7 @@ function sameDurableSerializedOwners(left, right) {
     try {
         a=JSON.parse(left);
         b=JSON.parse(right);
-    } catch (_) {
+    } catch {
         return false;
     }
     const equal=(x,y)=>{
@@ -1366,7 +1446,7 @@ function recordDevelopmentTurnEvent(candidate, code, disposition, metrics = null
     return true;
 }
 
-async function persistState(state, running = true) {
+async function persistState(state, running = true, queueAdvanceRequiresStopProof = false) {
     // Capture the complete requested owner at API entry, before waiting
     // for the exclusive cross-context lock or any asynchronous storage I/O.
     // No awaited writer may rebase itself onto a changed local Stop/run/
@@ -2026,6 +2106,14 @@ async function persistState(state, running = true) {
                 state.phase = 'STOPPED';
                 return false;
             }
+            // Even a cached no-op may complete after emergency Stop.
+            if (queueAdvanceRequiresStopProof &&
+                !await exactReadyPostwriteOwner(state, () =>
+                    durableStateFingerprint(state,effectiveRunning) ===
+                        requestedFingerprint)) {
+                lastPersistenceGate='QUEUE_ADVANCE_NOOP_STOP_OWNER_REVOKED';
+                return false;
+            }
             return true;
         }
 
@@ -2059,7 +2147,7 @@ async function persistState(state, running = true) {
                 AUTOMATION_EPOCH_KEY, 'isRunning',
                 ...(!effectiveRunning ? ['messages'] : [])
             ]);
-        } catch (_) {
+        } catch {
             lastPersistenceGate = 'POSTWRITE_READBACK_UNAVAILABLE';
             if (effectiveRunning) {
                 state.status = 'STOPPED';
@@ -2103,7 +2191,7 @@ async function persistState(state, running = true) {
             try {
                 await chrome.storage.local.remove('messages');
                 redundantMessageCacheRemoved = true;
-            } catch (error) {
+            } catch {
                 console.warn('Unable to remove redundant running queue mirror:', 'QUEUE_MIRROR_CLEANUP_FAILURE');
             }
         }
@@ -2112,6 +2200,17 @@ async function persistState(state, running = true) {
         // Never let an optional diagnostic write authorize or block Send.
         if (state.developmentDiagnosticsEnabled === true)
             queueDevelopmentTurnFileMirror(state);
+        // The queue-advance transaction owns progress, repeat accounting
+        // and the next potentially physical Send. Do not return a success
+        // from the final storage commit until both local Stop controls and
+        // the independently durable emergency session fence are re-read.
+        if (queueAdvanceRequiresStopProof &&
+            !await exactReadyPostwriteOwner(state, () =>
+                durableStateFingerprint(state,effectiveRunning) ===
+                    requestedFingerprint)) {
+            lastPersistenceGate='QUEUE_ADVANCE_POSTWRITE_STOP_OWNER_REVOKED';
+            return false;
+        }
         return effectiveRunning;
     });
 }
@@ -2149,7 +2248,7 @@ async function ensureOffscreenWatchdog() {
         }
 
         await offscreenCreating;
-    } catch (error) {
+    } catch {
         console.error('Unable to establish offscreen watchdog:', 'OFFSCREEN_WATCHDOG_FAILURE');
     }
 }
@@ -2166,7 +2265,7 @@ async function ensureAutomationInfrastructure() {
                 { periodInMinutes: 0.5 }
             );
         }
-    } catch (error) {
+    } catch {
         console.error('Unable to establish watchdog alarm:', 'WATCHDOG_ALARM_FAILURE');
     }
 }
@@ -2318,7 +2417,7 @@ function normalizeChatTargetUrl(value) {
         // library and GPT landing pages must never strand RUNNING work.
         if (path !== '/' && !/^(?:\/c\/[^/]+|\/uc\/[0-9a-fA-F-]{36})$/.test(path)) return null;
         return url.origin + path;
-    } catch (_) {
+    } catch {
         return null;
     }
 }
@@ -2342,7 +2441,7 @@ function normalizeSameOriginNavigationEvidence(value) {
         let pathname = url.pathname || '/';
         if (pathname.length > 1) pathname = pathname.replace(/\/+$/, '');
         return url.origin + pathname;
-    } catch (_) {
+    } catch {
         return null;
     }
 }
@@ -2510,7 +2609,7 @@ async function awaitPostRebootQuiescence(state) {
             // Stop durability, never an affirmative Send admission.
             // A null tombstone and an absent key are explicitly clear.
             return fence === null || fence === undefined;
-        } catch (_) {
+        } catch {
             return false;
         }
     };
@@ -2573,10 +2672,10 @@ async function awaitPostRebootQuiescence(state) {
             continue;
         }
 
-        let probe = null;
+        let probe;
         try {
             probe = await lightweightTabReadiness(tab.id);
-        } catch (_) {
+        } catch {
             probe = null;
         }
 
@@ -2703,7 +2802,7 @@ async function findTargetChatTab(state) {
         tabs = await withPageReadDeadline(
             chrome.tabs.query({}), 'findTargetChatTabInventory', 8000
         );
-    } catch (_) {
+    } catch {
         return null;
     }
     if (!Array.isArray(tabs)) return null;
@@ -2846,7 +2945,7 @@ async function repairRecordedFirstSendTabBinding(state) {
         Object.assign(state, next);
         lockedTabId = tabId;
         return true;
-    } catch (error) {
+    } catch {
         // No guessed binding or replay when the recorded tab is unavailable.
         return false;
     }
@@ -2899,7 +2998,7 @@ async function reconcileTargetTabBindingFromStorage() {
                     // rebind to the same exact ChatGPT conversation. The
                     // active controller owns proof-based / -> /c promotion.
                     if (actual && actual === target) tab = bound;
-                } catch (_) {}
+                } catch { /* A failed read cannot establish tab ownership; the normal qualified lookup decides. */ }
             }
             if (!tab) tab = await findTargetChatTab(state);
             // No URL-only transfer to a different physical tab is allowed.
@@ -2929,7 +3028,7 @@ async function reconcileTargetTabBindingFromStorage() {
             lockedTabId = tab.id;
             return tab;
         });
-    } catch (error) {
+    } catch {
         console.warn('Cannot safely reconcile target tab:', 'TARGET_TAB_RECONCILIATION_FAILURE');
         return null;
     }
@@ -3007,14 +3106,14 @@ async function reconcileStartRequest(request) {
         const pending = prior.queue;
         const sameTab = prior.tabId === request.tabId;
         const previousTarget = normalizeChatTargetUrl(prior.targetUrl);
-        let selectedTarget = null;
+        let selectedTarget;
         try {
             const tab = await readAutomationTabWithDeadline(request.tabId,'reconcileStartRequestTab',8000);
             if (!tab || tab.id !== request.tabId || !stableChatTabRoute(tab)) {
                 throw new Error('START_TAB_OWNER_UNVERIFIED_RETAIN_CURRENT_RUN');
             }
             selectedTarget = normalizeChatTargetUrl(tab.url);
-        } catch (_) {
+        } catch {
             // An unreadable tab cannot authorize replacement of a possibly
             // sending RUNNING queue. Keep its epoch and Send latch unchanged.
             throw new Error('START_TAB_OWNER_UNVERIFIED_RETAIN_CURRENT_RUN');
@@ -3081,7 +3180,7 @@ async function reconcileStartRequest(request) {
                     // retry of a Send or uncertain storage transaction.
                     try {
                         await chrome.storage.local.set({isRunning:true});
-                    } catch (_) {
+                    } catch {
                         // A rejected Promise may follow a full commit.
                     }
                 }
@@ -3091,7 +3190,7 @@ async function reconcileStartRequest(request) {
                         AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
                         AUTOMATION_EPOCH_KEY, 'isRunning'
                     ]);
-                } catch (_) {
+                } catch {
                     return false;
                 }
                 return Boolean(ownsResume() && proof &&
@@ -3223,7 +3322,7 @@ function trustedHealthProbeSender(sender) {
 // Each native command is scoped to an exact file or folder operation;
 // no downloads, arbitrary file paths, queued prompts, or Chrome tab control.
 // Native development host is unavailable and forbidden in production.
-async function developmentLogHost(command) {
+async function developmentLogHost() {
     throw new Error('PRODUCTION_DEVELOPMENT_LOG_HOST_DISABLED');
 }
 
@@ -3288,9 +3387,7 @@ async function writeSkipeonDevLogFile(relativePath, body) {
     if (typeof body !== 'string' || body.length > 1500000 ||
         !/^(?:snapshot|run-[a-zA-Z0-9-]{1,64}\/turn-[0-9]{1,12}-[0-9]{1,12})\.json$/.test(relativePath))
         throw new Error('DEVELOPMENT_LOG_PATH_OR_SIZE_DENIED');
-    await developmentLogHost({
-        op: 'write', file: relativePath, content: body
-    });
+    await developmentLogHost();
     return true;
 }
 
@@ -3302,6 +3399,7 @@ let developmentFileMirrorPromise = Promise.resolve();
 // retained events for that occurrence. Coalesce redundant writes while a
 // native host is busy, so one stalled host cannot create an unbounded
 // promise chain or consume memory with obsolete diagnostic snapshots.
+const SKIPEON_DEV_LOG_TIMEOUT_MS = 12000;
 const DEVELOPMENT_LOG_MIRROR_PENDING_CAP = 32;
 const developmentPendingMirrorWrites = new Map();
 let developmentMirrorDrainActive = false;
@@ -3315,7 +3413,7 @@ function drainDevelopmentMirrorWrites() {
             developmentPendingMirrorWrites.delete(relative);
             try {
                 await writeSkipeonDevLogFile(relative, payload);
-            } catch (_) {
+            } catch {
                 console.warn('Development log mirror failed: DEV_LOG_WRITE_UNVERIFIED');
             }
         }
@@ -3395,25 +3493,25 @@ async function exportCompletedDevelopmentTurn(state, receipt) {
                     SKIPEON_DEV_LOG_TIMEOUT_MS);
                 })
             ]);
-        } catch (_) {
+        } catch {
             console.warn('Development log prior mirror wait timed out: DEV_LOG_MIRROR_WAIT_TIMEOUT');
         } finally {
             if (waitTimer !== undefined) clearTimeout(waitTimer);
         }
         await writeSkipeonDevLogFile(
             relative, developmentLogBody(state, events, receipt.kind));
-    } catch (_) {
+    } catch {
         // The occurrence already has a durable canonical receipt. A failed
         // external log file must be reported, not block safe queue progress.
         console.warn('Development turn-file export failed: DEV_TURN_LOG_IO');
     }
 }
 async function openSkipeonDevLogFolder() {
-    await developmentLogHost({op:'open'});
+    await developmentLogHost();
     return {ok:true, message:'Opened the development log folder.'};
 }
 async function deleteSkipeonDevLogFiles() {
-    const result = await developmentLogHost({op:'delete_all'});
+    await developmentLogHost();
     return {ok:true, message:'Development log files removed from their folder.'};
 }
 
@@ -3770,7 +3868,7 @@ async function selfRepairReadSessionTabProof(task) {
         const item=await chrome.storage.session.get(SELF_REPAIR_SESSION_TAB_KEY);
         return selfRepairMatchingSessionTabProof(
             task,item && item[SELF_REPAIR_SESSION_TAB_KEY]);
-    } catch (_) { return false; }
+    } catch { return false; }
 }
 function selfRepairAdmissibleTab(tab, task) {
     return Boolean(tab && task && tab.id === task.tabId &&
@@ -3814,7 +3912,7 @@ async function selfRepairResumeTabCreateReservation(task) {
                 phase:'TAB_CREATED',tabId:receipt.tabId,
                 windowId:receipt.windowId,tabCreatedAt:receipt.createdAt
             });
-    } catch (_) { return null; }
+    } catch { return null; }
 }
 
 async function selfRepairVerifyInjectedSendRequest(request, sender) {
@@ -3894,7 +3992,7 @@ async function selfRepairVerifyInjectedSendRequest(request, sender) {
                     reserved.tabId===task.tabId &&
                     reserved.windowId===task.windowId &&
                     selfRepairIncident(owner)===task.packet.incidentCode;
-            } catch (_) {return false;}
+            } catch {return false;}
         };
         if (!await stopAdmissionStillClear()) return false;
         const tab=await readAutomationTabWithDeadline(task.tabId,'selfRepairVerifySendTabRead',8000);
@@ -3902,7 +4000,7 @@ async function selfRepairVerifyInjectedSendRequest(request, sender) {
             tab.windowId !== sender.tab.windowId ||
             !await selfRepairReadSessionTabProof(task)) return false;
         return await stopAdmissionStillClear();
-    } catch (_) { return false; }
+    } catch { return false; }
 }
 
 async function selfRepairAdvanceTask(task) {
@@ -3926,7 +4024,7 @@ async function selfRepairAdvanceTask(task) {
         if (!selfRepairAdmissibleTab(first,task)) return;
         await sleep(500);
         second = await readAutomationTabWithDeadline(task.tabId,'selfRepairAfterDelayTabRead',8000);
-    } catch (_) { return; }
+    } catch { return; }
     if (!selfRepairAdmissibleTab(second,task) ||
         !await selfRepairReadSessionTabProof(task)) return;
     const prompt = selfRepairChatPrompt(task.packet);
@@ -3937,7 +4035,7 @@ async function selfRepairAdvanceTask(task) {
             await inspectConversation(task.tabId,prompt),
             await inspectConversation(task.tabId,prompt)
         ];
-    } catch (_) { return; }
+    } catch { return; }
     // A maintenance prompt may have been inserted before a worker restart.
     // Reuse ONLY the exact original prompt in the same receipted physical
     // tab, not some unrelated draft; no Send has yet been reserved.
@@ -3981,7 +4079,7 @@ async function selfRepairAdvanceTask(task) {
     if (!await selfRepairReadSessionTabProof(latched)) return;
     let postLatchTab;
     try { postLatchTab=await readAutomationTabWithDeadline(latched.tabId,'selfRepairPostLatchTabRead',8000); }
-    catch (_) { return; }
+    catch { return; }
     if (!selfRepairAdmissibleTab(postLatchTab,latched) ||
         !await selfRepairReadSessionTabProof(latched)) return;
     let response = null;
@@ -3995,7 +4093,7 @@ async function selfRepairAdvanceTask(task) {
             selfRepairTaskId:task.id,
             selfRepairTabId:task.tabId
         },{verifiedOnly:true});
-    } catch (_) {}
+    } catch { /* The pre-click reservation remains non-replayable even if the verification request fails. */ }
     // Once the pre-click latch was saved, no subsequent worker may attempt
     // this Send again, even if Chrome or ChatGPT never acknowledged it.
     await selfRepairDurableChange(task.id,'SEND_RESERVED',{
@@ -4141,7 +4239,7 @@ async function selfRemediationTick() {
                 });
                 if (saved) await selfRepairAdvanceTask(next);
             });
-    } catch (_) {
+    } catch {
         console.warn('Self-remediation maintenance held: SELF_REPAIR_NO_REPLAY');
     } finally { selfRepairTickActive = false; }
 }
@@ -4214,7 +4312,7 @@ async function appendAckPathDiagnostic(scope,code,sender=null) {
         const next=ackPathNextRecord(d[ACK_PATH_DIAGNOSTIC_KEY],scope,code,Date.now());
         await chrome.storage.local.set({[ACK_PATH_DIAGNOSTIC_KEY]:next});
         return next.rounds;
-    });}catch(_){return null;}
+    });}catch{return null;}
 }
 
 function validDispatchEvidenceRecord(r,s,now=Date.now()) {
@@ -4308,7 +4406,7 @@ async function readDurableDispatchEvidence(s) {
             await dispatchEvidenceDigest(s.currentMessage)!==r.digest ||
             (r.renderTransform!==undefined && await dispatchEvidenceDigest(s.currentMessage.slice(0,-1))!==r.renderDigest)) return null;
         return r;
-    } catch (_) { return null; }
+    } catch { return null; }
 }
 
 // Production diagnostic projection. The durable snapshot is read only;
@@ -4529,7 +4627,7 @@ function liveDiagnosticTick() {
                 liveDiagnosticLastResult={status,attemptedAt:Date.now(),
                     lastSuccessfulWriteAt:status==='WRITTEN'?diagnosticInt(result.writtenAt):prior.lastSuccessfulWriteAt};
                 await chrome.storage.local.set({[LIVE_DIAGNOSTIC_STATUS_KEY]:liveDiagnosticLastResult});
-            } catch (_) {liveDiagnosticLastResult={status:'FILE_ACCESS_UNAVAILABLE',attemptedAt:Date.now(),lastSuccessfulWriteAt:liveDiagnosticLastResult.lastSuccessfulWriteAt??null};}
+            } catch {liveDiagnosticLastResult={status:'FILE_ACCESS_UNAVAILABLE',attemptedAt:Date.now(),lastSuccessfulWriteAt:liveDiagnosticLastResult.lastSuccessfulWriteAt??null};}
         } while(liveDiagnosticDirty);
         return liveDiagnosticLastResult;
     })();
@@ -4592,7 +4690,7 @@ async function productionDiagnosticSnapshot() {
                 await dispatchEvidenceDigest(s.currentMessage.slice(0,-1)) === r.renderDigest;
             receiptStatus = promptDigestMatches && renderDigestMatches
                 ? 'BOUND_DURABLE_RECEIPT_PRESENT' : 'DIGEST_MISMATCH';
-        } catch (_) { receiptStatus = 'VALIDATION_UNAVAILABLE'; }
+        } catch { receiptStatus = 'VALIDATION_UNAVAILABLE'; }
     }
     const boundary=d[NATIVE_BOUNDARY_KEY];
     let boundaryStatus=boundary==null?'ABSENT':'INVALID_OR_STALE';
@@ -4600,7 +4698,7 @@ async function productionDiagnosticSnapshot() {
         typeof boundary.documentId==='string' && boundary.documentId && boundary.documentId.length<=128 &&
         validNativeBoundaryRecord(boundary,s,at)) {
         try { boundaryStatus=await dispatchEvidenceDigest(s.currentMessage)===boundary.digest
-            ? boundary.kind:'DIGEST_MISMATCH'; } catch (_) { boundaryStatus='VALIDATION_UNAVAILABLE'; }
+            ? boundary.kind:'DIGEST_MISMATCH'; } catch { boundaryStatus='VALIDATION_UNAVAILABLE'; }
     }
     const history = (Array.isArray(s.sendPipelineHistory) ? s.sendPipelineHistory : [])
         .slice(-48).filter(x => x && x.runEpoch === s.runEpoch && stage(x.stage))
@@ -4668,15 +4766,16 @@ async function productionDiagnosticSnapshot() {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (!request || typeof request.action !== 'string') return false;
     if (request.action === 'storeNativeBoundaryEvidence') {
-        storeNativeBoundaryEvidence(request,sender).then(async ok=>{
-            if(ok===true) {
-                // Optional QA132 report of the ACTUAL native call. No
-                // legacy queue change when no QA132 owner was reserved.
-                try { await QA132_NATIVE_OCCURRENCE.recordNativeBoundaryCAS(
-                    request.receipt,sender); } catch (_) {}
-            }
-            sendResponse({ok:ok===true});
-        }).catch(()=>sendResponse({ok:false}));
+        // A legacy evidence writer may commit then reject its Promise.
+        // Still attempt the independent, owner-fenced, one-use native
+        // report in every outcome. This never grants a Send or credit.
+        const recordAndRespond=async legacyOK=>{
+            try { await QA132_NATIVE_OCCURRENCE.recordNativeBoundaryCAS(
+                request.receipt,sender); } catch { /* The secondary native report cannot override the legacy response or authorize Send. */ }
+            sendResponse({ok:legacyOK===true});
+        };
+        storeNativeBoundaryEvidence(request,sender)
+            .then(recordAndRespond,()=>recordAndRespond(false));
         return true;
     }
     if (request.action === 'recordAckPathDiagnostic') {
@@ -4791,7 +4890,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             return false;
         }
         void ensureAutomationInfrastructure()
-            .catch((error) => {
+            .catch(() => {
                 // A temporary infrastructure failure must not strand the
                 // canonical RUNNING queue or produce an unhandled rejection.
                 console.warn('Status probe infrastructure unavailable:',
@@ -4820,7 +4919,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         void chrome.storage.local.set({
             lastWatchdogHeartbeat: Date.now(),
             lastWatchdogReason: heartbeatReason
-        }).catch((error) => {
+        }).catch(() => {
             console.warn('Unable to persist watchdog heartbeat:',
                 'WATCHDOG_HEARTBEAT_PERSIST_FAILURE');
         }).then(() => ensureExecution());
@@ -4850,7 +4949,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                         });
                     }
                 }
-            } catch (error) {
+            } catch {
                 offscreenError = 'OFFSCREEN_STATUS_FAILURE';
             }
 
@@ -4858,7 +4957,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                 if (chrome.alarms) {
                     alarm = await chrome.alarms.get(AUTOMATION_ALARM);
                 }
-            } catch (error) {
+            } catch {
                 alarmError = 'ALARM_STATUS_FAILURE';
             }
 
@@ -4877,7 +4976,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                             lock.name === 'skipeon-native-diagnostic-lock-v1' &&
                             lock.mode === 'exclusive'
                             ? 'ACQUIRED' : 'UNAVAILABLE_OR_BUSY');
-                } catch (_) {
+                } catch {
                     workerLockDiagnostic = 'REQUEST_FAILED';
                 }
             }
@@ -5161,7 +5260,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                         ? stored[AUTOMATION_STATE_KEY].lastAttemptOutcome.kind
                         : null
             });
-        })().catch((error) => {
+        })().catch(() => {
             sendResponse({
                 ok: false,
                 probeError: 'STATUS_PROBE_FAILURE'
@@ -5180,7 +5279,7 @@ chrome.runtime.onStartup.addListener(() => {
     })
         .then(() => ensureAutomationInfrastructure())
         .then(() => reconcileTargetTabBindingFromStorage())
-        .catch((error) => {
+        .catch(() => {
             console.error('Startup controller bootstrap failed:', 'STARTUP_BOOTSTRAP_FAILURE');
         })
         .finally(() => ensureExecution());
@@ -5190,7 +5289,7 @@ chrome.runtime.onInstalled.addListener(() => {
     void liveDiagnosticTick(true);
     ensureAutomationInfrastructure()
         .then(() => reconcileTargetTabBindingFromStorage())
-        .catch((error) => {
+        .catch(() => {
             console.error('Install/update controller bootstrap failed:', 'INSTALL_BOOTSTRAP_FAILURE');
         })
         .finally(() => ensureExecution());
@@ -5206,7 +5305,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     void recoverStalePreclickController();
     ensureAutomationInfrastructure()
         .then(() => reconcileTargetTabBindingFromStorage())
-        .catch((error) => {
+        .catch(() => {
             console.error('Watchdog controller bootstrap failed:', 'ALARM_BOOTSTRAP_FAILURE');
         })
         .finally(() => {
@@ -5237,7 +5336,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 void productionUpdateTick();
 ensureAutomationInfrastructure()
     .then(() => reconcileTargetTabBindingFromStorage())
-    .catch((error) => {
+    .catch(() => {
         console.error('Initial controller bootstrap failed:', 'INITIAL_BOOTSTRAP_FAILURE');
     })
     .finally(() => ensureExecution());
@@ -5282,7 +5381,7 @@ async function startSequence(request) {
             if (!rec || typeof rec !== 'object' || Array.isArray(rec))
                 throw new Error('STOP_RECOVERY_FENCE_UNAVAILABLE');
             stopFence = rec.skipeonStopRecoveryFenceV1;
-        } catch (_) {
+        } catch {
             throw new Error('STOP_RECOVERY_FENCE_UNAVAILABLE');
         }
         // Only absent or explicit null tombstone proves that the
@@ -5353,7 +5452,7 @@ async function startSequence(request) {
                     // under the mutually exclusive session-write lock.
                     // Rejected / silently dropped writes still fail closed.
                     try { await session.set({[key]:null}); }
-                    catch (_) {
+                    catch {
                         throw new Error('START_STOP_SESSION_NULL_WRITE_FAILED');
                     }
                     value=await session.get(key);
@@ -5612,7 +5711,7 @@ async function startSequence(request) {
                         SELF_REPAIR_SESSION_TAB_KEY,
                         'skipeon-rollover-physical-receipt-v1'
                     ]);
-            } catch (_) {
+            } catch {
                 // Tab evidence is separately epoch-fenced, and the Stop
                 // fence must never be removed as a cleanup side effect.
             }
@@ -5655,7 +5754,7 @@ async function startSequence(request) {
         // Fail closed even if the write appeared successful; only the EXACT
         // complete committed state, epoch, historical no-replay receipts,
         // and false Stop latch may start the controller.
-        let verifiedStart = false;
+        let verifiedStart;
         try {
             const savedStart = await chrome.storage.local.get(
                 Object.keys(expectedStartPostimage));
@@ -5678,7 +5777,7 @@ async function startSequence(request) {
                     sameStoredStartValue(state,
                         expectedStartPostimage[AUTOMATION_STATE_KEY]);
             }
-        } catch (_) {
+        } catch {
             verifiedStart = false;
         }
         if (!verifiedStart)
@@ -5727,6 +5826,41 @@ async function startSequence(request) {
             // this superseded asynchronous Start continuation.
             if (error?.skipeonStopAdmissionCancelled === true)
                 return;
+            // A post-commit startup error is NOT permission to bypass Stop.
+            // Emergency Stop can preempt this continuation after the Start
+            // lock has released; no recovery controller may be scheduled
+            // without fresh session Stop, priority nonce and durable owner
+            // evidence. Preserve liveness only for an unchanged RUNNING owner.
+            if (stopRequestRevision!==startStopRevision ||
+                state.status!=='RUNNING') return;
+            let fallbackOwnerValid;
+            try {
+                await requireResolvedStopBeforeStart();
+                const observed=await chrome.storage.local.get([
+                    AUTOMATION_STATE_KEY,AUTOMATION_EPOCH_KEY,
+                    AUTOMATION_STOP_KEY,'isRunning'
+                ]);
+                // The asynchronous local-storage readback can return the
+                // PRE-Stop owner while a newer emergency Stop or priority
+                // intent is published during its await. Re-attest both
+                // independent fences after that read, before recovery.
+                await requireResolvedStopBeforeStart();
+                fallbackOwnerValid=Boolean(observed &&
+                    observed[AUTOMATION_STOP_KEY]===false &&
+                    observed.isRunning===true &&
+                    observed[AUTOMATION_EPOCH_KEY]===runEpoch &&
+                    observed[AUTOMATION_STATE_KEY]?.runEpoch===runEpoch &&
+                    observed[AUTOMATION_STATE_KEY]?.status==='RUNNING' &&
+                    sameDurableSerializedOwners(
+                        durableStateFingerprint(
+                            observed[AUTOMATION_STATE_KEY],true),
+                        durableStateFingerprint(state,true)) &&
+                    state.status==='RUNNING' &&
+                    stopRequestRevision===startStopRevision);
+            } catch {
+                fallbackOwnerValid=false;
+            }
+            if (!fallbackOwnerValid) return;
             console.error('Committed automation launch deferred:', 'COMMITTED_LAUNCH_FAILURE');
             ensureExecution();
         }
@@ -5793,7 +5927,7 @@ async function stopSequence(origin = null) {
         await chrome.storage.local.set({
             skipeonStopPriorityIntentV1:stopPriorityIntent
         });
-    } catch (_) {
+    } catch {
         // A rejected emergency write is unproven, NOT a reason to replay
         // work. Session and single-bit early Stop paths remain independent.
     }
@@ -5833,7 +5967,7 @@ async function stopSequence(origin = null) {
                     {mode:'exclusive'},publishEmergency);
             else
                 await publishEmergency();
-        } catch (_) {
+        } catch {
             prelockSessionFenceProven=false;
         }
     }
@@ -5844,7 +5978,7 @@ async function stopSequence(origin = null) {
         // qualified fresh Start; it cannot authorize any Send or replay.
         try {
             await chrome.storage.local.set({[AUTOMATION_STOP_KEY]:true});
-        } catch (_) {
+        } catch {
             // A dual storage failure cannot prove cross-worker preemption;
             // the canonical Stop commit remains mandatory and fail-closed.
         }
@@ -5861,7 +5995,7 @@ async function stopSequence(origin = null) {
             await chrome.storage.local.set({
                 [AUTOMATION_STOP_KEY]: true
             });
-        } catch (_) {
+        } catch {
             // No early persistent proof. Preserve the independent session
             // fence and attempt the canonical STOPPED commit below.
         }
@@ -5926,7 +6060,7 @@ async function stopSequence(origin = null) {
                 } catch (error) {
                     historicalRestoreError=error;
                 }
-                let historicalRestored=false;
+                let historicalRestored;
                 try {
                     const receipt=await chrome.storage.local.get(
                         'skipeonStoppedUncertainReceiptsV1');
@@ -5934,7 +6068,7 @@ async function stopSequence(origin = null) {
                         sameStoredStopValue(
                             receipt.skipeonStoppedUncertainReceiptsV1,
                             historicalAnchor));
-                } catch (_) {
+                } catch {
                     historicalRestored=false;
                 }
                 if (!historicalRestored)
@@ -5989,7 +6123,7 @@ async function stopSequence(origin = null) {
                 // The complete independent readback is authoritative.
                 precommitError=error;
             }
-            let precommitProven=false;
+            let precommitProven;
             try {
                 const proof=await chrome.storage.local.get(
                     'skipeonStoppedUncertainReceiptsV1');
@@ -5997,7 +6131,7 @@ async function stopSequence(origin = null) {
                     sameStoredStopValue(
                         proof.skipeonStoppedUncertainReceiptsV1,
                         exactStoppedHistoricalReceipts));
-            } catch (_) {
+            } catch {
                 precommitProven=false;
             }
             if (!precommitProven)
@@ -6137,7 +6271,7 @@ async function stopSequence(origin = null) {
                         update, 'messages') ||
                      sameStoredStopValue(proof.messages, update.messages))
                 );
-            } catch (_) {
+            } catch {
                 durableStopProven = false;
             }
             // Retry only this SAME inert Stop transaction, at most once.
@@ -6179,7 +6313,7 @@ async function stopSequence(origin = null) {
                     !Array.isArray(proof) &&
                     currentSessionRetirementKeys.every(key =>
                         proof[key] === undefined || proof[key] === null));
-            } catch (_) {
+            } catch {
                 return false;
             }
         };
@@ -6192,7 +6326,7 @@ async function stopSequence(origin = null) {
                 currentSessionProofsRetired =
                     await sessionRetirementProven();
             }
-        } catch (_) {
+        } catch {
             // Try the same scoped keys via set; no alternate actor.
         }
         if (!currentSessionProofsRetired) {
@@ -6207,7 +6341,7 @@ async function stopSequence(origin = null) {
                     currentSessionProofsRetired =
                         await sessionRetirementProven();
                 }
-            } catch (_) {
+            } catch {
                 // A remaining emergency fence still fails closed.
             }
         }
@@ -6219,8 +6353,8 @@ async function stopSequence(origin = null) {
 
     // The durable reset above is authoritative. Infrastructure maintenance
     // or an unavailable popup must not turn a successful Stop into an error.
-    try { void stopHeartbeat().catch(() => {}); } catch (_) {}
-    try { notifyPopup('automationStopped'); } catch (_) {}
+    try { void stopHeartbeat().catch(() => {}); } catch { /* Heartbeat cleanup cannot revoke an already durable Stop. */ }
+    try { notifyPopup('automationStopped'); } catch { /* Popup notification failure cannot revoke an already durable Stop. */ }
     return {reset:true,sessionEvidenceCleared};
     } finally {
         stopInFlightCount -= 1;
@@ -6424,10 +6558,10 @@ async function recoverStalePreclickController() {
                 await chrome.storage.local.set({
                     [AUTOMATION_STATE_KEY]:next
                 });
-            } catch (_) {
+            } catch {
                 // Unknown write outcome: reconcile rather than retry.
             }
-            let durableRecovered = false;
+            let durableRecovered;
             try {
                 const proof = await chrome.storage.local.get([
                     AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,
@@ -6455,7 +6589,7 @@ async function recoverStalePreclickController() {
                     (stopRevisionAtAdmission===null ||
                         (typeof stopRequestRevision==='number' &&
                          stopRequestRevision===stopRevisionAtAdmission));
-            } catch (_) {
+            } catch {
                 durableRecovered = false;
             }
             return durableRecovered
@@ -6475,7 +6609,7 @@ async function recoverStalePreclickController() {
         lastStateWrittenAt = 0;
         ensureExecution();
         return true;
-    } catch (_) {
+    } catch {
         return false;
     } finally {
         stalePreclickWatchdogActive = false;
@@ -6509,7 +6643,7 @@ function ensureExecution() {
                 lastPersistenceGate = 'STOP_DURABLE_COMMIT_UNPROVEN';
                 return false;
             }
-        } catch (_) {
+        } catch {
             lastPersistenceGate = 'STOP_RECOVERY_FENCE_UNAVAILABLE';
             return false;
         }
@@ -6660,7 +6794,7 @@ function ensureExecution() {
                             AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
                             AUTOMATION_EPOCH_KEY, 'isRunning'
                         ]);
-                    } catch (_) {
+                    } catch {
                         if (rejectedWriteError) throw rejectedWriteError;
                         return null;
                     }
@@ -6815,7 +6949,7 @@ function ensureExecution() {
                             AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
                             AUTOMATION_EPOCH_KEY, 'isRunning'
                         ]);
-                    } catch (_) {
+                    } catch {
                         if (rejectedMirrorWrite) throw rejectedMirrorWrite;
                         return null;
                     }
@@ -6964,7 +7098,7 @@ function ensureExecution() {
                             AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
                             AUTOMATION_EPOCH_KEY, 'isRunning'
                         ]);
-                    } catch (_) {
+                    } catch {
                         if (rejectedWriteError) throw rejectedWriteError;
                         return null;
                     }
@@ -7096,7 +7230,7 @@ function ensureExecution() {
                 return true;
             });
         })
-        .catch((error) => {
+        .catch(() => {
             console.error('Restore failed; heartbeat will retry:', 'RESTORE_FAILURE');
         })
         .finally(() => {
@@ -7199,7 +7333,7 @@ function runState(state) {
                         });
                     }
                 }
-            } catch (_) {
+            } catch {
                 if (generation === controllerGeneration)
                     console.error('Unable to persist controller self-recovery state: RECOVERY_PERSIST_FAILURE');
             }
@@ -7399,6 +7533,10 @@ async function resolveTargetTab(state) {
                 if (!await persistState(retired, true) ||
                     retired.status !== 'RUNNING' ||
                     !stillExactReservationOwner()) return null;
+                // A later Manual Stop, priority Stop, emergency Stop or
+                // successor run can revoke the tab-receipt retirement.
+                if (!await exactReadyPostwriteOwner(retired, stillExactReservationOwner))
+                    return null;
                 Object.assign(state, retired);
                 return null;
             }
@@ -7424,6 +7562,10 @@ async function resolveTargetTab(state) {
                 return null;
             if (boundAlready) {
                 if (!stillExactReservationOwner()) return null;
+                // A fulfilled pre-Stop storage snapshot cannot reactivate a
+                // receipted physical tab after another owner published Stop.
+                if (!await exactReadyPostwriteOwner(current, stillExactReservationOwner))
+                    return null;
                 Object.assign(state, current);
                 lockedTabId = physical.id;
                 return physical;
@@ -7439,10 +7581,14 @@ async function resolveTargetTab(state) {
             if (!await persistState(next, true) ||
                 next.status !== 'RUNNING' ||
                 !stillExactReservationOwner()) return null;
+            // Never activate a receipted physical tab using stale canonical
+            // ownership after the binding write returned.
+            if (!await exactReadyPostwriteOwner(next, stillExactReservationOwner))
+                return null;
             Object.assign(state, next);
             lockedTabId = physical.id;
             return physical;
-        } catch (_) {
+        } catch {
             return null;
         }
     };
@@ -7472,7 +7618,7 @@ async function resolveTargetTab(state) {
                     return recoverMissingTabWhileLocked();
                 }
             );
-        } catch (_) {
+        } catch {
             return null;
         }
     };
@@ -7527,6 +7673,99 @@ async function resolveTargetTab(state) {
                 expectedChat !== storedChat) return false;
             if (!stillInvocationOwner() ||
                 !stillExactStorageOwner()) return false;
+            // A fulfilled local.get can contain a pre-Stop/pre-successor
+            // snapshot. Do not adopt its tab ID while the durable Stop,
+            // epoch, queue tail, or any other saved owner field has changed.
+            // This is a read-only binding reconciliation, never a Send.
+            let confirmed;
+            try {
+                confirmed = await chrome.storage.local.get([
+                    AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
+                    AUTOMATION_EPOCH_KEY
+                ]);
+            } catch {
+                return false;
+            }
+            if (!stillInvocationOwner() ||
+                !stillExactStorageOwner() ||
+                !confirmed ||
+                data[AUTOMATION_STOP_KEY] !== false ||
+                confirmed[AUTOMATION_STOP_KEY] !== false ||
+                confirmed[AUTOMATION_EPOCH_KEY] !== state.runEpoch ||
+                !sameDurableBindingOwner(
+                    confirmed[AUTOMATION_STATE_KEY], stored, new Set()))
+                return false;
+            // Durable local ownership alone is not an emergency Stop proof:
+            // an independent popup can publish the session Stop fence and
+            // priority intent before its canonical STOPPED commit acquires
+            // the local Web Lock. Never adopt another tab in that interval.
+            const stopSession = chrome.storage?.session;
+            const stopFenceKey = 'skipeonStopRecoveryFenceV1';
+            if (!stopSession || typeof stopSession.get !== 'function')
+                return false;
+            const exactNullStopFence = record => Boolean(
+                record && typeof record === 'object' &&
+                !Array.isArray(record) &&
+                Object.hasOwn(record, stopFenceKey) &&
+                record[stopFenceKey] === null);
+            const firstFence = await stopSession.get(stopFenceKey);
+            if (!exactNullStopFence(firstFence)) return false;
+            const priorityRecord = await chrome.storage.local.get(
+                'skipeonStopPriorityIntentV1');
+            const priorityMarker = priorityRecord?.skipeonStopPriorityIntentV1;
+            if (priorityMarker !== undefined && priorityMarker !== null &&
+                (!priorityMarker ||
+                 priorityMarker.schema !== 'skipeon-stop-priority-intent-v1' ||
+                 !Number.isSafeInteger(priorityMarker.recordedAt) ||
+                 typeof priorityMarker.nonce !== 'string' ||
+                 !priorityMarker.nonce)) return false;
+            if ((priorityMarker?.nonce ?? null) !==
+                (state.admittedStopPriorityNonce ?? null))
+                return false;
+            // A session Stop could arrive during the priority read itself.
+            // A revoked owner must not publish a stale tab binding.
+            const secondFence = await stopSession.get(stopFenceKey);
+            if (!exactNullStopFence(secondFence)) return false;
+            const finalOwner = await chrome.storage.local.get([
+                AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
+                AUTOMATION_EPOCH_KEY
+            ]);
+            if (!stillInvocationOwner() ||
+                !stillExactStorageOwner() ||
+                !finalOwner ||
+                finalOwner[AUTOMATION_STOP_KEY] !== false ||
+                finalOwner[AUTOMATION_EPOCH_KEY] !== state.runEpoch ||
+                !sameDurableBindingOwner(
+                    finalOwner[AUTOMATION_STATE_KEY], stored, new Set()))
+                return false;
+            // Stop may publish during the last local owner read. Re-attest
+            // the independent priority and full canonical owner AFTER that
+            // await, and reject an emergency session Stop published in the
+            // intervening interval. No Send or navigation is authorized.
+            const admission = await chrome.storage.local.get([
+                AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
+                AUTOMATION_EPOCH_KEY, 'skipeonStopPriorityIntentV1'
+            ]);
+            const latestPriority = admission?.skipeonStopPriorityIntentV1;
+            if (latestPriority !== undefined && latestPriority !== null &&
+                (!latestPriority ||
+                 latestPriority.schema !== 'skipeon-stop-priority-intent-v1' ||
+                 !Number.isSafeInteger(latestPriority.recordedAt) ||
+                 typeof latestPriority.nonce !== 'string' ||
+                 !latestPriority.nonce))
+                return false;
+            if (!admission ||
+                admission[AUTOMATION_STOP_KEY] !== false ||
+                admission[AUTOMATION_EPOCH_KEY] !== state.runEpoch ||
+                (latestPriority?.nonce ?? null) !==
+                    (priorityMarker?.nonce ?? null) ||
+                !sameDurableBindingOwner(
+                    admission[AUTOMATION_STATE_KEY], stored, new Set()))
+                return false;
+            const finalSessionFence = await stopSession.get(stopFenceKey);
+            if (!exactNullStopFence(finalSessionFence) ||
+                !stillInvocationOwner() || !stillExactStorageOwner())
+                return false;
             let changed = false;
             if (stored.tabId && stored.tabId !== state.tabId) {
                 state.tabId = stored.tabId;
@@ -7543,7 +7782,7 @@ async function resolveTargetTab(state) {
                 lockedTabId = state.tabId || lockedTabId;
             }
             return changed;
-        } catch (_) {
+        } catch {
             return false;
         }
     };
@@ -7603,7 +7842,7 @@ async function resolveTargetTab(state) {
             if (!reconcileObservedChatTarget(state, tab.url)) return null;
             lockedTabId = tab.id;
             return tab;
-        } catch (_) {
+        } catch {
             return null;
         }
     };
@@ -7935,7 +8174,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                 ];
                 const nodes = specific.map(selector => {
                     try { return turn.querySelector(selector); }
-                    catch (_) { return null; }
+                    catch { return null; }
                 }).filter(Boolean);
                 nodes.push(turn);
                 const exact = [];
@@ -8450,7 +8689,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                             Number.isFinite(m.jsHeapSizeLimit) && m.usedJSHeapSize > 0 &&
                             m.jsHeapSizeLimit >= m.usedJSHeapSize
                             ? {usedBytes:m.usedJSHeapSize,limitBytes:m.jsHeapSizeLimit} : null;
-                    } catch (_) { return null; }
+                    } catch { return null; }
                 })(),
                 conversationHasTurns: userTurns.length > 0 || assistantTurns.length > 0,
                 href: location.href
@@ -8653,7 +8892,7 @@ async function archivedTabSessionEvidence(item) {
             Number.isFinite(proof.createdAt) &&
             proof.createdAt >= proof.requestedAt &&
             proof.createdAt <= item.sourceTabAdoptedAt);
-    } catch (_) { return false; }
+    } catch { return false; }
 }
 
 // An existing durable newTabId is not a physical browser identity. A tab
@@ -8684,7 +8923,7 @@ async function rolloverCreatedTabSessionEvidence(intent, tabId) {
             Number.isFinite(proof.createdAt) &&
             proof.createdAt >= proof.requestedAt &&
             proof.createdAt <= Date.now());
-    } catch (_) { return false; }
+    } catch { return false; }
 }
 
 function archivedFirstSendReceiptProof(state, item) {
@@ -9052,14 +9291,14 @@ async function inspectOwnedArchivedUserTurn(state, item) {
                 normalizeChatTargetUrl(tab.url) === source &&
                 (!tab.pendingUrl ||
                     normalizeChatTargetUrl(tab.pendingUrl) === source));
-        } catch (_) { return false; }
+        } catch { return false; }
     };
     if (!await archivedTabSessionEvidence(item) ||
         !await physicalMatches()) return null;
     let first;
     try {
         first = await inspectConversation(item.sourceTabId, item.message);
-    } catch (_) { return null; }
+    } catch { return null; }
     const key = qualifyArchivedUserTurn(item, first);
     if (!key) return null;
     await sleep(1200);
@@ -9068,11 +9307,11 @@ async function inspectOwnedArchivedUserTurn(state, item) {
     let second;
     try {
         second = await inspectConversation(item.sourceTabId, item.message);
-    } catch (_) { return null; }
+    } catch { return null; }
     if (qualifyArchivedUserTurn(item, second) !== key) return null;
     let sourceMessageSha256;
     try { sourceMessageSha256 = await sha256OccurrenceMessage(item.message); }
-    catch (_) { return null; }
+    catch { return null; }
     if (!/^[a-f0-9]{64}$/.test(sourceMessageSha256)) return null;
     return {
         kind: 'EXACT_USER_TURN_OBSERVED_RESPONSE_UNVERIFIED',
@@ -9133,7 +9372,7 @@ async function inspectOwnedArchivedTerminalResponse(state, item, user) {
                 (!tab.pendingUrl ||
                     normalizeChatTargetUrl(tab.pendingUrl) ===
                         item.sourceObservedUrl));
-        } catch (_) { return false; }
+        } catch { return false; }
     };
     const query = {
         tabId: item.sourceTabId,
@@ -9147,7 +9386,7 @@ async function inspectOwnedArchivedTerminalResponse(state, item, user) {
         !await matchesPhysical()) return null;
     let first;
     try { first = await observeResponse(query); }
-    catch (_) { return null; }
+    catch { return null; }
     if (!qualifiesArchivedTerminalResponse(item, user, first))
         return null;
     // Post-response controls qualify a shorter independent quiet window;
@@ -9158,7 +9397,7 @@ async function inspectOwnedArchivedTerminalResponse(state, item, user) {
         !await matchesPhysical()) return null;
     let second;
     try { second = await observeResponse(query); }
-    catch (_) { return null; }
+    catch { return null; }
     if (!qualifiesArchivedTerminalResponse(item, user, second) ||
         first.ownedTurnKey !== second.ownedTurnKey ||
         first.signature !== second.signature) return null;
@@ -9180,7 +9419,7 @@ async function inspectOwnedArchivedTerminalResponse(state, item, user) {
         hash = Array.from(new Uint8Array(digest))
             .map((byte) => byte.toString(16).padStart(2, '0'))
             .join('');
-    } catch (_) {
+    } catch {
         // A transient WebCrypto fault is not response evidence, and
         // must not restart the controller or write a partial receipt.
         return null;
@@ -9326,11 +9565,11 @@ async function reconcileOwnedArchivedTabWithoutSending(state) {
     // Response inspection is strictly optional and non-authorizing.
     // An exception or worker crash after the first commit leaves the
     // user observation in durable storage for a new canonical owner.
-    let response = null;
+    let response;
     try {
         response = await inspectOwnedArchivedTerminalResponse(
             state, candidate, user);
-    } catch (_) {
+    } catch {
         return stillArchivedReceiptOwner() ? storedUser : false;
     }
     if (!stillArchivedReceiptOwner()) return false;
@@ -9402,7 +9641,7 @@ async function exactArchivedFirstSendMessageDigests(state, candidates) {
         if (matched.length !== 1) return false;
         let digest;
         try { digest = await sha256OccurrenceMessage(item.message); }
-        catch (_) { return false; }
+        catch { return false; }
         if (typeof digest !== 'string' ||
             !/^[a-f0-9]{64}$/.test(digest) ||
             matched[0].sourceMessageSha256 !== digest) return false;
@@ -9711,7 +9950,7 @@ async function quarantineUnreachableFirstSendsToSuccessor(state) {
             proof=await chrome.storage.local.get([
                 ...keys,'isRunning'
             ]);
-        } catch (_) {
+        } catch {
             if (writeRejection) throw writeRejection;
             return false;
         }
@@ -9833,7 +10072,7 @@ async function independentlyConfirmClosedTab(tabId) {
             const tabs = await withPageReadDeadline(chrome.tabs.query({}), 'physicalClosedTabInventory', 8000);
             return Array.isArray(tabs) &&
                 !tabs.some((tab) => tab && tab.id === tabId);
-        } catch (_) {
+        } catch {
             return false;
         }
     };
@@ -10034,7 +10273,7 @@ async function productionHealthCheckpoint(state,generation=null) {
         if(!active()||!tab||!Number.isInteger(tab.windowId))return false;
         let current;
         try{current=await readAutomationTabWithDeadline(state.tabId,'healthOwnerTab');}
-        catch(_){return false;}
+        catch{return false;}
         return Boolean(active()&&current&&current.id===state.tabId&&
             current.windowId===tab.windowId&&current.incognito!==true&&
             current.discarded!==true&&current.frozen!==true&&
@@ -10136,7 +10375,7 @@ async function productionRetireOldTab(state,intent,newTabId) {
             bound?.runEpoch!==retirementEpoch||
             bound?.tabId!==newTabId)return;
         await chrome.tabs.remove(intent.sourceTabId);
-    }catch(_){}
+    }catch { /* Tab retirement is optional; a failure must not authorize a successor Send. */ }
 }
 async function stageConversationLengthRollover(state, reason = 'CONVERSATION_LENGTH_LIMIT') {
     if (!rolloverSafeReady(state) || !state.runEpoch || !['CONVERSATION_LENGTH_LIMIT','HIGH_RENDERER_MEMORY'].includes(reason)) return false;
@@ -10159,7 +10398,7 @@ async function stageConversationLengthRollover(state, reason = 'CONVERSATION_LEN
         readyWaitStartedAt: null
     };
     if (!stillRolloverOwner()) return false;
-    if (!await persistState(next, true) || next.status !== 'RUNNING') return false;
+    if (!await persistState(next, true, true) || next.status !== 'RUNNING') return false;
     // Stop, a successor Start, or another queue owner may supersede this write.
     if (!stillRolloverOwner()) return false;
     Object.assign(state, next);
@@ -10300,9 +10539,9 @@ async function observeProductionLoadedRolloverRoot(tabId, windowId) {
     if (!Number.isInteger(tabId) || tabId < 0 ||
         !Number.isInteger(windowId) || windowId < 0) return null;
     for (let attempt = 0; attempt < 8; attempt += 1) {
-        let tab = null;
+        let tab;
         try { tab = await readAutomationTabWithDeadline(tabId,'rolloverRootPhysicalTab'); }
-        catch (_) { return null; }
+        catch { return null; }
         if (!tab || tab.id !== tabId || tab.windowId !== windowId ||
             tab.incognito === true) return null;
         const actual = normalizeChatTargetUrl(tab.url);
@@ -10333,7 +10572,7 @@ async function completeConversationLengthRollover(state) {
                     lock.mode !== 'exclusive') return false;
                 return completeConversationLengthRolloverWhileLocked(state);
             });
-    } catch (_) {
+    } catch {
         if (state && state.conversationRollover)
             state.rolloverDiagnostic = {kind:'ROLLOVER_WEB_LOCK_REQUEST_FAILED'};
         return false;
@@ -10433,7 +10672,7 @@ async function reconcileProductionMalformedOriginalHandoff(state, issue) {
         if (!stillExactHandoffOwner() || !tabValid(two) ||
             two.windowId !== one.windowId) return false;
         second = await inspectConversation(state.tabId, state.queue[0]);
-    } catch (_) {
+    } catch {
         return false;
     }
     if (!stillExactHandoffOwner() || !viewValid(second)) return false;
@@ -10595,7 +10834,7 @@ async function verifiedInlineLimitBeforePhysicalCreate(state,intent) {
             return stillOwner() && state.conversationRollover === intent &&
                 readyBusyTurnFingerprint(state.queue) === intent.queueSHA256 &&
                 sameTab(finalTab,firstTab);
-        } catch (_) { return false; }
+        } catch { return false; }
     }
 
     if (!state || !intent ||
@@ -10635,7 +10874,7 @@ async function verifiedInlineLimitBeforePhysicalCreate(state,intent) {
         if (!visible(second) || (intent.reason === 'HIGH_RENDERER_MEMORY' && first.observerDocumentId !== second.observerDocumentId)) return false;
         const finalTab=await readAutomationTabWithDeadline(intent.sourceTabId,'preCreatePhysicalOwner');
         return same(finalTab,firstTab);
-    } catch (_) { return false; }
+    } catch { return false; }
 }
 
 // QA263 distinct held-idle successor: the original uncertain Send is
@@ -10931,7 +11170,7 @@ async function adoptPreparedHeldIdleDistinctSuccessorWhileLocked(state,intent) {
             message:'Original uncertain Send held; next queued prompt bound to the independently verified new chat.'
         });
         return true;
-    } catch (_) {return false;}
+    } catch {return false;}
 }
 
 // One canonical, exact-owner transaction retires a contradicted rollover
@@ -10964,7 +11203,7 @@ async function persistOwnedRolloverTransition(state,next) {
         !state.conversationRollover) return false;
     const ownsExactRollover = rolloverExactOwnerFence(state);
     if (!ownsExactRollover()) return false;
-    if (!await persistState(next,true) || next.status!=='RUNNING')
+    if (!await persistState(next,true,true) || next.status!=='RUNNING')
         return false;
     if (!ownsExactRollover()) return false;
     Object.assign(state,next);
@@ -10982,7 +11221,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
         try {
             a=JSON.parse(left);
             b=JSON.parse(right);
-        } catch (_) {
+        } catch {
             return false;
         }
         const equal=(x,y)=>{
@@ -11125,7 +11364,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                 return false;
             finalTab=await readAutomationTabWithDeadline(
                 intent.sourceTabId,'legacyUnsignedBusyRetire');
-        } catch (_) { return false; }
+        } catch { return false; }
         if (!stillUnsignedOwner() || !tabSafe(finalTab,firstTab))
             return false;
         const retired={
@@ -11296,7 +11535,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                              pendingRoot)))) {
                         newTabId = candidateTab.id;
                     }
-                } catch (_) {}
+                } catch { /* Unverified physical tab identity is handled by the fail-closed branch below. */ }
                 if (!Number.isInteger(newTabId)) {
                     // An already-created tab is an uncertain physical side
                     // effect. Never clear this identity and Create again
@@ -11362,7 +11601,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                 if (Number.isInteger(intent.sourceTabId)) {
                     try {
                         original = await readAutomationTabWithDeadline(intent.sourceTabId,'rolloverPhysicalOwner');
-                    } catch (_) {
+                    } catch {
                         // The original user-owned draft tab may be closed.
                     }
                 }
@@ -11893,7 +12132,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                         let currentTab = null;
                         try {
                             currentTab = await readAutomationTabWithDeadline(intent.sourceTabId,'rolloverPhysicalOwner');
-                        } catch (_) {}
+                        } catch { /* The next owner check rejects an unreadable physical tab. */ }
                         if (!currentTab ||
                             !original ||
                             currentTab.id !== original.id ||
@@ -11956,7 +12195,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                     let sameTab = null;
                     try {
                         sameTab = await readAutomationTabWithDeadline(intent.sourceTabId,'rolloverPhysicalOwner');
-                    } catch (_) {}
+                    } catch { /* Unverified navigation fails the explicit same-destination check below. */ }
                     const sameDestination = sameTab &&
                         normalizeChatTargetUrl(
                             sameTab.url || sameTab.pendingUrl) ===
@@ -11985,7 +12224,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                                 tabOptions.windowId = oldTab.windowId;
                             }
                         }
-                    } catch (_) {
+                    } catch {
                         // The old tab may have been closed independently;
                         // never close it from the automation.
                     }
@@ -12045,7 +12284,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                     JSON.stringify(state.conversationRollover) === originalRolloverValue;
                 if (!stillExactRolloverReservationOwner() ||
                     !stillQueueDigestOwner()) return false;
-                if (!await persistState(held,true) || held.status !== 'RUNNING')
+                if (!await persistState(held,true,true) || held.status !== 'RUNNING')
                     return false;
                 if (!stillExactRolloverReservationOwner() ||
                     !stillQueueDigestOwner()) return false;
@@ -12149,7 +12388,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                 state.conversationRollover === postCreateIntentRef &&
                 JSON.stringify(state.conversationRollover) === postCreateIntentValue;
             if (!stillExactPostCreateOwner()) return false;
-            if (!await persistState(pending, true) ||
+            if (!await persistState(pending, true, true) ||
                 pending.status !== 'RUNNING') return false;
             if (!stillExactPostCreateOwner()) return false;
             Object.assign(state, pending);
@@ -12211,7 +12450,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
             // one canonical owner predicate used for all rollover writes.
             const ownsMissingTabRetry = rolloverExactOwnerFence(state);
             if (!ownsMissingTabRetry()) return false;
-            if (!await persistState(retry, true) ||
+            if (!await persistState(retry, true, true) ||
                 retry.status !== 'RUNNING') return false;
             if (!ownsMissingTabRetry()) return false;
             Object.assign(state, retry);
@@ -12270,7 +12509,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                 if(!Array.isArray(probe)||probe.length!==1||probe[0].frameId!==0||
                     probe[0].result?.composerReady!==true||probe[0].result?.busy!==false||
                     normalizeChatTargetUrl(probe[0].result?.href)!=='https://chatgpt.com/')return false;
-            }catch(_){return false;}
+            }catch{return false;}
         }
         if (state.heldIdleDistinctSuccessorOwner) {
             const heldOwner=state.heldIdleDistinctSuccessorOwner;
@@ -12323,7 +12562,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
         // changed queue or superseding rollover before publishing lockedTabId.
         const ownsFinalBoundTab = rolloverExactOwnerFence(state);
         if (!ownsFinalBoundTab()) return false;
-        if (!await persistState(next, true) ||
+        if (!await persistState(next, true, true) ||
             next.status !== 'RUNNING') return false;
         if (!ownsFinalBoundTab()) return false;
         Object.assign(state, next);
@@ -12343,7 +12582,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
             message: intent.reason==='PRODUCTION_ACK_TIMEOUT' ? 'Acknowledgement expired; original prompt not replayed, continuing in a fresh chat.' : intent.reason==='PRODUCTION_TAB_FAILURE' ? 'Failed chat replaced; queue resumed.' : intent.reason==='HIGH_RENDERER_MEMORY' ? 'Critical memory pressure after response completion; queue moved to a fresh chat.' : 'The old conversation is full. Queue moved to a new ChatGPT tab without closing the old one.'
         });
         return true;
-    } catch (error) {
+    } catch {
         // processQueue owns the single canonical recovery persistence.
         // No nested enterRecovery on the same predecessor/epoch.
         if (state && state.conversationRollover)
@@ -12503,6 +12742,37 @@ function readyObservationOwner(state) {
         !state.conversationRollover && (state.sendAttempt || 0)===0 &&
         rolloverSafeReady(state));
 }
+async function exactReadyPostwriteOwner(next, stillOwned) {
+        if (!chrome?.storage?.local?.get ||
+            !chrome?.storage?.session?.get || !stillOwned()) return false;
+        const keys=[AUTOMATION_STATE_KEY,AUTOMATION_EPOCH_KEY,
+            AUTOMATION_STOP_KEY,'skipeonStopPriorityIntentV1'];
+        const validLocal=control => Boolean(control &&
+            control[AUTOMATION_STOP_KEY]===false &&
+            Object.hasOwn(control,'skipeonStopPriorityIntentV1') &&
+            control.skipeonStopPriorityIntentV1===null &&
+            control[AUTOMATION_EPOCH_KEY]===next.runEpoch &&
+            control[AUTOMATION_STATE_KEY]?.runEpoch===next.runEpoch &&
+            sameDurableSerializedOwners(
+                durableStateFingerprint(control[AUTOMATION_STATE_KEY],true),
+                durableStateFingerprint(next,true)) && stillOwned());
+        const validSession=record => Boolean(record &&
+            Object.hasOwn(record,'skipeonStopRecoveryFenceV1') &&
+            record.skipeonStopRecoveryFenceV1===null && stillOwned());
+        try {
+            for(let check=0;check<2;check++) {
+                if(!validLocal(await chrome.storage.local.get(keys)) ||
+                    !validSession(await chrome.storage.session.get(
+                        'skipeonStopRecoveryFenceV1'))) return false;
+            }
+            if (!validLocal(await chrome.storage.local.get(keys))) return false;
+            // Stop can arrive during the final asynchronous local-owner read;
+            // fail closed on the independently durable session Stop fence.
+            return validSession(await chrome.storage.session.get(
+                'skipeonStopRecoveryFenceV1'));
+        }catch{return false;}
+}
+
 async function recordBusyReadyObservation(state, snapshot) {
     if (!rolloverSafeReady(state) || !state.runEpoch ||
         !state.queue.length || (state.sendAttempt || 0) !== 0 ||
@@ -12600,6 +12870,9 @@ async function recordBusyReadyObservation(state, snapshot) {
     if (!stillOwned() || !await persistState(next, true) || !stillOwned() ||
         next.status !== 'RUNNING')
         return false;
+    // An independently published Stop or newer run can invalidate the
+    // just-persisted busy READY handoff before in-memory adoption.
+    if (!await exactReadyPostwriteOwner(next, stillOwned)) return null;
     Object.assign(state, next);
     return true;
 }
@@ -12656,6 +12929,14 @@ async function recordUnstableReadyAssistantObservation(state, first) {
     };
     if (!stillOwned() || !await persistState(next, true) ||
         !stillOwned() || next.status !== 'RUNNING') return false;
+    // Stop can be written independently while a READY observation persists.
+    // The in-memory owner fence alone does not see that new Stop or successor
+    // Start. Re-adopt a refreshed READY receipt only after both physical Stop
+    // stores and the complete newly committed canonical state agree twice.
+    // Shared exact postwrite READY proof covers both busy and unstable observations.
+    if (!await exactReadyPostwriteOwner(next, stillOwned)) return null;
+    // Distinguish a revoked durable writer from an ordinary ineligible
+    // observation: READY must abort instead of spinning on stale storage.
     Object.assign(state, next);
     return true;
 }
@@ -12698,6 +12979,9 @@ async function waitForSafeSubmissionWindow(state) {
         const initialWindow = {...state, readyWaitStartedAt: observationStartedAt};
         if (!stillReadyOwner() || !await persistState(initialWindow, true) || !stillReadyOwner() ||
             initialWindow.status !== 'RUNNING') return null;
+        // The initial READY clock must never outlive a durable Stop or a
+        // successor run published during the same asynchronous write.
+        if (!await exactReadyPostwriteOwner(initialWindow, stillReadyOwner)) return null;
         Object.assign(state, initialWindow);
     }
     let stableSince = Number.isFinite(state.readyStableSince) &&
@@ -12711,6 +12995,9 @@ async function waitForSafeSubmissionWindow(state) {
         const next = {...state, ...updates};
         if (!stillReadyOwner() || !await persistState(next, true) || !stillReadyOwner() || next.status !== 'RUNNING')
             return false;
+        // An external Stop or successor Start can follow the canonical write.
+        // Never publish a READY receipt from a revoked durable owner.
+        if (!await exactReadyPostwriteOwner(next, stillReadyOwner)) return false;
         Object.assign(state, next);
         return true;
     };
@@ -12731,7 +13018,7 @@ async function waitForSafeSubmissionWindow(state) {
         try {
             snapshot = await inspectConversation(state.tabId, state.queue[0]);
             if (!stillReadyOwner()) return null;
-        } catch (error) {
+        } catch {
             if (!await publishObservation({recoveryReason:
                 'Cannot inspect ChatGPT before submission; retrying safely.'})) return null;
             await sleep(1000);
@@ -12821,9 +13108,9 @@ async function waitForSafeSubmissionWindow(state) {
             // without overwriting it with a generic ACTIVE_STALL receipt
             // or writing an unchanged READY window on every DOM poll.
             const priorBusyObservation = state.lastPreSubmissionOutcome;
-            if (await recordBusyReadyObservation(state, snapshot)) {
-                return {kind: 'PRE_SEND_OBSERVATION_PENDING'};
-            }
+            const busyObservation = await recordBusyReadyObservation(state,snapshot);
+            if (busyObservation === null) return null; // revoked durable owner
+            if (busyObservation) return {kind:'PRE_SEND_OBSERVATION_PENDING'};
             if (identicalPriorBusySnapshot && priorBusyObservation &&
                 ['PRE_SUBMISSION_UNCHANGED_GENERATION',
                  'PRE_SUBMISSION_CONTINUOUS_GENERATION'].includes(
@@ -12881,6 +13168,11 @@ async function waitForSafeSubmissionWindow(state) {
             clearRecovery(newChat);
             if (!stillReadyOwner() || !await persistState(newChat, true) || !stillReadyOwner() ||
                 newChat.status !== 'RUNNING') return null;
+            // The empty-chat READY path also admits future physical Sends.
+            // Never adopt this state after Stop, priority Stop, a session
+            // emergency fence, or a successor changes the durable owner.
+            if (!await exactReadyPostwriteOwner(newChat, stillReadyOwner))
+                return null;
             Object.assign(state, newChat);
             return { snapshot: snapshot, kind: 'NEW_CHAT', signature: 'NEW_CHAT' };
         }
@@ -12930,6 +13222,8 @@ async function waitForSafeSubmissionWindow(state) {
                     };
                     if (!stillReadyOwner() || !await persistState(next, true) || !stillReadyOwner() ||
                         next.status !== 'RUNNING') return null;
+                    // A durable Stop or successor may revoke this READY admission after persistence.
+                    if (!await exactReadyPostwriteOwner(next, stillReadyOwner)) return null;
                     Object.assign(state, next);
                     return {
                         snapshot: finalSnapshot,
@@ -12997,6 +13291,8 @@ async function waitForSafeSubmissionWindow(state) {
                         };
                         if (!stillReadyOwner() || !await persistState(next, true) || !stillReadyOwner() ||
                             next.status !== 'RUNNING') return null;
+                        // A durable Stop or successor may revoke this READY admission after persistence.
+                        if (!await exactReadyPostwriteOwner(next, stillReadyOwner)) return null;
                         Object.assign(state, next);
                         return {kind: 'PRE_SEND_OBSERVATION_PENDING'};
                     }
@@ -13033,9 +13329,11 @@ async function waitForSafeSubmissionWindow(state) {
             : (snapshot.latestAssistantPostResponseAction ? 15000 : 60000);
 
         if (signature !== lastSignature) {
-            if (!errorTerminal && lastSignature &&
-                await recordUnstableReadyAssistantObservation(state, snapshot)) {
-                return {kind: 'PRE_SEND_OBSERVATION_PENDING'};
+            if (!errorTerminal && lastSignature) {
+                const result=await recordUnstableReadyAssistantObservation(
+                    state,snapshot);
+                if (result===null) return null; // independently revoked owner
+                if (result) return {kind:'PRE_SEND_OBSERVATION_PENDING'};
             }
             // A changing error card can never satisfy the ordinary
             // stable-error gate. After the bounded READY deadline, move
@@ -13078,6 +13376,8 @@ async function waitForSafeSubmissionWindow(state) {
                     };
                     if (!stillReadyOwner() || !await persistState(next, true) || !stillReadyOwner() ||
                         next.status !== 'RUNNING') return null;
+                    // A durable Stop or successor may revoke this READY admission after persistence.
+                    if (!await exactReadyPostwriteOwner(next, stillReadyOwner)) return null;
                     Object.assign(state, next);
                     return {kind: 'PRE_SEND_OBSERVATION_PENDING'};
                 }
@@ -13167,6 +13467,8 @@ async function waitForSafeSubmissionWindow(state) {
                 clearRecovery(acceptedWindow);
                 if (!stillReadyOwner() || !await persistState(acceptedWindow, true) || !stillReadyOwner() ||
                     acceptedWindow.status !== 'RUNNING') return null;
+                // A durable Stop or successor may revoke this READY admission after persistence.
+                if (!await exactReadyPostwriteOwner(acceptedWindow, stillReadyOwner)) return null;
                 Object.assign(state, acceptedWindow);
                 return {
                     snapshot: finalSnapshot,
@@ -13176,9 +13478,11 @@ async function waitForSafeSubmissionWindow(state) {
                 };
             }
 
-            if (!errorTerminal && finalSignature !== signature &&
-                await recordUnstableReadyAssistantObservation(state, finalSnapshot)) {
-                return {kind: 'PRE_SEND_OBSERVATION_PENDING'};
+            if (!errorTerminal && finalSignature !== signature) {
+                const result=await recordUnstableReadyAssistantObservation(
+                    state,finalSnapshot);
+                if (result===null) return null; // never spin on revoked owner
+                if (result) return {kind:'PRE_SEND_OBSERVATION_PENDING'};
             }
             stableSince = null;
             lastSignature = null;
@@ -13189,6 +13493,8 @@ async function waitForSafeSubmissionWindow(state) {
             };
             if (!stillReadyOwner() || !await persistState(clearedWindow, true) || !stillReadyOwner() ||
                 clearedWindow.status !== 'RUNNING') return null;
+            // A durable Stop or successor may revoke this READY admission after persistence.
+            if (!await exactReadyPostwriteOwner(clearedWindow, stillReadyOwner)) return null;
             Object.assign(state, clearedWindow);
         }
 
@@ -13274,7 +13580,7 @@ async function establishSubmissionBaseline(state, safeWindow) {
     next.readyBusyFingerprint = null;
     clearRecovery(next);
     if (!stillBaselineOwner()) return false;
-    const committed = await persistState(next, true);
+    const committed = await persistState(next, true, true);
     if (!committed || next.status !== 'RUNNING') {
         if (!stillBaselineOwner()) return false;
         // Diagnostic is nonauthorizing: never change the canonical run or
@@ -13326,7 +13632,7 @@ function exactSignedInMarkdownLinkRender(expected, rendered) {
         rendered.length <= expected.length || rendered.length > 130000) return false;
     let seen = 0;
     const result = expected.replace(
-        /\[([^\[\]\r\n]{1,256})\]\((https?:\/\/[^\s()[\]<>]{1,2048})\)/g,
+        /\[([^[\]\r\n]{1,256})\]\((https?:\/\/[^\s()[\]<>]{1,2048})\)/g,
         (_, label, url) => {
             seen += 1;
             return '[' + label + ']\\([' + url + '](' + url + '))';
@@ -13342,7 +13648,7 @@ function exactSignedInMarkdownLinkRender(expected, rendered) {
     const originalLines = expected.split('\n');
     let inlineEscapes = 0;
     const escaped = result.split('\n').map((line, index) => {
-        if (!/\[[^\[\]\r\n]{1,256}\]\(https?:\/\/[^\s()[\]<>]{1,2048}\)/.test(
+        if (!/\[[^[\]\r\n]{1,256}\]\(https?:\/\/[^\s()[\]<>]{1,2048}\)/.test(
             originalLines[index] || '')) return line;
         return line
             .replace(/\*\*([^*\r\n]{1,256})\*\*/g, (_, inner) => {
@@ -13642,7 +13948,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                             epoch:expectedRunEpoch,tabId:receiptTabId,target:expectedTargetUrl,
                             token:receiptToken,intentAt:receiptIntentAt,observedAt,nativeAt,
                             digest,kind,method}}).catch(()=>{});
-                    } catch (_) { /* missing diagnostic evidence proves nothing */ }
+                    } catch { /* missing diagnostic evidence proves nothing */ }
                 };
                 if(typeof preparedDigest==='string' && /^[a-f0-9]{64}$/.test(preparedDigest)) {
                     publish(preparedDigest);
@@ -13651,7 +13957,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         try {
                             const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(msg));
                             publish(Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join(''));
-                        } catch (_) { /* missing diagnostic evidence proves nothing */ }
+                        } catch { /* missing diagnostic evidence proves nothing */ }
                     })();
                 }
             };
@@ -13672,7 +13978,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                     return live.origin === 'https://chatgpt.com' &&
                         expected.origin === 'https://chatgpt.com' &&
                         path(live) === path(expected);
-                } catch (_) {
+                } catch {
                     return false;
                 }
             };
@@ -13759,7 +14065,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                 ];
                 const nodes = selectors.map(selector => {
                     try { return turn.querySelector(selector); }
-                    catch (_) { return null; }
+                    catch { return null; }
                 }).filter(Boolean);
                 nodes.push(turn);
                 const values = [];
@@ -13910,7 +14216,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                                     input.isConnected === false) return false;
                             }
                         }
-                    } catch (_) {
+                    } catch {
                         return false;
                     }
                 }
@@ -13921,7 +14227,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         inputType: 'insertText',
                         data: value.length <= 2048 ? value : null
                     }));
-                } catch (_) {
+                } catch {
                     input.dispatchEvent(
                         new Event('input', { bubbles: true })
                     );
@@ -14134,11 +14440,6 @@ async function clickOrConfirmSubmission(state, options = {}) {
                 return editor.innerText;
             };
             const expected = msg;
-            const baselineKeys = new Set(
-                Array.isArray(baselineUserTurnKeys)
-                    ? baselineUserTurnKeys.filter(Boolean)
-                    : []
-            );
             const observeSubmittedTurn = (allowMeasuredRenderLoss=false) => {
                 // Match the exact indexed baseline instead of scanning any
                 // previously unseen same-text turn. Identical historical
@@ -14414,7 +14715,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
             // Compute the prompt digest before the final canonical Stop/epoch
             // read. No raw prompt is retained in the observation receipt.
             let receiptPromptDigest=null;
-            let receiptScopeVerified=false;
+            let receiptScopeVerified;
             let receiptRenderDigest=null;
             if (verifiedOnly && !selfRepairTaskId &&
                 Number.isSafeInteger(receiptTabId) && Number.isFinite(receiptIntentAt) &&
@@ -14426,7 +14727,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         const render=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(msg.slice(0,-1)));
                         receiptRenderDigest=Array.from(new Uint8Array(render),x=>x.toString(16).padStart(2,'0')).join('');
                     }
-                } catch (_) { /* ordinary anchored path remains available */ }
+                } catch { /* ordinary anchored path remains available */ }
             }
             // A durable user Stop can be requested while this asynchronous
             // injected routine is waiting for ChatGPT's Send control.
@@ -14526,7 +14827,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         reason: 'User stop acknowledged before submission.'
                     };
                 }
-            } catch (error) {
+            } catch {
                 return {
                     submitted: false,
                     uncertain: true,
@@ -14610,7 +14911,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         taskId:selfRepairTaskId,tabId:selfRepairTabId
                     });
                     attested=Boolean(proof && proof.ok === true);
-                } catch (_) {}
+                } catch { /* Absent maintenance provenance is rejected by the fail-closed attestation check. */ }
                 if (!attested || !matchesLockedTarget()) {
                     return {
                         submitted:false,clicked:false,uncertain:true,
@@ -14659,7 +14960,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                             task?.id===selfRepairTaskId &&
                             task.phase==='SEND_RESERVED' &&
                             task.tabId===selfRepairTabId;
-                    } catch (_) {return false;}
+                    } catch {return false;}
                 };
                 if (!await pageStopStillClear() || !matchesLockedTarget()) {
                     return {submitted:false,clicked:false,uncertain:true,
@@ -14693,7 +14994,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
             let dispatchObserver = null;
             let dispatchSucceeded = false;
             const ackScope={epoch:expectedRunEpoch,tabId:receiptTabId,target:expectedTargetUrl,token:receiptToken,intentAt:receiptIntentAt};
-            const noteAck=code=>{try{void chrome.runtime.sendMessage({action:'recordAckPathDiagnostic',scope:ackScope,code}).catch(()=>{});}catch(_){}};
+            const noteAck=code=>{try{void chrome.runtime.sendMessage({action:'recordAckPathDiagnostic',scope:ackScope,code}).catch(()=>{});}catch { /* ACK diagnostics are best-effort; they never authorize dispatch or mutate receipt state. */ }};
             const publishAckWitness=async record=>{
                 // Retry only receipt transport/storage; never invoke Send again.
                 for(let attempt=0;attempt<2;attempt++) {
@@ -14703,7 +15004,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                     let timeout;
                     try{result=await Promise.race([chrome.runtime.sendMessage({action:'storeDispatchEvidence',receipt:record}),
                         new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('Receipt transport deadline')),1500);})]);}
-                    catch(_){noteAck('ACK_PUBLICATION_TRANSPORT_FAILED');}
+                    catch{noteAck('ACK_PUBLICATION_TRANSPORT_FAILED');}
                     finally{if(timeout!==undefined)clearTimeout(timeout);}
                     if(result?.ok===true){noteAck('ACK_PUBLICATION_ACCEPTED');return;}
                     if(result && result.reason!=='ACK_STORAGE_UNAVAILABLE' && result.reason!=='ACK_PERSISTENCE_READBACK_FAILED'){
@@ -14787,7 +15088,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         dispatchObserver?.disconnect();
                         if(dispatchReceipt && !dispatchReceipt.witness)noteAck('OBSERVER_WINDOW_EXPIRED_NO_WITNESS');
                     },20100);
-                } catch (_) {
+                } catch {
                     dispatchObserver?.disconnect();
                     dispatchReceipt=null;
                     noteAck('OBSERVER_ATTACH_FAILED');
@@ -14860,10 +15161,10 @@ async function clickOrConfirmSubmission(state, options = {}) {
                     };
                 }
                 dispatchSucceeded=true;
-                try { captureDispatchTurn(); } catch (_) { /* ordinary confirmation remains */ }
+                try { captureDispatchTurn(); } catch { /* ordinary confirmation remains */ }
                 diagnosticStages.push('CLICK_INVOKED');
                 diagnosticStages.push('SEND_DISPATCHED');
-            } catch (error) {
+            } catch {
                 publishNativeBoundary('NATIVE_CALL_THROWN',useNativeFormSubmit?'FORM_REQUEST_SUBMIT':'SEND_BUTTON_CLICK',clickedAt,receiptPromptDigest);
                 return {
                     submitted: false,
@@ -15112,7 +15413,7 @@ async function enrollActiveContinuousCycle(state) {
             proof = await chrome.storage.local.get([
                 AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY
             ]);
-        } catch (_) {
+        } catch {
             if (writeRejection) throw writeRejection;
             return null;
         }
@@ -15817,13 +16118,8 @@ async function commitNextQueuedOccurrence(state, deferred = null) {
     }
 
     if (!stillOccurrenceOwner()) return false;
-    let committed;
-    try {
-        committed = await persistState(next, true);
-    } catch (error) {
-        // Original queue and its click evidence remain unmodified.
-        throw error;
-    }
+    // A rejected storage write propagates; original click evidence is untouched.
+    const committed = await persistState(next, true, true);
     if (!committed || next.status !== 'RUNNING') {
         // An obsolete writer cannot Stop a successor controller.
         if (stillOccurrenceOwner()) state.status = 'STOPPED';
@@ -16123,7 +16419,7 @@ async function commitPreparedSubmissionIntent(state, preparation) {
         recordDevelopmentPageTrace(candidate,preparation);
     if (typeof recordDevelopmentTurnEvent==='function')
         recordDevelopmentTurnEvent(candidate,'SEND_INTENT','OPEN');
-    const committed=await persistState(candidate,true);
+    const committed=await persistState(candidate,true,true);
     if (!committed || candidate.status!=='RUNNING') {
         if(stillPreparedIntentOwner())state.status='STOPPED';
         return false;
@@ -16170,7 +16466,7 @@ async function commitSubmissionIntent(state) {
     if (typeof recordDevelopmentTurnEvent === 'function')
         recordDevelopmentTurnEvent(candidate, 'SEND_INTENT', 'OPEN');
     if (!stillIntentOwner()) return false;
-    const committed = await persistState(candidate, true);
+    const committed = await persistState(candidate, true, true);
     if (!committed || candidate.status !== 'RUNNING') {
         if (stillIntentOwner()) state.status = 'STOPPED';
         return false;
@@ -16271,7 +16567,7 @@ async function commitSubmissionAcknowledgment(state, evidence) {
             evidence.metrics || null);
     }
     if (!ownsAcknowledgement()) return false;
-    const committed = await persistState(next, true);
+    const committed = await persistState(next, true, true);
     if (!committed || next.status !== 'RUNNING') {
         // A rejected durability write may only stop its own occurrence.
         // A successor's Stop, queue, or epoch cannot be overwritten.
@@ -16347,7 +16643,7 @@ async function commitPreSendObservation(state, result) {
             classifyDevelopmentRecoveryIssue(candidate.recoveryReason),
             'UNRESOLVED',result && result.metrics || null);
     if (!stillPreSendOwner()) return false;
-    if (!await persistState(candidate,true) ||
+    if (!await persistState(candidate,true,true) ||
         candidate.status !== 'RUNNING') return false;
     // A successful write cannot resurrect a stopped/successor controller.
     if (!stillPreSendOwner()) return false;
@@ -16380,7 +16676,7 @@ async function reconcilePreclickTurnConflict(state) {
         if (!stillPreclickOwner()) return 'UNRESOLVED';
         second=await inspectConversation(state.tabId,state.currentMessage);
         if (!stillPreclickOwner()) return 'UNRESOLVED';
-    } catch (_) { return 'UNRESOLVED'; }
+    } catch { return 'UNRESOLVED'; }
     const valid=v=>v && v.ok===true &&
         normalizeChatTargetUrl(v.href)===
             normalizeChatTargetUrl(state.targetUrl) &&
@@ -16451,7 +16747,7 @@ async function reconcilePreclickTurnConflict(state) {
     next.errorTextBefore=second.errorText || null;
     appendSendPipelineStages(next,['PRECLICK_BASELINE_REFRESHED']);
     if (!stillPreclickOwner()) return 'UNRESOLVED';
-    const persisted=await persistState(next,true);
+    const persisted=await persistState(next,true,true);
     // Even a durable success belongs to the previous owner if Stop,
     // queue, controller or occurrence changed while persistence awaited.
     if (!stillPreclickOwner()) return 'UNRESOLVED';
@@ -16557,7 +16853,7 @@ async function commitPageClickObservation(state, result) {
             appendSendPipelineStages(candidate,['PRECLICK_REJECTED']);
     }
     if (!stillClickOwner()) return false;
-    const committed = await persistState(candidate, true);
+    const committed = await persistState(candidate, true, true);
     if (!committed || candidate.status !== 'RUNNING') {
         // A stale callback cannot stop a successor Start.
         if (stillClickOwner()) state.status = 'STOPPED';
@@ -16674,7 +16970,7 @@ async function recoverUnverifiedNewChatPromotion(state, snapshot, ownedGeneratio
         let physicalTab;
         try {
             physicalTab = await readAutomationTabWithDeadline(state.tabId,'firstSendPromotionTab').catch(()=>null);
-        } catch (_) {
+        } catch {
             return false;
         }
         if (!samePromotedTab(physicalTab)) return false;
@@ -16959,6 +17255,68 @@ async function retainExpiredIntentForReview(s) {
     // complete owner guard shared by the Send lifecycle.
     const stillReviewOwner = recoveryOwnerFence(s);
     if (!stillReviewOwner()) return false;
+    // Every caller (restore, reconciliation and worker) must prove the same
+    // live durable owner before reusing or publishing an uncertain-Send hold.
+    // In particular, the already-held fast path cannot bypass the separate
+    // Stop-priority marker and emergency session Stop.
+    const reviewKeys=[
+        AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY,
+        'skipeonStopPriorityIntentV1'
+    ];
+    const exactReviewOwner = async (expected, requireExact=true) => {
+        if (typeof chrome==='undefined' || !chrome.storage?.local?.get ||
+            !chrome.storage?.session?.get || !stillReviewOwner()) return false;
+        const validControl = control => {
+            const live=control?.[AUTOMATION_STATE_KEY];
+            return Boolean(live &&
+                control[AUTOMATION_STOP_KEY]===false &&
+                Object.hasOwn(control,'skipeonStopPriorityIntentV1') &&
+                control.skipeonStopPriorityIntentV1===null &&
+                (expected.runEpoch
+                    ? control[AUTOMATION_EPOCH_KEY]===expected.runEpoch &&
+                      live.runEpoch===expected.runEpoch
+                    : !control[AUTOMATION_EPOCH_KEY] &&
+                      !live.runEpoch &&
+                      Number.isFinite(expected.startedAt) &&
+                      live.startedAt===expected.startedAt) &&
+                (requireExact
+                    // Reusing an already durable review requires complete
+                    // equality. No stale same-epoch hold may be recycled.
+                    ? sameDurableSerializedOwners(
+                        durableStateFingerprint(live,true),
+                        durableStateFingerprint(expected,true))
+                    // A fresh review write may contain newly observed but
+                    // not-yet-persisted delivery metadata. Preserve exact
+                    // queue, prompt, tab and sequence identity while the
+                    // existing serialized writer authorizes the transition.
+                    : live.status==='RUNNING' && expected.status==='RUNNING' &&
+                      live.tabId===expected.tabId &&
+                      live.targetUrl===expected.targetUrl &&
+                      live.currentMessage===expected.currentMessage &&
+                      sameDurableSerializedOwners(
+                          JSON.stringify([true,live.queue,
+                              live.sourceSequence,live.repeatSequence]),
+                          JSON.stringify([true,expected.queue,
+                              expected.sourceSequence,expected.repeatSequence]))) &&
+                stillReviewOwner());
+        };
+        const validSession = control => Boolean(control &&
+            Object.hasOwn(control,'skipeonStopRecoveryFenceV1') &&
+            control.skipeonStopRecoveryFenceV1===null && stillReviewOwner());
+        try {
+            // Read both independently ordered Stop stores twice, then
+            // independently revalidate the local canonical owner again.
+            for (let i=0;i<2;i++) {
+                if (!validControl(await chrome.storage.local.get(reviewKeys)) ||
+                    !validSession(await chrome.storage.session.get(
+                        'skipeonStopRecoveryFenceV1'))) return false;
+            }
+            return validControl(await chrome.storage.local.get(reviewKeys));
+        } catch { return false; }
+    };
+    if (!await exactReviewOwner(s,
+        s.acknowledgementReviewHold===true && s.requiresReview===true))
+        return false;
     const expired=expiredUnattributedIntent(s);
     const reason=expired
         ? 'Acknowledgement window expired; checking final progress before continuing without replay.'
@@ -16972,9 +17330,10 @@ async function retainExpiredIntentForReview(s) {
         recoveryReason:reason};
     if (!stillReviewOwner()) return false;
     if (!await persistState(next,true) || next.status!=='RUNNING') return false;
-    // The successful durable write may have been superseded by Stop, Start,
-    // a changed queue tail, repeat template, tab, or active prompt.
-    if (!stillReviewOwner()) return false;
+    // A physical Stop can commit while this awaited write finishes even
+    // when the old in-memory owner has not yet received a change event.
+    // Do not adopt the new review hold after that separate revocation.
+    if (!stillReviewOwner() || !await exactReviewOwner(next)) return false;
     Object.assign(s,next); return true;
 }
 // Rebinding a lost browser tab is never authorized by URL alone. Only a
@@ -17097,7 +17456,7 @@ async function recoverDurableDispatchAfterTabLoss(s,generation=null) {
         Object.assign(s,next);
         lockedTabId=b.tabId;
         return true;
-    } catch (_) { return false; }
+    } catch { return false; }
 }
 
 /**
@@ -17283,7 +17642,7 @@ async function settleProductionExpiredAcknowledgement(s,generation) {
             reason:'Acknowledgement window ended without attributable progress; advancing without replay.',
             possibleSubmission:true,rollover:true,rolloverReason:'PRODUCTION_ACK_TIMEOUT',
             failureProof:proof});
-    }catch(_){return false;}
+    }catch{return false;}
 }
 async function productionAckRolloverStillOwned(state,intent) {
     const p=intent?.failureProof;
@@ -17309,7 +17668,7 @@ async function productionAckRolloverStillOwned(state,intent) {
         return same(await readAutomationTabWithDeadline(state.tabId,'ackRolloverBoundTab'))&&
             a?.observerDocumentId===b?.observerDocumentId&&
             [a,b].every(q=>productionAckDeadlineView(q,p.observedUrl)&&q.busy===false);
-    }catch(_){return false;}
+    }catch{return false;}
 }
 
 // A confirmed, unchanged terminal error can free the *untouched tail* of a
@@ -17402,7 +17761,7 @@ async function archiveExpiredHeldTerminalError(s, generation=null) {
             'on the exact original tab/document, with unchanged pre-Send ' +
             'user turns. Archiving without replay and rolling over the ' +
             'untouched suffix.',null,terminalErrorProof);
-    } catch (_) {
+    } catch {
         // Lost inspection or storage evidence must not admit a new Send.
         return false;
     }
@@ -17513,7 +17872,7 @@ async function verifyArchivalSourceGuard(state) {
                 tab.status==='complete' && tab.incognito!==true &&
                 normalizeChatTargetUrl(tab.url)===g.sourceUrl &&
                 (!tab.pendingUrl || normalizeChatTargetUrl(tab.pendingUrl)===g.sourceUrl);
-        } catch (_) {return false;}
+        } catch {return false;}
     };
     return await check() && still();
 }
@@ -17565,7 +17924,7 @@ async function readBoundChatGPTSessionIdentity(tabId,runEpoch) {
                         return {authenticated:true,
                             origin:'https://chatgpt.com',
                             saltedSubjectDigest:digest};
-                    } catch (_) {return null;}
+                    } catch {return null;}
                     finally {clearTimeout(timer);}
                 },
                 args:[runEpoch]
@@ -17579,7 +17938,7 @@ async function readBoundChatGPTSessionIdentity(tabId,runEpoch) {
                 results[0].result.saltedSubjectDigest))
             return null;
         return results[0].result.saltedSubjectDigest;
-    } catch (_) {return null;}
+    } catch {return null;}
 }
 
 // QA253 isolated precursor. A possible original Send is NOT retired here.
@@ -17906,8 +18265,9 @@ async function prepareHeldIdleDistinctSuccessorOwner(state,sourceDocumentId) {
                 // This first-owner record is checked by the QA691 strict
                 // persistence gate. All other fields and the original
                 // possible-Send queue head are left untouched.
-                const {admissionStatus: ignoredPreparedStatus,
+                const {admissionStatus: preparedStatus,
                     ...ownerSourceFields}=prepared;
+                if (preparedStatus!=='PREPARED_NON_DISPATCHABLE') return false;
                 const owner={
                     ...ownerSourceFields,
                     schema:'HELD_IDLE_DISTINCT_SUCCESSOR_OWNER_V1',
@@ -17944,7 +18304,7 @@ async function prepareHeldIdleDistinctSuccessorOwner(state,sourceDocumentId) {
                     prepared.dispatchAuthorized===false &&
                     owner.dispatchAuthorized===false);
             });
-    } catch (_) {return false;}
+    } catch {return false;}
 }
 
 // QA584 isolated engineering prerequisite: exact-document, one-use,
@@ -18091,7 +18451,7 @@ async function probeQA584PreparedSuccessorDocumentOnceNoSend(request) {
             windowId:request.windowId,
             runEpoch:request.runEpoch,
             proofOnly:true,dispatchAuthorized:false};
-    } catch (_) {return deny();}
+    } catch {return deny();}
 }
 
 
@@ -18285,7 +18645,7 @@ async function qa630PrototypePreparedSuccessorOneShot(request) {
                                     sameAttempt(latest.attempt,attempt)),
                                 challenge:stopChallenge
                             });
-                        } catch (_) {
+                        } catch {
                             reply({allowed:false,challenge:stopChallenge});
                         }
                     })();
@@ -18421,7 +18781,7 @@ async function qa630PrototypePreparedSuccessorOneShot(request) {
                                         data:payload.prompt.length<=2048
                                             ?payload.prompt:null
                                     }));
-                                } catch (_) {
+                                } catch {
                                     draft.dispatchEvent(new Event('input',{
                                         bubbles:true
                                     }));
@@ -18429,7 +18789,7 @@ async function qa630PrototypePreparedSuccessorOneShot(request) {
                                 draft.dispatchEvent(new Event('change',{
                                     bubbles:true
                                 }));
-                            } catch (_) {
+                            } catch {
                                 return fail('PREPARE_EDITOR_EXCEPTION');
                             }
                             // Any asynchronous editor model transition
@@ -18455,7 +18815,7 @@ async function qa630PrototypePreparedSuccessorOneShot(request) {
                                 challenge:payload.stopChallenge,
                                 attemptNonce:payload.attempt.nonce
                             });
-                        } catch (_) {
+                        } catch {
                             return fail('WORKER_STOP_FENCE_UNAVAILABLE');
                         }
                         if (!freshStop || freshStop.allowed!==true ||
@@ -18505,7 +18865,7 @@ async function qa630PrototypePreparedSuccessorOneShot(request) {
                                  (typeof expectedStopPriority!=='object' ||
                                   Array.isArray(expectedStopPriority))))
                                 return fail('CANONICAL_POSTIMAGE_INVALID');
-                        } catch (_) {
+                        } catch {
                             return fail('CANONICAL_POSTIMAGE_INVALID');
                         }
                         const p=values.automationState
@@ -18579,7 +18939,7 @@ async function qa630PrototypePreparedSuccessorOneShot(request) {
                         globalThis[onceKey]=payload.attempt.nonce;
                         const nativeAt=Date.now();
                         try {button.click();}
-                        catch (_) {
+                        catch {
                             return {attempted:true,nativeAt,
                                 uncertain:true,reason:'NATIVE_CALL_THROWN'};
                         }
@@ -18608,7 +18968,7 @@ async function qa630PrototypePreparedSuccessorOneShot(request) {
                     reason:'QA630_NATIVE_ONCE_ATTEMPT_DELIVERY_UNPROVEN'};
                     });
             });
-    } catch (_) {return deny('UNKNOWN_OR_CANCELED_INTENT');}
+    } catch {return deny('UNKNOWN_OR_CANCELED_INTENT');}
 }
 
 // QA813 isolated PROTOTYPE ONLY: post-archive READY next-message native
@@ -18957,7 +19317,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                                     sameAttempt(latest.attempt,attempt)),
                                 challenge:stopChallenge
                             });
-                        } catch (_) {
+                        } catch {
                             reply({allowed:false,challenge:stopChallenge});
                         }
                     })();
@@ -19093,7 +19453,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                                         data:payload.prompt.length<=2048
                                             ?payload.prompt:null
                                     }));
-                                } catch (_) {
+                                } catch {
                                     draft.dispatchEvent(new Event('input',{
                                         bubbles:true
                                     }));
@@ -19101,7 +19461,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                                 draft.dispatchEvent(new Event('change',{
                                     bubbles:true
                                 }));
-                            } catch (_) {
+                            } catch {
                                 return fail('PREPARE_EDITOR_EXCEPTION');
                             }
                             // Any asynchronous editor model transition
@@ -19127,7 +19487,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                                 challenge:payload.stopChallenge,
                                 attemptNonce:payload.attempt.nonce
                             });
-                        } catch (_) {
+                        } catch {
                             return fail('WORKER_STOP_FENCE_UNAVAILABLE');
                         }
                         if (!freshStop || freshStop.allowed!==true ||
@@ -19177,7 +19537,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                                  (typeof expectedStopPriority!=='object' ||
                                   Array.isArray(expectedStopPriority))))
                                 return fail('CANONICAL_POSTIMAGE_INVALID');
-                        } catch (_) {
+                        } catch {
                             return fail('CANONICAL_POSTIMAGE_INVALID');
                         }
                         const p=values.automationState
@@ -19255,7 +19615,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                         globalThis[onceKey]=payload.attempt.nonce;
                         const nativeAt=Date.now();
                         try {button.click();}
-                        catch (_) {
+                        catch {
                             return {attempted:true,nativeAt,
                                 uncertain:true,reason:'NATIVE_CALL_THROWN'};
                         }
@@ -19331,7 +19691,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                         !sameReport(post[reportedKey]))
                         return {attempted:true,uncertain:true,
                             reason:'QA850_NATIVE_CALL_REPORT_READBACK_FAILED'};
-                } catch (_) {
+                } catch {
                     return {attempted:true,uncertain:true,
                         reason:'QA850_NATIVE_CALL_REPORT_WRITE_FAILED'};
                 }
@@ -19341,7 +19701,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                     reason:'QA813_POSTARCHIVE_NATIVE_ONCE_ATTEMPT_DELIVERY_UNPROVEN'};
                     });
             });
-    } catch (_) {return deny('UNKNOWN_OR_CANCELED_INTENT');}
+    } catch {return deny('UNKNOWN_OR_CANCELED_INTENT');}
 }
 
 // QA867: source-exact READ-ONLY observation only. The existing native-once
@@ -19549,7 +19909,7 @@ async function qa867PrototypeObserveNativeOnceTerminalNoAdvance(state) {
             // A native click still has UNKNOWN delivery even if all stored
             // fields match. The original source must remain physically quiet.
             return await verifyArchivalSourceGuard(state) && fence();
-        } catch (_) {return false;}
+        } catch {return false;}
     };
     try {
         if (!await check()) return null;
@@ -19651,7 +20011,7 @@ async function qa867PrototypeObserveNativeOnceTerminalNoAdvance(state) {
             deliveryAcknowledged:false,dispatchAuthorized:false,
             queueAdvanceAuthorized:false,
             kind:'READ_ONLY_TERMINAL_CANDIDATE_NOT_CREDIT'};
-    } catch (_) {return null;}
+    } catch {return null;}
 }
 
 
@@ -19771,7 +20131,7 @@ async function qa988PrototypeNativeOnceTerminalToCanonicalWaiting(state) {
                 report.recordedAt>Date.now()+5000)
                 return null;
             return {nativeAt:report.nativeAt,attemptNonce:attempt.nonce};
-        } catch (_) {return null;}
+        } catch {return null;}
     };
     const readback=await readOwner();
     if (!readback || !initialFence() ||
@@ -20180,7 +20540,7 @@ async function verifyHeldIdleDistinctSuccessorProvenanceNoSend(state) {
         return Boolean((postProofStop?.nonce??null)===
             (postProofDurable[AUTOMATION_STATE_KEY].
                 admittedStopPriorityNonce??null) && held());
-    } catch (_) {return false;}
+    } catch {return false;}
 }
 
 // QA789: A previously persisted owner flag alone is NEVER authority to
@@ -20300,7 +20660,7 @@ async function verifyHeldIdleDistinctSuccessorOwner(state) {
             !await verifyHeldIdleDistinctSuccessorProvenanceNoSend(state) ||
             !still()) return false;
         return still();
-    } catch (_) {
+    } catch {
         return false;
     }
 }
@@ -20510,7 +20870,7 @@ async function archiveExpiredHeldIdleNoTurn(s, generation=null) {
             'replay; continuing only the untouched queue suffix in a ' +
             'separately qualified new conversation.',
             null,null,idleNoTurnProof);
-    } catch (_) { return false; }
+    } catch { return false; }
 }
 
 async function observeHeldAcknowledgement(s, generation=null) {
@@ -20543,7 +20903,7 @@ async function observeHeldAcknowledgement(s, generation=null) {
                     normalizeChatTargetUrl(snapshot.href)===promoted &&
                     await recoverUnverifiedNewChatPromotion(s,snapshot,generation)) return;
             }
-        } catch (_) { /* original root remains unresolved */ }
+        } catch { /* original root remains unresolved */ }
         await (typeof waitForProductionDomChange==='function' ? waitForProductionDomChange(s,5000,generation) : sleep(5000)); return;
     }
     if (typeof recoverDurableDispatchAfterTabLoss==='function' && s.dispatchObservationToken &&
@@ -20686,7 +21046,7 @@ async function observeHeldAcknowledgement(s, generation=null) {
                             anchoredExact:false,documentId:item.documentId,
                             observedAt:receipt.observedAt,clickedAt:receipt.clickedAt,
                             renderTransform:receipt.renderTransform||null,renderDigest:receipt.renderDigest||null};
-                } catch (_) { /* receipt unavailable; no inference */ }
+                } catch { /* receipt unavailable; no inference */ }
             }
             // A verified first observation may lose its entire historical DOM
             // prefix before confirmation. Confirm only the identical stable turn
@@ -20871,7 +21231,7 @@ async function observeHeldAcknowledgement(s, generation=null) {
                         userCount:second.count,busy:second.busy})) return;
             }
         }
-    } catch (_) { probeCode='ACK_READ_FAILED'; }
+    } catch { probeCode='ACK_READ_FAILED'; }
     if(active() && occurrenceBinding()===binding) {
         if(probeCode!=='ACK_VOLATILE_PROBED')await appendAckPathDiagnostic(recoveryScope,volatileProbed?'ACK_VOLATILE_PROBED':'ACK_VOLATILE_NOT_ELIGIBLE');
         await appendAckPathDiagnostic(recoveryScope,probeCode);
@@ -20897,7 +21257,7 @@ async function reconcileOrSubmit(state, ownedGeneration = null) {
             // The review-hold write can be refused after a physical click.
             // Keep its uncommitted owner, queue and latch; never observe
             // apparent completion or dispatch another Send on refusal.
-            let reviewCommitted=false;
+            let reviewCommitted;
             try { reviewCommitted=await retainExpiredIntentForReview(state); }
             catch (error) {
                 // A physically possible Send with no identifiable message
@@ -21112,7 +21472,7 @@ async function reconcileOrSubmit(state, ownedGeneration = null) {
             try {
                 preparation=await clickOrConfirmSubmission(state,
                     {prepareOnly:true});
-            } catch (_) {
+            } catch {
                 preparation={
                     submitted:false,clicked:false,uncertain:false,
                     preSendStage:'PREPARATION_INJECTION_FAILED',
@@ -21223,7 +21583,7 @@ async function reconcileOrSubmit(state, ownedGeneration = null) {
                     ? result.reason
                     : 'Submission state is uncertain; reconciling before retry.'
             );
-        } catch (error) {
+        } catch {
             if (hasUnconfirmedLatchedOccurrence(state)) {
                 // A rejected/aborted browser injection after the durable
                 // irreversible-click intent is NOT a pre-click failure.
@@ -21831,7 +22191,7 @@ async function commitTerminalResponseOutcome(state, outcome) {
     };
     clearRecovery(next);
     if (!stillTerminalOwner()) return false;
-    const committed = await persistState(next, true);
+    const committed = await persistState(next, true, true);
     if (!committed || next.status !== 'RUNNING') {
         if (stillTerminalOwner()) state.status = 'STOPPED';
         return false;
@@ -22149,7 +22509,7 @@ function waitForProductionPageMutation(maxWaitMs) {
                     'disabled','data-state','data-testid','hidden']
             });
             window.addEventListener('pagehide', onPageHide, {once:true});
-        } catch (_) {
+        } catch {
             if (observer) observer.disconnect();
             observer = null;
             // Keep the bounded fallback timer if observation is unavailable.
@@ -22176,7 +22536,7 @@ async function waitForProductionDomChange(state, maxWaitMs = 1500, generation = 
         if (item && item.frameId === 0 &&
             ['MUTATION','FALLBACK','NAVIGATION'].includes(item.result))
             return item.result;
-    } catch (_) { /* detached tab, suspended page or unavailable script */ }
+    } catch { /* detached tab, suspended page or unavailable script */ }
     if (!active()) return 'CANCELLED';
     const remaining = duration - (Date.now() - started);
     if (remaining > 0) await sleep(remaining);
@@ -22259,7 +22619,7 @@ async function waitForResponse(state) {
         if (!next || next.status !== 'RUNNING') return false;
         const stillOwner = captureResponseWriteOwner();
         if (!stillOwner()) return false;
-        if (!await persistState(next,true) || next.status !== 'RUNNING')
+        if (!await persistState(next,true,true) || next.status !== 'RUNNING')
             return false;
         // A worker mirror may become inactive after the accepted durable
         // write without a Stop. Require the exact stable Stop revision and
@@ -22301,7 +22661,7 @@ async function waitForResponse(state) {
         // rechecking the canonical observer owner before publishing.
         const ownsClock = captureResponseWriteOwner();
         if (!ownsClock()) return;
-        if (!await persistState(next, true) ||
+        if (!await persistState(next, true, true) ||
             next.status !== 'RUNNING') return;
         if (!ownsClock(false)) return;
         Object.assign(state, next);
@@ -22338,7 +22698,7 @@ async function waitForResponse(state) {
                         if (recovery === 'PROMOTED') continue;
                     }
                 }
-            } catch (_) {
+            } catch {
                 // An injection failure is not evidence that the committed
                 // occurrence was answered or that another chat is safe.
             }
@@ -22373,7 +22733,7 @@ async function waitForResponse(state) {
             if (observedBinding.targetUrl !== state.targetUrl) {
                 if (!await persistOwnedResponseObservation(observedBinding)) return;
             }
-        } catch (error) {
+        } catch {
             await enterRecovery(
                 state,
                 'Response observation is temporarily unavailable; preserving submission.'
@@ -22815,7 +23175,7 @@ async function waitForResponse(state) {
                 if (!await revokeTerminalCandidate()) return;
                 stableSince = null;
                 lastSignature = null;
-            } catch (_) {
+            } catch {
                 const interrupted = {
                     ...state,
                     recoveryReason:
@@ -22918,7 +23278,7 @@ async function completeQueueOnce(state) {
                 afterPriority.skipeonStopRecoveryFenceV1;
             return afterPriorityFence === null ||
                 afterPriorityFence === undefined;
-        } catch (_) {
+        } catch {
             // Unavailable session/priority storage is not permission to
             // replenish a queue or certify success during possible Stop.
             return false;
@@ -22953,7 +23313,7 @@ async function completeQueueOnce(state) {
                 ...new Set([...Object.keys(update),
                     AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY])
             ]);
-        } catch (_) {
+        } catch {
             return false;
         }
         const durable = Boolean(transitionStillOwned() && proof &&
@@ -23211,7 +23571,7 @@ async function completeQueueOnce(state) {
             terminalNotificationOwner=await chrome.storage.local.get([
                 AUTOMATION_EPOCH_KEY,AUTOMATION_STOP_KEY
             ]);
-        } catch (_) {return null;}
+        } catch {return null;}
         if (!transitionStillOwned() || !terminalNotificationOwner ||
             terminalNotificationOwner[AUTOMATION_STOP_KEY]===true ||
             terminalNotificationOwner[AUTOMATION_EPOCH_KEY]!==state.runEpoch ||
@@ -23364,25 +23724,58 @@ async function processQueue(state, ownedGeneration = null) {
         if(await yieldAtUpdateBoundary(state)) return;
         if (ownedGeneration!==null && typeof productionHealthCheckpoint==='function' && await productionHealthCheckpoint(state,ownedGeneration)) continue;
         if (state.acknowledgementReviewHold===true || hasUnconfirmedLatchedOccurrence(state)) {
-            // Retaining a hold is not a grant to continue observing an
-            // occurrence after its durable owner has changed. A previously
-            // held snapshot must still match the exact saved owner.
-            if (state.acknowledgementReviewHold===true) {
-                const control=await chrome.storage.local.get([
-                    AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY
-                ]);
-                const live=control[AUTOMATION_STATE_KEY];
-                if (!live || control[AUTOMATION_STOP_KEY]===true ||
+            // Both an explicit acknowledgementReviewHold and an implicitly
+            // detected unconfirmed latch require the same exact durable
+            // owner, independently explicit-false Stop and run-epoch proof.
+            // A hidden implicit hold must never skip this ownership fence.
+            // A Stop, Start or queue replacement may be published while
+            // the first asynchronous local-owner read is completing.
+            // Validate the entire durable owner twice on independently
+            // acquired snapshots before entering any held-review callback.
+            const reviewOwnerKeys=[
+                AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY,
+                'skipeonStopPriorityIntentV1'
+            ];
+            const ownsHeldReview=control=>{
+                const live=control?.[AUTOMATION_STATE_KEY];
+                return Boolean(live &&
+                    // A Stop-priority marker is a separate immediate
+                    // revocation: absent/null must never be conflated.
+                    Object.hasOwn(control,'skipeonStopPriorityIntentV1') &&
+                    control.skipeonStopPriorityIntentV1===null &&
+                    // Absent/null is NOT proof of a non-stopped owner.
+                    control[AUTOMATION_STOP_KEY]===false &&
                     (state.runEpoch
-                        ? control[AUTOMATION_EPOCH_KEY]!==state.runEpoch || live.runEpoch!==state.runEpoch
-                        : Boolean(control[AUTOMATION_EPOCH_KEY]) || Boolean(live.runEpoch) ||
-                          !Number.isFinite(state.startedAt) || live.startedAt!==state.startedAt) ||
-                    !sameDurableSerializedOwners(
+                        ? control[AUTOMATION_EPOCH_KEY]===state.runEpoch &&
+                          live.runEpoch===state.runEpoch
+                        : !control[AUTOMATION_EPOCH_KEY] &&
+                          !live.runEpoch &&
+                          Number.isFinite(state.startedAt) &&
+                          live.startedAt===state.startedAt) &&
+                    sameDurableSerializedOwners(
                         durableStateFingerprint(live,true),
-                        durableStateFingerprint(state,true)) ||
-                    !isRunning || (ownedGeneration!==null && ownedGeneration!==controllerGeneration))
-                    return;
-            }
+                        durableStateFingerprint(state,true)) &&
+                    isRunning &&
+                    (ownedGeneration===null ||
+                        ownedGeneration===controllerGeneration));
+            };
+            if (!ownsHeldReview(await chrome.storage.local.get(reviewOwnerKeys)))
+                return;
+            if (!ownsHeldReview(await chrome.storage.local.get(reviewOwnerKeys)))
+                return;
+            // Emergency session Stop is independent of durable Stop and
+            // may be committed before the local owner changes.
+            if (!chrome.storage.session?.get) return;
+            const emergency=await chrome.storage.session.get(
+                'skipeonStopRecoveryFenceV1');
+            if (!emergency ||
+                !Object.hasOwn(emergency,'skipeonStopRecoveryFenceV1') ||
+                emergency.skipeonStopRecoveryFenceV1!==null)
+                return;
+            // Re-read local owner after the session await: a priority
+            // Stop or replacement could have landed during that read.
+            if (!ownsHeldReview(await chrome.storage.local.get(reviewOwnerKeys)))
+                return;
             if (!await retainExpiredIntentForReview(state)) return;
             if (ownedGeneration!==null && typeof settleProductionExpiredAcknowledgement==='function' &&
                 expiredUnattributedIntent(state) && await settleProductionExpiredAcknowledgement(state,ownedGeneration)) continue;
@@ -23477,7 +23870,7 @@ async function processQueue(state, ownedGeneration = null) {
                 Object.hasOwn(state,key))) {
             try {
                 await QA132_NATIVE_OCCURRENCE.currentOccurrence(state);
-            } catch (_) {
+            } catch {
                 // Missing WebCrypto, malformed history or stale owner holds.
             }
             await sleep(5000);
@@ -23578,7 +23971,7 @@ async function processQueue(state, ownedGeneration = null) {
                         });
                     }
                 }
-            } catch (_) {
+            } catch {
                 // Unknown browser/storage failure never lifts the hold or
                 // entitles another click, tab, approval, or queue shift.
             }
@@ -23615,7 +24008,7 @@ async function processQueue(state, ownedGeneration = null) {
                     'skipeonStopPriorityIntentV1',
                     attemptedKey,reportedKey
                 ]);
-            } catch (_) {
+            } catch {
                 // A failed Chrome storage read cannot prove no click.
                 await sleep(5000);
                 continue;
@@ -23705,7 +24098,7 @@ async function processQueue(state, ownedGeneration = null) {
                     await sleep(750);
                     continue;
                 }
-            } catch (error) {
+            } catch {
                 await enterRecovery(
                     state,
                     'Cannot establish a terminal-safe submission baseline yet; will recheck.'
