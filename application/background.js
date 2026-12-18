@@ -3458,16 +3458,6 @@ function queueDevelopmentTurnFileMirror(state) {
     }
     drainDevelopmentMirrorWrites();
 }
-async function exportSkipeonDevLogs() {
-    const saved = await chrome.storage.local.get(AUTOMATION_STATE_KEY);
-    const state = saved[AUTOMATION_STATE_KEY] || {};
-    const records = Array.isArray(state.developmentTurnEventLog)
-        ? state.developmentTurnEventLog : [];
-    await writeSkipeonDevLogFile('snapshot.json',
-        developmentLogBody(state, records, 'USER_REQUESTED_SNAPSHOT'));
-    return {ok:true,
-        message:'Updated the existing development log snapshot in place.'};
-}
 async function exportCompletedDevelopmentTurn(state, receipt) {
     if (!state || state.developmentDiagnosticsEnabled !== true ||
         !receipt || typeof receipt.id !== 'string' ||
@@ -3506,15 +3496,6 @@ async function exportCompletedDevelopmentTurn(state, receipt) {
         console.warn('Development turn-file export failed: DEV_TURN_LOG_IO');
     }
 }
-async function openSkipeonDevLogFolder() {
-    await developmentLogHost();
-    return {ok:true, message:'Opened the development log folder.'};
-}
-async function deleteSkipeonDevLogFiles() {
-    await developmentLogHost();
-    return {ok:true, message:'Development log files removed from their folder.'};
-}
-
 // DEVELOPMENT ONLY: independent, one-shot ChatGPT diagnostic maintenance.
 // The ordinary automationState/queue, Send receipts and tab binding are never
 // changed by this workflow. An uncertain side effect is a permanent hold,

@@ -282,7 +282,7 @@ jobs:
       - name: Verify exact candidate immutable source and fail-closed 10-case ownership race
         shell: pwsh
         env:
-          QA1526_SOURCE_SHA: '5A297209F2463A1C5FD5DF63FC910816BCF00B41FBFEE2343AFC17639331BDAA'
+          QA1526_SOURCE_SHA: 'ECCF8EC982DF0F62C780C8AEEECB46D01EB58B47041DCC2578F02465D59AA777'
           QA1526_EXPECT_ALL_GREEN: '1'
         run: node tests/native-ack/qa1526-source-bound-ack-postwrite-owner.cjs
 
