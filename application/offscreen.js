@@ -1,9 +1,13 @@
 (() => {
-    if (globalThis.__CHATGPT_QUEUE_OFFSCREEN_WATCHDOG__) return;
-    globalThis.__CHATGPT_QUEUE_OFFSCREEN_WATCHDOG__ = true;
+    const offscreenRoot = /** @type {typeof globalThis & {__CHATGPT_QUEUE_OFFSCREEN_WATCHDOG__?: boolean}} */ (globalThis);
+    if (offscreenRoot.__CHATGPT_QUEUE_OFFSCREEN_WATCHDOG__) return;
+    offscreenRoot.__CHATGPT_QUEUE_OFFSCREEN_WATCHDOG__ = true;
 
     // Diagnostic heartbeat is independent of the queue watchdog.
-    let diagnosticTimer=null,diagnosticPreferenceRevision=0;
+    /** @type {ReturnType<typeof setInterval> | null} */
+    let diagnosticTimer=null;
+    let diagnosticPreferenceRevision=0;
+    /** @param {unknown} on */
     function configureDiagnosticHeartbeat(on){
         if(diagnosticTimer!==null){clearInterval(diagnosticTimer);diagnosticTimer=null;}
         if(on===true){
@@ -23,9 +27,11 @@
             }
         });
     }
+    /** @type {Worker | null} */
     let worker = null;
     let lastWorkerTickAt = 0;
 
+    /** @param {string | undefined} reason */
     const send = (reason) => {
         chrome.runtime.sendMessage({
             action: 'watchdogHeartbeat',
