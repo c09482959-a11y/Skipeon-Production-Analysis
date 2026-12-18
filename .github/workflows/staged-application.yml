@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner, qa1472-post-read-stop-fence, qa1473-tab-storage-owner-fence, qa1474-rebind-session-stop-priority, qa1475-tab-final-owner-admission, qa1476-review-stop-owner-proof, qa1477-implicit-review-owner-experimental]
+    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner, qa1472-post-read-stop-fence, qa1473-tab-storage-owner-fence, qa1474-rebind-session-stop-priority, qa1475-tab-final-owner-admission, qa1476-review-stop-owner-proof, qa1477-implicit-review-owner-experimental, qa1478-postread-review-owner-experimental]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
@@ -263,3 +263,18 @@ jobs:
       - name: Test 28 paired implicit review owner safety cases
         shell: pwsh
         run: node tests/native-qa132/qa1477-hosted.cjs
+
+  qa1478-postread-review-owner:
+    name: QA1478 post-read Stop and exact owner held review (experimental nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact QA1478 source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Test 42 paired post-read Stop and owner revoke cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1478-hosted.cjs

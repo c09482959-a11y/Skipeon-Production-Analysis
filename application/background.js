@@ -23567,22 +23567,35 @@ async function processQueue(state, ownedGeneration = null) {
             // detected unconfirmed latch require the same exact durable
             // owner, independently explicit-false Stop and run-epoch proof.
             // A hidden implicit hold must never skip this ownership fence.
-            const control=await chrome.storage.local.get([
+            // A Stop, Start or queue replacement may be published while
+            // the first asynchronous local-owner read is completing.
+            // Validate the entire durable owner twice on independently
+            // acquired snapshots before entering any held-review callback.
+            const reviewOwnerKeys=[
                 AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY
-            ]);
-            const live=control[AUTOMATION_STATE_KEY];
-            // A missing or null durable Stop bit is not proof that
-            // this uncertain Send remains authorized for observation.
-            // Explicit false is required before any held review work.
-            if (!live || control[AUTOMATION_STOP_KEY]!==false ||
-                (state.runEpoch
-                    ? control[AUTOMATION_EPOCH_KEY]!==state.runEpoch || live.runEpoch!==state.runEpoch
-                    : Boolean(control[AUTOMATION_EPOCH_KEY]) || Boolean(live.runEpoch) ||
-                      !Number.isFinite(state.startedAt) || live.startedAt!==state.startedAt) ||
-                !sameDurableSerializedOwners(
-                    durableStateFingerprint(live,true),
-                    durableStateFingerprint(state,true)) ||
-                !isRunning || (ownedGeneration!==null && ownedGeneration!==controllerGeneration))
+            ];
+            const ownsHeldReview=control=>{
+                const live=control?.[AUTOMATION_STATE_KEY];
+                return Boolean(live &&
+                    // Absent/null is NOT proof of a non-stopped owner.
+                    control[AUTOMATION_STOP_KEY]===false &&
+                    (state.runEpoch
+                        ? control[AUTOMATION_EPOCH_KEY]===state.runEpoch &&
+                          live.runEpoch===state.runEpoch
+                        : !Boolean(control[AUTOMATION_EPOCH_KEY]) &&
+                          !Boolean(live.runEpoch) &&
+                          Number.isFinite(state.startedAt) &&
+                          live.startedAt===state.startedAt) &&
+                    sameDurableSerializedOwners(
+                        durableStateFingerprint(live,true),
+                        durableStateFingerprint(state,true)) &&
+                    isRunning &&
+                    (ownedGeneration===null ||
+                        ownedGeneration===controllerGeneration));
+            };
+            if (!ownsHeldReview(await chrome.storage.local.get(reviewOwnerKeys)))
+                return;
+            if (!ownsHeldReview(await chrome.storage.local.get(reviewOwnerKeys)))
                 return;
             if (!await retainExpiredIntentForReview(state)) return;
             if (ownedGeneration!==null && typeof settleProductionExpiredAcknowledgement==='function' &&
