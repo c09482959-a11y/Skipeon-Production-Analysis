@@ -1,7 +1,7 @@
 name: G16 actual staged source full 648-case release gate (unwaived)
 on:
   push:
-    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner, qa1472-post-read-stop-fence, qa1473-tab-storage-owner-fence, qa1474-rebind-session-stop-priority]
+    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner, qa1472-post-read-stop-fence, qa1473-tab-storage-owner-fence, qa1474-rebind-session-stop-priority, qa1475-tab-final-owner-admission]
     paths:
       - "application/**"
       - "tests/g16/**"

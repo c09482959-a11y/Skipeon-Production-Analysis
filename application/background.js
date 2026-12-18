@@ -7698,6 +7698,34 @@ async function resolveTargetTab(state) {
                 !sameDurableBindingOwner(
                     finalOwner[AUTOMATION_STATE_KEY], stored, new Set()))
                 return false;
+            // Stop may publish during the last local owner read. Re-attest
+            // the independent priority and full canonical owner AFTER that
+            // await, and reject an emergency session Stop published in the
+            // intervening interval. No Send or navigation is authorized.
+            const admission = await chrome.storage.local.get([
+                AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
+                AUTOMATION_EPOCH_KEY, 'skipeonStopPriorityIntentV1'
+            ]);
+            const latestPriority = admission?.skipeonStopPriorityIntentV1;
+            if (latestPriority !== undefined && latestPriority !== null &&
+                (!latestPriority ||
+                 latestPriority.schema !== 'skipeon-stop-priority-intent-v1' ||
+                 !Number.isSafeInteger(latestPriority.recordedAt) ||
+                 typeof latestPriority.nonce !== 'string' ||
+                 !latestPriority.nonce))
+                return false;
+            if (!admission ||
+                admission[AUTOMATION_STOP_KEY] !== false ||
+                admission[AUTOMATION_EPOCH_KEY] !== state.runEpoch ||
+                (latestPriority?.nonce ?? null) !==
+                    (priorityMarker?.nonce ?? null) ||
+                !sameDurableBindingOwner(
+                    admission[AUTOMATION_STATE_KEY], stored, new Set()))
+                return false;
+            const finalSessionFence = await stopSession.get(stopFenceKey);
+            if (!exactNullStopFence(finalSessionFence) ||
+                !stillInvocationOwner() || !stillExactStorageOwner())
+                return false;
             let changed = false;
             if (stored.tabId && stored.tabId !== state.tabId) {
                 state.tabId = stored.tabId;
