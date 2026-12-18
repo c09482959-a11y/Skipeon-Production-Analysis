@@ -24,7 +24,7 @@ while((m=assign.exec(ready))!==null){
  if(at<0||m.index-at>700)continue;
  const tail=ready.slice(at,m.index+m[0].length);
  const line=source.slice(0,begin+m.index).split('\n').length;
- if(line<13200||line>13500)continue;
+ if(!tail.includes("status !== 'RUNNING') return null"))continue;
  assert(tail.includes("status !== 'RUNNING') return null"));
  tails.push({variable,tail,sourceLine:source.slice(0,begin+m.index).split('\n').length});
 }

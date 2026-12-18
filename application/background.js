@@ -27,6 +27,81 @@ function safeEqual(a,b){
  return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&
  Array.from(a).every((v,i)=>Object.hasOwn(a,i)&&Object.hasOwn(b,i)&&v===b[i]);
 }
+/**
+ * @typedef {{
+ *   runEpoch: string, sourceTabId: number, sourceUrlAtSend: string,
+ *   sourceClickIntentAt: number, replayAllowed: boolean,
+ *   possibleSubmission: boolean, message: string
+ * }} QA132UnresolvedOccurrence
+ * @typedef {{
+ *   runEpoch: string, cycle: number, ordinal: number, id: string,
+ *   kind: string, messageSha256: string, userTurnKey?: string,
+ *   responseObservedAt?: number, committedAt?: number
+ * }} QA132RecentOccurrenceReceipt
+ * @typedef {{
+ *   schema: string, runEpoch: string, sourceMessage: string,
+ *   sourceUrl: string, sourceTabId: number,
+ *   documentId: string, clickLatchedAt: number
+ * }} QA132ArchiveSourceGuard
+ * @typedef {{
+ *   status: string, phase: string, runEpoch: string,
+ *   requiresReview?: boolean | null, acknowledgementReviewHold?: boolean | null,
+ *   safetyHold?: unknown, conversationRollover?: unknown,
+ *   tabRecreationPending?: unknown, preClickFailureWitness?: unknown,
+ *   lastAttemptOutcome?: unknown, cyclesCompleted: number,
+ *   currentMessage: string | null, sendAttempt: number,
+ *   submissionClickLatchedAt: number | null,
+ *   submittedUserTurnCommitted?: boolean, submittedUserTurnKey?: string | null,
+ *   repeatSequence: string[], queue: string[],
+ *   unresolvedSubmissions: QA132UnresolvedOccurrence[],
+ *   recentOccurrenceReceipts: QA132RecentOccurrenceReceipt[],
+ *   archiveSourceGuard: QA132ArchiveSourceGuard | null
+ * }} QA132OccurrenceState
+ * @typedef {{
+ *   stop: boolean, priorityStop: unknown, runEpoch: string,
+ *   isRunning: boolean, tabId: number, windowId: number,
+ *   documentId: string, accountDigest: string,
+ *   sourceAccountDigest: string, creationNonce: string,
+ *   sourceCreationNonce: string, occurrenceNonce: string,
+ *   previousOccurrenceNonce: string, extensionCreated: boolean,
+ *   authenticatedDocument: boolean, url: string,
+ *   clickLatched: boolean, duplicateAttemptExists: boolean,
+ *   manualStopPending: boolean, now: number,
+ *   stopEpoch: string | null, attemptNonce: string,
+ *   expectedVersion: number, ownerFingerprint: string
+ * }} QA132NativeProof
+ * @typedef {{
+ *   schema: string, occurrenceId: string, runEpoch: string, documentId: string,
+ *   tabId: number, creationNonce: string, occurrenceNonce: string,
+ *   nonce: string, promptDigest: string, suffixDigest: string,
+ *   sourceDigest: string, createdAt: number,
+ *   possibleSend: boolean, replayAllowed: boolean
+ * }} QA132HistoricalIntent
+ * @typedef {{
+ *   runEpoch: string, occurrenceId: string, creationNonce: string,
+ *   occurrenceNonce: string, tabId: number, documentId: string,
+ *   accountDigest: string, promptDigest: string, url: string,
+ *   userTurnKey: string, assistantSignature: string, observedAt: number,
+ *   terminalConfirmed: boolean, originalSourceStillQuarantined: boolean
+ * }} QA132TerminalObservation
+ * @typedef {{
+ *   version: number, stop: boolean, priorityStop: unknown,
+ *   runEpoch: string, epoch: string | null,
+ *   activeOwnerFingerprint: string,
+ *   attempts: Record<string, QA132HistoricalIntent>
+ * }} QA132DurableLedger
+ * @typedef {{
+ *   schema: string, runEpoch: string, cycle: number, ordinal: number,
+ *   occurrenceId: string, tabId: number, windowId: number,
+ *   documentId: string, creationNonce: string,
+ *   occurrenceNonce: string, accountDigest: string,
+ *   promptDigest: string, sourceDigest: string,
+ *   suffixDigest: string, preparedAt: number,
+ *   dispatchAuthorized: boolean, terminalAccepted: boolean,
+ *   creditAuthorized: boolean
+ * }} QA132PreparedOwner
+ */
+/** @param {QA132OccurrenceState | null} s */
 async function currentOccurrence(s){
  if(!s||s.status!=='RUNNING'||s.phase!=='READY'||
   // QA1367: no later queue occurrence may inherit the archived first
@@ -96,6 +171,7 @@ async function currentOccurrence(s){
      x.cycle===cycle&&x.ordinal<ordinal)),
   promptDigest:await hash(s.queue[0])};
 }
+/** @param {QA132OccurrenceState} s @param {QA132NativeProof} p */
 async function prepare(s,p){
  const x=await currentOccurrence(s);
  if(!x||!p||p.stop!==false||p.priorityStop!==null||
@@ -121,6 +197,7 @@ async function prepare(s,p){
   stopEpoch:p.stopEpoch||null,preparedAt:p.now,
   dispatchAuthorized:false,terminalAccepted:false,creditAuthorized:false};
 }
+/** @param {QA132OccurrenceState} s @param {QA132NativeProof} p @param {QA132PreparedOwner | null} owner */
 async function ownerIntact(s,p,owner){
  const expected=await prepare(s,p);
  return Boolean(expected&&owner&&Object.keys(expected).length===Object.keys(owner).length&&
@@ -131,6 +208,7 @@ async function ownerIntact(s,p,owner){
 // QA1148: A new physical attempt cannot be admitted atop ambiguous,
  // replayable, malformed, future-dated, or duplicated durable history.
  // This remains a non-dispatchable protocol prototype.
+/** @param {Record<string, QA132HistoricalIntent> | null} attempts @param {number} now */
 function historicalIntentLedgerSafe(attempts, now) {
  if (!attempts || typeof attempts!=='object' || Array.isArray(attempts) ||
      !Number.isSafeInteger(now) || now<1) return false;
@@ -163,6 +241,7 @@ function historicalIntentLedgerSafe(attempts, now) {
  }
  return true;
 }
+/** @param {QA132OccurrenceState} s @param {QA132NativeProof} p @param {QA132PreparedOwner} owner @param {QA132DurableLedger | null} durable */
 async function reserveAttempt(s,p,owner,durable){
  if(!await ownerIntact(s,p,owner)||!durable||
   typeof p.attemptNonce!=='string'||!p.attemptNonce||
@@ -207,6 +286,7 @@ async function reserveAttempt(s,p,owner,durable){
   epoch:durable.epoch,runEpoch:durable.runEpoch,
   activeOwnerFingerprint:durable.activeOwnerFingerprint};
 }
+/** @param {QA132OccurrenceState} s @param {QA132NativeProof} p @param {QA132PreparedOwner} owner @param {QA132DurableLedger | null} durable @param {QA132TerminalObservation[]} observations */
 async function terminalCredit(s,p,owner,durable,observations){
  if(!await ownerIntact(s,p,owner)||!durable||
   durable.stop!==false||durable.priorityStop!==null||

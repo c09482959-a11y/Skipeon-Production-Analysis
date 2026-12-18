@@ -11,5 +11,5 @@ const anchor=Buffer.from('// QA813 isolated PROTOTYPE ONLY: post-archive READY n
 const at=src.indexOf(anchor);
 assert.ok(at>0);
 assert.equal(hash(Buffer.concat([src.subarray(0,at),original,src.subarray(at)])),'20D29485DE6ABD8248D7A962FF4704583FB8FC8FF3CDB45F6EE302536FB2CD18');
-assert.equal(hash(src),'A5D541E637B5E07818FAB6F30F186C09140162E1534481894EA8E9E4E5C7F547');
+assert.equal(hash(src),'F2AE77AB829588F2989D18F7E2FBE83E72D8CD8CC76740B493D23DEB80B6E549');
 console.log(JSON.stringify({schema:'qa1579-lossless-unwired-prototype-extraction-v1',archiveSHA256:hash(original),originalSourceSHA256:'20D29485DE6ABD8248D7A962FF4704583FB8FC8FF3CDB45F6EE302536FB2CD18',candidateSourceSHA256:hash(src),exactRestoration:true,prototypeNotCallableAtRuntime:true,release:'BLOCKED'}));

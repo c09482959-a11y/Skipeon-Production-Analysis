@@ -56,6 +56,9 @@ jobs:
       - name: Verify QA630 unwired code is archived byte-exact and absent from shipped runtime (nonrelease)
         shell: pwsh
         run: node tests/prototypes/qa1579_exact_unwired_boundary.cjs
+      - name: Prove native occurrence JSDoc contracts preserve all original executable tokens
+        shell: pwsh
+        run: node tests/native-qa132/qa1592_exact_type_only_source_parity.cjs
       - name: Validate strict self-repair status labels against 20 untrusted storage cases
         shell: pwsh
         run: node tests/native-popup/qa1587_source_exact_self_repair_status_allowlist.cjs
@@ -293,7 +296,7 @@ jobs:
       - name: Verify exact candidate immutable source and fail-closed 10-case ownership race
         shell: pwsh
         env:
-          QA1526_SOURCE_SHA: 'A5D541E637B5E07818FAB6F30F186C09140162E1534481894EA8E9E4E5C7F547'
+          QA1526_SOURCE_SHA: 'F2AE77AB829588F2989D18F7E2FBE83E72D8CD8CC76740B493D23DEB80B6E549'
           QA1526_EXPECT_ALL_GREEN: '1'
         run: node tests/native-ack/qa1526-source-bound-ack-postwrite-owner.cjs
 

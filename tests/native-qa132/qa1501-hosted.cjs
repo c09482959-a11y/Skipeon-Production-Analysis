@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),crypto=require('node:crypto');
 const root=path.resolve(__dirname,'../..'),source=path.join(root,'application','background.js');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const sourcePin='A5D541E637B5E07818FAB6F30F186C09140162E1534481894EA8E9E4E5C7F547',fixturePin='ED07E253686604213AEBB06304E313A2F38BB73359B22E0A45CE3730C31FEC6E';
+const sourcePin='F2AE77AB829588F2989D18F7E2FBE83E72D8CD8CC76740B493D23DEB80B6E549',fixturePin='ED07E253686604213AEBB06304E313A2F38BB73359B22E0A45CE3730C31FEC6E';
 assert.equal(sha(source),sourcePin,'QA1501 exact source mismatch');
 let count=0;
 for(const lane of ['PRIMARY','IDENTICAL']){

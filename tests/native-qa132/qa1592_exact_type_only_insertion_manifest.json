@@ -1,0 +1,32 @@
+{
+  "schema": "qa1592-exact-JSDoc-only-native-occurrence-proof-v1",
+  "previousBackgroundSHA256": "A5D541E637B5E07818FAB6F30F186C09140162E1534481894EA8E9E4E5C7F547",
+  "candidateBackgroundSHA256": "F2AE77AB829588F2989D18F7E2FBE83E72D8CD8CC76740B493D23DEB80B6E549",
+  "insertions": [
+    {
+      "anchor": "async function currentOccurrence(s){",
+      "inserted": "/**\n * @typedef {{\n *   runEpoch: string, sourceTabId: number, sourceUrlAtSend: string,\n *   sourceClickIntentAt: number, replayAllowed: boolean,\n *   possibleSubmission: boolean, message: string\n * }} QA132UnresolvedOccurrence\n * @typedef {{\n *   runEpoch: string, cycle: number, ordinal: number, id: string,\n *   kind: string, messageSha256: string, userTurnKey?: string,\n *   responseObservedAt?: number, committedAt?: number\n * }} QA132RecentOccurrenceReceipt\n * @typedef {{\n *   schema: string, runEpoch: string, sourceMessage: string,\n *   sourceUrl: string, sourceTabId: number,\n *   documentId: string, clickLatchedAt: number\n * }} QA132ArchiveSourceGuard\n * @typedef {{\n *   status: string, phase: string, runEpoch: string,\n *   requiresReview?: boolean | null, acknowledgementReviewHold?: boolean | null,\n *   safetyHold?: unknown, conversationRollover?: unknown,\n *   tabRecreationPending?: unknown, preClickFailureWitness?: unknown,\n *   lastAttemptOutcome?: unknown, cyclesCompleted: number,\n *   currentMessage: string | null, sendAttempt: number,\n *   submissionClickLatchedAt: number | null,\n *   submittedUserTurnCommitted?: boolean, submittedUserTurnKey?: string | null,\n *   repeatSequence: string[], queue: string[],\n *   unresolvedSubmissions: QA132UnresolvedOccurrence[],\n *   recentOccurrenceReceipts: QA132RecentOccurrenceReceipt[],\n *   archiveSourceGuard: QA132ArchiveSourceGuard | null\n * }} QA132OccurrenceState\n * @typedef {{\n *   stop: boolean, priorityStop: unknown, runEpoch: string,\n *   isRunning: boolean, tabId: number, windowId: number,\n *   documentId: string, accountDigest: string,\n *   sourceAccountDigest: string, creationNonce: string,\n *   sourceCreationNonce: string, occurrenceNonce: string,\n *   previousOccurrenceNonce: string, extensionCreated: boolean,\n *   authenticatedDocument: boolean, url: string,\n *   clickLatched: boolean, duplicateAttemptExists: boolean,\n *   manualStopPending: boolean, now: number,\n *   stopEpoch: string | null, attemptNonce: string,\n *   expectedVersion: number, ownerFingerprint: string\n * }} QA132NativeProof\n * @typedef {{\n *   schema: string, occurrenceId: string, runEpoch: string, documentId: string,\n *   tabId: number, creationNonce: string, occurrenceNonce: string,\n *   nonce: string, promptDigest: string, suffixDigest: string,\n *   sourceDigest: string, createdAt: number,\n *   possibleSend: boolean, replayAllowed: boolean\n * }} QA132HistoricalIntent\n * @typedef {{\n *   runEpoch: string, occurrenceId: string, creationNonce: string,\n *   occurrenceNonce: string, tabId: number, documentId: string,\n *   accountDigest: string, promptDigest: string, url: string,\n *   userTurnKey: string, assistantSignature: string, observedAt: number,\n *   terminalConfirmed: boolean, originalSourceStillQuarantined: boolean\n * }} QA132TerminalObservation\n * @typedef {{\n *   version: number, stop: boolean, priorityStop: unknown,\n *   runEpoch: string, epoch: string | null,\n *   activeOwnerFingerprint: string,\n *   attempts: Record<string, QA132HistoricalIntent>\n * }} QA132DurableLedger\n * @typedef {{\n *   schema: string, runEpoch: string, cycle: number, ordinal: number,\n *   occurrenceId: string, tabId: number, windowId: number,\n *   documentId: string, creationNonce: string,\n *   occurrenceNonce: string, accountDigest: string,\n *   promptDigest: string, sourceDigest: string,\n *   suffixDigest: string, preparedAt: number,\n *   dispatchAuthorized: boolean, terminalAccepted: boolean,\n *   creditAuthorized: boolean\n * }} QA132PreparedOwner\n */\n/** @param {QA132OccurrenceState | null} s */\n"
+    },
+    {
+      "anchor": "async function prepare(s,p){",
+      "inserted": "/** @param {QA132OccurrenceState} s @param {QA132NativeProof} p */\n"
+    },
+    {
+      "anchor": "async function ownerIntact(s,p,owner){",
+      "inserted": "/** @param {QA132OccurrenceState} s @param {QA132NativeProof} p @param {QA132PreparedOwner | null} owner */\n"
+    },
+    {
+      "anchor": "function historicalIntentLedgerSafe(attempts, now) {",
+      "inserted": "/** @param {Record<string, QA132HistoricalIntent> | null} attempts @param {number} now */\n"
+    },
+    {
+      "anchor": "async function reserveAttempt(s,p,owner,durable){",
+      "inserted": "/** @param {QA132OccurrenceState} s @param {QA132NativeProof} p @param {QA132PreparedOwner} owner @param {QA132DurableLedger | null} durable */\n"
+    },
+    {
+      "anchor": "async function terminalCredit(s,p,owner,durable,observations){",
+      "inserted": "/** @param {QA132OccurrenceState} s @param {QA132NativeProof} p @param {QA132PreparedOwner} owner @param {QA132DurableLedger | null} durable @param {QA132TerminalObservation[]} observations */\n"
+    }
+  ],
+  "appliesTo": "application/background.js"
+}
