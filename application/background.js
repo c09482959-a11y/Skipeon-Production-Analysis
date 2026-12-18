@@ -12935,6 +12935,9 @@ async function waitForSafeSubmissionWindow(state) {
         const initialWindow = {...state, readyWaitStartedAt: observationStartedAt};
         if (!stillReadyOwner() || !await persistState(initialWindow, true) || !stillReadyOwner() ||
             initialWindow.status !== 'RUNNING') return null;
+        // The initial READY clock must never outlive a durable Stop or a
+        // successor run published during the same asynchronous write.
+        if (!await exactReadyPostwriteOwner(initialWindow, stillReadyOwner)) return null;
         Object.assign(state, initialWindow);
     }
     let stableSince = Number.isFinite(state.readyStableSince) &&
