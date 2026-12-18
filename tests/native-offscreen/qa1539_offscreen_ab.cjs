@@ -3,10 +3,18 @@
 // clocks and storage are fresh, controlled fakes: NO signed-in user profile.
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),vm=require('node:vm');
+const {execFileSync}=require('node:child_process');
 const oldFile=process.argv[2],newFile=process.argv[3];
 assert(oldFile&&newFile);
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex').toUpperCase();
-const a=fs.readFileSync(oldFile),b=fs.readFileSync(newFile);
+// The immutable source is the exact commit blob; Windows may rewrite only
+// checkout line endings even for a byte-pinned test fixture.
+const sourceRoot=path.resolve(__dirname,'..','..');
+const a=execFileSync('git',['show','HEAD:tests/native-offscreen/QA1539_BASELINE_OFFSCREEN.js'],{cwd:sourceRoot,windowsHide:true});
+const checkout=fs.readFileSync(oldFile);
+assert.equal(checkout.toString('utf8').replace(/\r\n/g,'\n'),a.toString('utf8'),
+  'CHECKED_OUT_BASELINE_DIFFERS_BEYOND_CRLF_FROM_AUTHORITATIVE_GIT_BLOB');
+const b=fs.readFileSync(newFile);
 assert.equal(hash(a),'59110AC68B7750D9BB272E52F8D830652FC7500E70E77E42EAE2CD4D872F1691');
 assert.equal(hash(b),'938A8BBFE752F8865C5FF329C35CEE6B44D6E57DB1BD5A8161FBCC269514AB19');
 const sourceA=a.toString('utf8'),sourceB=b.toString('utf8');

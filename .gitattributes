@@ -12,3 +12,5 @@ tests/g16/** -text
 tests/native-archive/** -text
 tests/native-ledger/** -text
 tests/native-qa132/** -text
+# Exact QA1539 original watchdog bytes must survive Windows core.autocrlf.
+tests/native-offscreen/** -text

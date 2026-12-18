@@ -340,3 +340,20 @@ jobs:
       - name: Compare 19 source-identified independent offscreen and restart contracts
         shell: pwsh
         run: node tests/native-offscreen/qa1539_offscreen_ab.cjs tests/native-offscreen/QA1539_BASELINE_OFFSCREEN.js application/offscreen.js
+
+  qa1540-postwrite-owner-cas-72:
+    name: QA1540 exact native source ACK Stop owner 72 paired regressions (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact QA1540 source and case-identical owned fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pinned Node 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Enforce exact source / independent Stop-epoch readback witness and 72 paired cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1503-hosted.cjs

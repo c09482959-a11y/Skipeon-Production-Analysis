@@ -7,6 +7,7 @@ const buf=fs.readFileSync(path),source=buf.toString('utf8');
 const hash=crypto.createHash('sha256').update(buf).digest('hex').toUpperCase();
 function cut(a,z){const i=source.indexOf(a),j=source.indexOf(z,i+a.length);
  assert(i>=0&&j>i,a+' -> '+z);return source.slice(i,j);}
+const actualPostwrite=cut('async function exactReadyPostwriteOwner(', 'async function recordBusyReadyObservation(');
 const actualAck=cut('async function commitSubmissionAcknowledgment(','// Text insertion evidence is separate from Send intent');
 const bridge=cut('async function qa988PrototypeNativeOnceTerminalToCanonicalWaiting(','// QA708: READ-ONLY provenance recheck');
 const reference='native successor';
@@ -109,6 +110,8 @@ function setup(o={}){
    return true;
   }
  });
+ ctx.chrome.storage.session={get:async()=>({skipeonStopRecoveryFenceV1:null})};
+ vm.runInContext(actualPostwrite,ctx);
  vm.runInContext(actualAck,ctx);
  vm.runInContext(bridge,ctx);
  return {ctx,state:current,counters,local,durableWrites,proof,attempt,report,
