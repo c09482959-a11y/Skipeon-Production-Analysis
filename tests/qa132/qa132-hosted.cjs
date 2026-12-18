@@ -9,7 +9,7 @@ const crypto=require('node:crypto');
 const cp=require('node:child_process');
 const root=path.resolve(__dirname);
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const BG='18A3AEAA92211958F6B39DAEE87BF39D59EE61A7B208AD64A75D62D70A756DB2';
+const BG='AD7F8B3E8E575479DB446E79AEB38E215A9FF98DFAA0368214075A0F2D579460';
 const PROTO='B01FC9B3F3AA4D27E2F17F28B25FDC3FAE6380CC2800FC6664E2B64E76B60601';
 const LEGACY='5E8D635B0915BBC95E2BB1EB1F754FB13C1848D23DA8D5ECC50126146FC65E52';
 const NEGATIVE='8D2665D3594F83D81E8E3E918670D7FDFFC270B2487F0A0D37EE1AD93F1AC786';
@@ -24,6 +24,18 @@ const rows=[];
 // Use a fresh test-owned checkout directory and remove it in finally.
 const tmp=fs.mkdtempSync(path.join(root,'qa132-results-'));
 try {
+ // QA132 original established cases must retain immutable fixture bytes.
+ // Reconstruct the exact predecessor from the current JSDoc-only candidate.
+ const revision=require('../native-qa132/qa1634_source_exact_read_only_jsdoc_manifest.json');
+ assert.equal(revision.candidateSourceSHA256,BG);
+ let previous=fs.readFileSync(source,'utf8');
+ for(const {before,after} of [...revision.replacements].reverse()){
+  assert.equal(previous.split(after).length-1,1,'source revision unique');
+  previous=previous.replace(after,before);
+ }
+ const legacySource=path.join(tmp,'qa1634-exact-frozen-background.js');
+ fs.writeFileSync(legacySource,previous,'utf8');
+ assert.equal(sha(legacySource),revision.parentSourceSHA256);
  for(const lane of ['PRIMARY','IDENTICAL']){
   const dir=path.join(root,lane);
   const owner=path.join(dir,'qa1059_occurrence_owner.cjs');
@@ -46,7 +58,7 @@ try {
   const five=path.join(tmp,lane+'-history15.json');
   const six=path.join(tmp,lane+'-review16.json');
   const jobs=[
-   {label:'established160',args:[legacy,source,one],target:one,population:160},
+   {label:'established160',args:[legacy,legacySource,one],target:one,population:160},
    {label:'negative8',args:[negative,owner,two],target:two,population:8},
    {label:'terminal8',args:[terminal,owner,three],target:three,population:8},
    {label:'ledger13',args:[ledger,owner,four],target:four,population:13},
@@ -63,7 +75,7 @@ try {
    assert.equal(result.passing,job.population,job.label+' failures in '+lane);
    assert.equal(result.failed??result.failing,0);
    if (!['ledger13','history15'].includes(job.label)) assert.equal(result.sourceSHA256??result.sourcePrototypeSHA256??result.prototypeSHA256,
-     job.label==='established160'?BG:PROTO);
+     job.label==='established160'?revision.parentSourceSHA256:PROTO);
    if (!['ledger13','history15'].includes(job.label)) assert.equal(result.prototypeSHA256??result.sourcePrototypeSHA256,PROTO);
    else assert.equal(result.schema,job.label==='ledger13'?
     'QA1119-durable-ledger-nonce-version-negative-test-v1':

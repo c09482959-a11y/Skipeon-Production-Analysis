@@ -3,7 +3,7 @@ const cp=require('node:child_process'),fs=require('node:fs'),crypto=require('nod
 const root=path.resolve(__dirname,'../..');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
 const background=path.join(root,'application/background.js');
-const expectedSource='18A3AEAA92211958F6B39DAEE87BF39D59EE61A7B208AD64A75D62D70A756DB2';
+const expectedSource='AD7F8B3E8E575479DB446E79AEB38E215A9FF98DFAA0368214075A0F2D579460';
 const expectedFixture='5C88BE6A92E3043EE990DBC47E3A3B6E98AA6BF78AB3FB820148C2A797D6F35C';
 assert.equal(sha(background),expectedSource);
 let total=0;

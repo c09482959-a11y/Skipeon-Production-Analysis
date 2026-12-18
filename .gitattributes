@@ -143,3 +143,5 @@ tests/native-popup/IDENTICAL/qa1625_untrusted_prompt_and_url_85.cjs text eol=lf
 tests/native-popup/PRIMARY/qa1628_sparse_dense_prompt_guard_82.cjs text eol=lf
 tests/native-popup/IDENTICAL/qa1628_sparse_dense_prompt_guard_82.cjs text eol=lf
 tests/native-popup/qa1630_real_chrome_corrupted_storage.mjs text eol=lf
+tests/native-qa132/qa1634-readonly-jsdoc-parity.cjs text eol=lf
+tests/native-qa132/qa1634_source_exact_read_only_jsdoc_manifest.json text eol=lf

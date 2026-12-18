@@ -1,0 +1,19 @@
+{
+  "schema": "qa1634-exact-two-clean-independent-comment-only-type-waves-v1",
+  "parentSourceSHA256": "18A3AEAA92211958F6B39DAEE87BF39D59EE61A7B208AD64A75D62D70A756DB2",
+  "candidateSourceSHA256": "AD7F8B3E8E575479DB446E79AEB38E215A9FF98DFAA0368214075A0F2D579460",
+  "replacements": [
+    {
+      "before": "    const safeInt = v => Number.isSafeInteger(v) && v >= 0 ? v : null;\n    const count = v => Array.isArray(v) ? v.length : null;\n    const age = v => Number.isSafeInteger(v) && v > 0 && v <= at ? at-v : null;\n    const enumValue = (v,allowed) => allowed.includes(v) ? v : null;\n    const stage = v => SEND_PIPELINE_STAGE_ALLOWLIST.has(v) ? v : null;",
+      "after": "    /** @type {(value: number)=>number|null} */\n    const safeInt = v => Number.isSafeInteger(v) && v >= 0 ? v : null;\n    /** @type {(value: unknown)=>number|null} */\n    const count = v => Array.isArray(v) ? v.length : null;\n    /** @type {(value: number)=>number|null} */\n    const age = v => Number.isSafeInteger(v) && v > 0 && v <= at ? at-v : null;\n    /** @type {(value: string,allowed: readonly string[])=>string|null} */\n    const enumValue = (v,allowed) => allowed.includes(v) ? v : null;\n    /** @type {(value: string)=>string|null} */\n    const stage = v => SEND_PIPELINE_STAGE_ALLOWLIST.has(v) ? v : null;"
+    },
+    {
+      "before": "function updateFenceBlocksAdmission(record) {",
+      "after": "/** @param {unknown} record @returns {boolean} */\nfunction updateFenceBlocksAdmission(record) {"
+    }
+  ],
+  "previousSourceByteExactReconstructible": true,
+  "runtimeExecutableStatementsUnmodified": true,
+  "frozenG16ScriptsUnmodified": true,
+  "newSuppressions": 0
+}

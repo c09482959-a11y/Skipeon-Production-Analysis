@@ -86,6 +86,9 @@ jobs:
       - name: Qualify postwrite pre-Chrome-Create dual-Stop and owner safety, 36 independently paired cases
         shell: pwsh
         run: node tests/native-qa132/qa1599-hosted.cjs
+      - name: Prove diagnostic JSDoc-only repairs preserve executable background source byte-exact
+        shell: pwsh
+        run: node tests/native-qa132/qa1634-readonly-jsdoc-parity.cjs
       - name: Prove native occurrence JSDoc contracts preserve all original executable tokens
         shell: pwsh
         run: node tests/native-qa132/qa1592_exact_type_only_source_parity.cjs
@@ -120,11 +123,10 @@ jobs:
     steps:
       - name: Checkout exact native source and QA132 parity fixtures
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Pin Node.js
+      - name: Pin Node.js without cache dependency for mandatory QA132 browser qualification
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24.14.0'
-          cache: npm
       - name: Prove browser-source WebCrypto matches 114 exact cases
         shell: pwsh
         run: node tests/native-qa132/qa1385-hosted.cjs
@@ -326,7 +328,7 @@ jobs:
       - name: Verify exact candidate immutable source and fail-closed 10-case ownership race
         shell: pwsh
         env:
-          QA1526_SOURCE_SHA: '18A3AEAA92211958F6B39DAEE87BF39D59EE61A7B208AD64A75D62D70A756DB2'
+          QA1526_SOURCE_SHA: 'AD7F8B3E8E575479DB446E79AEB38E215A9FF98DFAA0368214075A0F2D579460'
           QA1526_EXPECT_ALL_GREEN: '1'
         run: node tests/native-ack/qa1526-source-bound-ack-postwrite-owner.cjs
 

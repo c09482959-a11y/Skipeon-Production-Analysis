@@ -1105,6 +1105,7 @@ function updateFencePhase(record) {
     if(['VERIFIED','ABORTED'].includes(record.phase)&&typeof record.checkpointHash==='string'&&/^[a-f0-9]{64}$/.test(record.checkpointHash)&&Number.isSafeInteger(record.verifiedAt)) return record.phase;
     return 'HOLD';
 }
+/** @param {unknown} record @returns {boolean} */
 function updateFenceBlocksAdmission(record) {
     return !['IDLE','VERIFIED','ABORTED'].includes(updateFencePhase(record));
 }
@@ -4728,10 +4729,15 @@ async function productionDiagnosticSnapshot() {
         AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY,DISPATCH_EVIDENCE_KEY,NATIVE_BOUNDARY_KEY,LIVE_JOURNAL_KEY,LIVE_DIAGNOSTIC_STATUS_KEY,ACK_PATH_DIAGNOSTIC_KEY,'skipeonDetailedDiagnostics','isRunning'
     ]);
     const s = d[AUTOMATION_STATE_KEY] || {}, r = d[DISPATCH_EVIDENCE_KEY];
+    /** @type {(value: number)=>number|null} */
     const safeInt = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
+    /** @type {(value: unknown)=>number|null} */
     const count = v => Array.isArray(v) ? v.length : null;
+    /** @type {(value: number)=>number|null} */
     const age = v => Number.isSafeInteger(v) && v > 0 && v <= at ? at-v : null;
+    /** @type {(value: string,allowed: readonly string[])=>string|null} */
     const enumValue = (v,allowed) => allowed.includes(v) ? v : null;
+    /** @type {(value: string)=>string|null} */
     const stage = v => SEND_PIPELINE_STAGE_ALLOWLIST.has(v) ? v : null;
     const preStage = enumValue(s.preSendStage?.kind,[
         'COMPOSER_VERIFIED','COMPOSER_NOT_FOUND','COMPOSER_DRAFT_CONFLICT',
