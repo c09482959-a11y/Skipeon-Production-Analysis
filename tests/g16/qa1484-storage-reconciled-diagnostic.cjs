@@ -8,7 +8,7 @@ const root=path.resolve(__dirname,'../..');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex').toUpperCase();
 const read=p=>fs.readFileSync(p,'utf8');
 const actual=path.join(root,'application/background.js');
-assert.equal(hash(fs.readFileSync(actual)),'F2AE77AB829588F2989D18F7E2FBE83E72D8CD8CC76740B493D23DEB80B6E549');
+assert.equal(hash(fs.readFileSync(actual)),'9B0C00D257321D8A49D40168E7E42127D04A80804186C981F79283B2DF6A452C');
 const expectedFixtures={"ORIGINAL":"D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D","ADAPTED":"9372478DC7999E7C6FB0A4E89CE1A02F49DF8EEE1E4EA99E9C99B7AD449A995C"};
 const expectedFailureNamesSHA='67EE1686716678D527D6BAAA2E75D2856F1052A0555B2EC3538D17547EF95BED';
 const oldMarker="    for (const fragment of fragments) vm.runInContext(fragment, context);\n    // Complete native diagnostic dependencies only when the caller's";
@@ -56,7 +56,7 @@ try {
  }
  assert.equal(passing,500);assert.equal(unwaived,148);
  console.log('QA1484_DIAGNOSTIC_ONLY '+JSON.stringify({
-   sourceSHA256:'F2AE77AB829588F2989D18F7E2FBE83E72D8CD8CC76740B493D23DEB80B6E549',passing,unwaived,lanes,
+   sourceSHA256:'9B0C00D257321D8A49D40168E7E42127D04A80804186C981F79283B2DF6A452C',passing,unwaived,lanes,
    originalMandatoryG16Waived:false,originalMandatoryG16StillFailed182:true,
    release:'BLOCKED',authenticatedSends:0}));
 }finally{fs.rmSync(dirname,{recursive:true,force:true});}

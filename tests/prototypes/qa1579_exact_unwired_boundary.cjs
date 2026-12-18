@@ -8,8 +8,14 @@ assert.equal(hash(original),'8CE1856F8E1CE686D53C67C6088697B11E5D7E7D99D792AF693
 assert.ok(original.includes(Buffer.from('async function qa630PrototypePreparedSuccessorOneShot(')));
 assert.ok(!src.includes(Buffer.from('qa630PrototypePreparedSuccessorOneShot')));
 const typed=require('../native-qa132/qa1592_exact_type_only_insertion_manifest.json');
-assert.equal(hash(src),typed.candidateBackgroundSHA256);
-let priorText=src.toString('utf8');
+const postwrite=require('../native-qa132/qa1599_exact_precreate_guard_insertion.json');
+assert.equal(hash(src),postwrite.newBackgroundSHA256);
+const source=src.toString('utf8');
+assert.equal(source.split(postwrite.insertion).length-1,1,'new native stop fence must be unique');
+const typedSource=source.replace(postwrite.insertion,'');
+assert.equal(hash(Buffer.from(typedSource,'utf8')),postwrite.priorBackgroundSHA256);
+assert.equal(hash(Buffer.from(typedSource,'utf8')),typed.candidateBackgroundSHA256);
+let priorText=typedSource;
 for(const {anchor,inserted} of typed.insertions){
  const exact=inserted+anchor;
  assert.equal(priorText.split(exact).length-1,1,'native source JSDoc restoration boundary changed');
@@ -21,5 +27,5 @@ const anchor=Buffer.from('// QA813 isolated PROTOTYPE ONLY: post-archive READY n
 const at=prior.indexOf(anchor);
 assert.ok(at>0);
 assert.equal(hash(Buffer.concat([prior.subarray(0,at),original,prior.subarray(at)])),'20D29485DE6ABD8248D7A962FF4704583FB8FC8FF3CDB45F6EE302536FB2CD18');
-assert.equal(hash(src),'F2AE77AB829588F2989D18F7E2FBE83E72D8CD8CC76740B493D23DEB80B6E549');
+assert.equal(hash(src),'9B0C00D257321D8A49D40168E7E42127D04A80804186C981F79283B2DF6A452C');
 console.log(JSON.stringify({schema:'qa1579-lossless-unwired-prototype-extraction-v1',archiveSHA256:hash(original),originalSourceSHA256:'20D29485DE6ABD8248D7A962FF4704583FB8FC8FF3CDB45F6EE302536FB2CD18',candidateSourceSHA256:hash(src),exactRestoration:true,prototypeNotCallableAtRuntime:true,release:'BLOCKED'}));

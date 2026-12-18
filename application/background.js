@@ -12355,6 +12355,38 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                     return false;
                 if (!stillExactRolloverReservationOwner() ||
                     !stillQueueDigestOwner()) return false;
+                // The reservation write can complete after Manual Stop or a
+                // successor run commits on another browser context. Recheck
+                // both durable Stop stores AND the exact queued owner before
+                // any irreversible Chrome Create; never retry after an
+                // ambiguous reservation readback.
+                if (!await exactReadyPostwriteOwner(held,
+                        () => stillExactRolloverReservationOwner() &&
+                              stillQueueDigestOwner())) return false;
+                // A Stop can publish its priority marker after the last
+                // canonical read but before the independent session read.
+                // Observe both once more at this exact irreversible edge.
+                let finalStop, finalSession;
+                try {
+                    finalStop = await chrome.storage.local.get([
+                        AUTOMATION_STOP_KEY,'skipeonStopPriorityIntentV1',
+                        AUTOMATION_EPOCH_KEY
+                    ]);
+                    if (!stillExactRolloverReservationOwner() ||
+                        !stillQueueDigestOwner() ||
+                        finalStop[AUTOMATION_STOP_KEY] !== false ||
+                        !Object.hasOwn(finalStop,'skipeonStopPriorityIntentV1') ||
+                        finalStop.skipeonStopPriorityIntentV1 !== null ||
+                        finalStop[AUTOMATION_EPOCH_KEY] !== state.runEpoch)
+                        return false;
+                    finalSession = await chrome.storage.session.get(
+                        'skipeonStopRecoveryFenceV1');
+                } catch { return false; }
+                if (!stillExactRolloverReservationOwner() ||
+                    !stillQueueDigestOwner() || !finalSession ||
+                    !Object.hasOwn(finalSession,'skipeonStopRecoveryFenceV1') ||
+                    finalSession.skipeonStopRecoveryFenceV1 !== null)
+                    return false;
                 Object.assign(state,held);
                 Object.assign(intent,heldIntent);
                 if (!stillQueueDigestOwner()) return false;

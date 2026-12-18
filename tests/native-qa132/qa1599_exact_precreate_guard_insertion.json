@@ -1,0 +1,20 @@
+{
+  "schema": "qa1599-verified-single-source-insertion-restoration-v1",
+  "priorBackgroundSHA256": "F2AE77AB829588F2989D18F7E2FBE83E72D8CD8CC76740B493D23DEB80B6E549",
+  "newBackgroundSHA256": "9B0C00D257321D8A49D40168E7E42127D04A80804186C981F79283B2DF6A452C",
+  "insertion": "// The reservation write can complete after Manual Stop or a\n                // successor run commits on another browser context. Recheck\n                // both durable Stop stores AND the exact queued owner before\n                // any irreversible Chrome Create; never retry after an\n                // ambiguous reservation readback.\n                if (!await exactReadyPostwriteOwner(held,\n                        () => stillExactRolloverReservationOwner() &&\n                              stillQueueDigestOwner())) return false;\n                // A Stop can publish its priority marker after the last\n                // canonical read but before the independent session read.\n                // Observe both once more at this exact irreversible edge.\n                let finalStop, finalSession;\n                try {\n                    finalStop = await chrome.storage.local.get([\n                        AUTOMATION_STOP_KEY,'skipeonStopPriorityIntentV1',\n                        AUTOMATION_EPOCH_KEY\n                    ]);\n                    if (!stillExactRolloverReservationOwner() ||\n                        !stillQueueDigestOwner() ||\n                        finalStop[AUTOMATION_STOP_KEY] !== false ||\n                        !Object.hasOwn(finalStop,'skipeonStopPriorityIntentV1') ||\n                        finalStop.skipeonStopPriorityIntentV1 !== null ||\n                        finalStop[AUTOMATION_EPOCH_KEY] !== state.runEpoch)\n                        return false;\n                    finalSession = await chrome.storage.session.get(\n                        'skipeonStopRecoveryFenceV1');\n                } catch { return false; }\n                if (!stillExactRolloverReservationOwner() ||\n                    !stillQueueDigestOwner() || !finalSession ||\n                    !Object.hasOwn(finalSession,'skipeonStopRecoveryFenceV1') ||\n                    finalSession.skipeonStopRecoveryFenceV1 !== null)\n                    return false;\n                ",
+  "prefixLength": 667963,
+  "suffixLength": 637222,
+  "insertionLength": 1985,
+  "declaredSourceOwnedChecks": [
+    "exactReadyPostwriteOwner(held",
+    "skipeonStopPriorityIntentV1",
+    "skipeonStopRecoveryFenceV1",
+    "AUTOMATION_EPOCH_KEY",
+    "chrome.storage.local.get",
+    "chrome.storage.session.get"
+  ],
+  "sourceOwnedSafetyScope": "post durable tab-creation intent before nontransactional chrome.tabs.create",
+  "unmodifiedOriginalG16": true,
+  "installedProductionModified": false
+}

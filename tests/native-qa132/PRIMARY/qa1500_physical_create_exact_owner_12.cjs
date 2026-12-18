@@ -83,7 +83,7 @@ async function test(name,approve,options={}){
    if(!approve)assert.equal(JSON.stringify(state),original,'revoked durable owner cannot adopt in-memory reservation');
    if(approve){
      assert.equal(writes,1);
-     assert.equal(localReads,3);assert.equal(sessionReads,3);
+     assert.equal(localReads,7);assert.equal(sessionReads,7);
    }
    cases.push({name,passed:true,creates,strict,localReads,sessionReads});
  }catch(error){

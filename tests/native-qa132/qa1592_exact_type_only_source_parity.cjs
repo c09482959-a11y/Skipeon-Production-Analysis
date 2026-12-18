@@ -5,8 +5,13 @@ const base=path.resolve(__dirname,'../..');
 const evidence=require('./qa1592_exact_type_only_insertion_manifest.json');
 const source=fs.readFileSync(path.join(base,'application/background.js'),'utf8');
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-assert.equal(sha(source),evidence.candidateBackgroundSHA256);
-let recovered=source;
+const postwrite=require('./qa1599_exact_precreate_guard_insertion.json');
+assert.equal(sha(source),postwrite.newBackgroundSHA256);
+assert.equal(source.split(postwrite.insertion).length-1,1,'source create guard must appear once');
+const typedSource=source.replace(postwrite.insertion,'');
+assert.equal(sha(typedSource),postwrite.priorBackgroundSHA256);
+assert.equal(sha(typedSource),evidence.candidateBackgroundSHA256);
+let recovered=typedSource;
 for(const {anchor,inserted} of evidence.insertions){
  const needle=inserted+anchor;
  assert.equal(recovered.split(needle).length-1,1,'exact insertion not unique');
@@ -21,7 +26,8 @@ for(const {anchor,inserted} of evidence.insertions){
  assert.equal(inserted.replace(/\/\*\*[\s\S]*?\*\//g,'').trim(),'','no executable insertion');
 }
 new vm.Script(recovered,{filename:'qa1592-recovered-background.js'});
-new vm.Script(source,{filename:'qa1592-candidate-background.js'});
+new vm.Script(typedSource,{filename:'qa1592-candidate-background.js'});
+new vm.Script(source,{filename:'qa1599-postwrite-precreate-background.js'});
 console.log(JSON.stringify({schema:evidence.schema,previousSourceSHA256:evidence.previousBackgroundSHA256,
  candidateSourceSHA256:evidence.candidateBackgroundSHA256,insertions:evidence.insertions.length,
  exactOriginalRestored:true,allSourceDiffsAreJSDocComments:true,
