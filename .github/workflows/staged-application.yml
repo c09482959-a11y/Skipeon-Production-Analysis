@@ -427,7 +427,7 @@ jobs:
         run: npm ci --prefix quality --ignore-scripts --no-fund --no-audit
       - name: Verify real original and typed source executable AST identity, no semantic changes
         shell: pwsh
-        run: node tests/native-update-handshake/qa1548_executable_ast_equivalence.cjs quality/node_modules/espree/dist/espree.cjs tests/native-update-handshake/QA1548_BASELINE_UPDATE_HANDSHAKE.js application/update_handshake.js
+        run: node tests/native-update-handshake/qa1548_executable_ast_equivalence.cjs ./quality/node_modules/espree/dist/espree.cjs tests/native-update-handshake/QA1548_BASELINE_UPDATE_HANDSHAKE.js application/update_handshake.js
       - name: Enforce 32 exact coordinator, real WebCrypto, file authorization, race and rollback negative-positive cases
         shell: pwsh
         run: node tests/native-update-handshake/qa1548_update_handshake_ab_32.cjs tests/native-update-handshake/QA1548_BASELINE_UPDATE_HANDSHAKE.js application/update_handshake.js
