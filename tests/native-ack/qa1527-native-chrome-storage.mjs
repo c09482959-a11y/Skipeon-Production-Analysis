@@ -7,7 +7,7 @@ import puppeteer from 'puppeteer-core';
 // Source-exact, non-dispatching Chrome MV3 storage owner proof. Clean browser
 // and test-owned inert STOPPED state only. No ChatGPT traffic or real Send.
 const application=resolve('application');
-const expected='DCB5917BD228D8DD8BAFFA77645C518A9B8A18045E8B5C7744A11D0439FD9665';
+const expected='20D29485DE6ABD8248D7A962FF4704583FB8FC8FF3CDB45F6EE302536FB2CD18';
 const actual=createHash('sha256').update(readFileSync(resolve(application,'background.js'))).digest('hex').toUpperCase();
 assert.equal(actual,expected,'NATIVE_ACK_WRONG_SOURCE_SHA');
 assert.ok(process.env.CHROME_BIN,'Pinned Chrome for Testing executable required');

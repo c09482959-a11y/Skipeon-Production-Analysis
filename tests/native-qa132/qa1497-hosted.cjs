@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto'),path=require('node:path'),cp=require('node:child_process');
 const root=path.resolve(__dirname,'../..');
 const source=path.join(root,'application','background.js');
-const sourcePin='DCB5917BD228D8DD8BAFFA77645C518A9B8A18045E8B5C7744A11D0439FD9665';
+const sourcePin='20D29485DE6ABD8248D7A962FF4704583FB8FC8FF3CDB45F6EE302536FB2CD18';
 const fixturePin='344087A2190D97DAE2931C0AC0CA0E7C9FDBA4556633E29EA86A3F788D2CFCD3';
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
 assert.equal(sha(source),sourcePin,'QA1497 application exact source identity');

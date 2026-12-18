@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  crypto=require('node:crypto'),cp=require('node:child_process');
 const root=path.resolve(__dirname,'../..'),source=path.join(root,'application/background.js');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const EXPECTED='DCB5917BD228D8DD8BAFFA77645C518A9B8A18045E8B5C7744A11D0439FD9665';
+const EXPECTED='20D29485DE6ABD8248D7A962FF4704583FB8FC8FF3CDB45F6EE302536FB2CD18';
 assert.equal(sha(source),EXPECTED,'exact QA1496 application source identity');
 const suites=[
  ['qa1496_queue_advance_exact_persistence_postwrite.cjs','2B22E9F290B6B329218BC6D757916FCC914A92E3C9A8A7FC6CE5468CE030AD0E'],

@@ -27,6 +27,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const sequenceDropdown = requirePopupElement('sequence-dropdown', HTMLSelectElement);
     const deleteSequenceButton = requirePopupElement('delete-sequence', HTMLButtonElement);
 
+    /** @type {string[]} */
     let messages = [];
     let queueEditorLocked = false;
     let savedSequences = {};
@@ -722,6 +723,7 @@ document.addEventListener('DOMContentLoaded', function () {
         reviewPrompt.style.display = 'none';
     });
 
+    /** @param {boolean} isRunning */
     function toggleUI(isRunning) {
         const wasLocked = queueEditorLocked;
         queueEditorLocked = Boolean(isRunning);
@@ -787,6 +789,7 @@ document.addEventListener('DOMContentLoaded', function () {
         this.value = "";
     });
 
+    /** @param {string} text */
     function insertTextAtCursor(text) {
         const start = newMessageInput.selectionStart;
         const currentText = newMessageInput.value;
@@ -1094,6 +1097,14 @@ document.addEventListener('DOMContentLoaded', function () {
         return result === 'COMMITTED';
     }
 
+    /**
+     * @param {HTMLElement} parent
+     * @param {string} label
+     * @param {string} action
+     * @param {number} index
+     * @param {(event: MouseEvent) => void} handler
+     * @param {boolean} disabled
+     */
     function actionButton(parent, label, action, index, handler, disabled=false) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -1106,6 +1117,11 @@ document.addEventListener('DOMContentLoaded', function () {
         parent.appendChild(button);
     }
 
+    /**
+     * @param {HTMLElement} item
+     * @param {number} index
+     * @param {string} expected
+     */
     async function editPromptInline(item, index, expected) {
         if (queueEditorLocked) return;
         try {

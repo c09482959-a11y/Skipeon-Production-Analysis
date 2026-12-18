@@ -5,6 +5,7 @@ const QA132_NATIVE_OCCURRENCE=(()=>{
 // 440-case occurrence protocol. Browser WebCrypto replaces Node crypto;
 // this implementation lives in the actual staged service worker.
 // Detached reservation/terminal candidates are NOT authorization to Send.
+/** @param {unknown} x */
 const hash=async x=>{
  const api=typeof crypto!=='undefined' ? crypto : null;
  if(!api?.subtle?.digest||typeof TextEncoder!=='function')
@@ -14,11 +15,14 @@ const hash=async x=>{
  return Array.from(new Uint8Array(digest),v=>
   v.toString(16).padStart(2,'0')).join('');
 };
+/** @param {string} epoch @param {number} cycle @param {number} ordinal */
 const id=(epoch,cycle,ordinal)=>epoch+'/'+cycle+'/'+ordinal;
+/** @param {unknown} xs */
 function denseStrings(xs){
  return Array.isArray(xs)&&xs.length>0&&Array.from(xs).every(
   (v,i)=>Object.hasOwn(xs,i)&&typeof v==='string'&&v.length>0);
 }
+/** @param {unknown} a @param {unknown} b */
 function safeEqual(a,b){
  return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&
  Array.from(a).every((v,i)=>Object.hasOwn(a,i)&&Object.hasOwn(b,i)&&v===b[i]);
@@ -920,8 +924,10 @@ const POST_REBOOT_PROBE_MS = 5000;
 const POST_REBOOT_STABLE_MS = 10000;
 const POST_REBOOT_MAX_MS = 120 * 1000;
 
+/** @param {number} ms */
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** @param {unknown} value */
 function normalizeText(value) {
     return String(value || '').replace(/\s+/g, ' ').trim();
 }
