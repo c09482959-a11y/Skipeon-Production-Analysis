@@ -12948,6 +12948,9 @@ async function waitForSafeSubmissionWindow(state) {
         const next = {...state, ...updates};
         if (!stillReadyOwner() || !await persistState(next, true) || !stillReadyOwner() || next.status !== 'RUNNING')
             return false;
+        // An external Stop or successor Start can follow the canonical write.
+        // Never publish a READY receipt from a revoked durable owner.
+        if (!await exactReadyPostwriteOwner(next, stillReadyOwner)) return false;
         Object.assign(state, next);
         return true;
     };
