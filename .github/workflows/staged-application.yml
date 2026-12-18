@@ -357,3 +357,20 @@ jobs:
       - name: Enforce exact source / independent Stop-epoch readback witness and 72 paired cases
         shell: pwsh
         run: node tests/native-qa132/qa1503-hosted.cjs
+
+  qa1541-update-transport-differential:
+    name: QA1541 33-case HMAC/enrollment original vs strict typed transport (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact source-safe transport branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Enforce exact immutable baseline Git blob and 33 HMAC and directory negative/positive cases
+        shell: pwsh
+        run: node tests/native-update-transport/qa1541_transport_ab_33.cjs tests/native-update-transport/QA1541_BASELINE_UPDATE_TRANSPORT.js application/update_transport.js

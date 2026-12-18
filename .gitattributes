@@ -14,3 +14,5 @@ tests/native-ledger/** -text
 tests/native-qa132/** -text
 # Exact QA1539 original watchdog bytes must survive Windows core.autocrlf.
 tests/native-offscreen/** -text
+# Immutable QA1541 original HMAC update transport fixture exact on Windows.
+tests/native-update-transport/** -text

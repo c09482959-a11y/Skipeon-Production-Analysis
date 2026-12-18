@@ -1,40 +1,55 @@
 // Local update transport. No network or native messaging. Enrollment is
 // explicit, from the packaged health page, with an owner-held random key.
+/** @param {typeof globalThis & { SkipeonUpdateTransport?: object }} root */
 (function(root){
 'use strict';
 const FILES=Object.freeze({authorization:'skipeon-update-authorization.json',abort:'skipeon-update-abort.json',receipt:'skipeon-update-receipt.json'});
 const DB='skipeon-local-update-enrollment-v1',LOCK='skipeon-update-enrollment-v1',MAX=131072;
+/** @param {ArrayBuffer} b */
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
-const bytes=s=>Uint8Array.from(s.match(/../g).map(x=>parseInt(x,16)));
+/** @param {string} s */
+const bytes=s=>Uint8Array.from((/** @type {RegExpMatchArray} */(s.match(/../g))).map(x=>parseInt(x,16)));
+/** @param {unknown} s @returns {s is string} */
 const validHex=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
-const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+/** @param {unknown} v @returns {unknown} */
+const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical((/** @type {Record<string,unknown>} */(v))[k])])):v;
+/** @param {string} kind @param {unknown} body */
 const encoded=(kind,body)=>new TextEncoder().encode(JSON.stringify(canonical({schema:'skipeon-update-envelope-v1',kind,body})));
+/** @param {unknown} raw @param {Crypto} cryptoApi */
 async function importKey(raw,cryptoApi=crypto){
  if(!validHex(raw))throw Error('INVALID_ENROLLMENT_KEY');
  return cryptoApi.subtle.importKey('raw',bytes(raw),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
 }
+/** @param {string} kind @param {Record<string,unknown>} body @param {CryptoKey} key @param {Crypto} cryptoApi */
 async function sign(kind,body,key,cryptoApi=crypto){
  if(!Object.hasOwn(FILES,kind))throw Error('INVALID_ENVELOPE_KIND');
  return {schema:'skipeon-update-envelope-v1',kind,body,mac:hex(await cryptoApi.subtle.sign('HMAC',key,encoded(kind,body)))};
 }
+/** @param {string} kind @param {{schema:string,kind:string,body:Record<string,unknown>,mac:string}|null|undefined} envelope @param {CryptoKey} key @param {Crypto} cryptoApi */
 async function verify(kind,envelope,key,cryptoApi=crypto){
  if(!Object.hasOwn(FILES,kind)||!envelope||envelope.schema!=='skipeon-update-envelope-v1'||envelope.kind!==kind||
     Object.keys(envelope).sort().join(',')!=='body,kind,mac,schema'||!validHex(envelope.mac)||!envelope.body||typeof envelope.body!=='object'||Array.isArray(envelope.body))return null;
  return await cryptoApi.subtle.verify('HMAC',key,bytes(envelope.mac),encoded(kind,envelope.body))?envelope.body:null;
 }
+/** @template T @param {IDBTransactionMode} mode @param {(store:IDBObjectStore)=>IDBRequest<T>} operation @returns {Promise<T|undefined>} */
 function access(mode,operation){
  return new Promise((resolve,reject)=>{
   const open=indexedDB.open(DB,1);
   open.onupgradeneeded=()=>open.result.createObjectStore('settings');
   open.onerror=open.onblocked=()=>reject(Error('UPDATE_DB_OPEN'));
-  open.onsuccess=()=>{const db=open.result;try{const tx=db.transaction('settings',mode),r=operation(tx.objectStore('settings'));let value;
+  open.onsuccess=()=>{const db=open.result;try{const tx=db.transaction('settings',mode),r=operation(tx.objectStore('settings'));
+   /** @type {T | undefined} */
+   let value;
    r.onsuccess=()=>{value=r.result};tx.oncomplete=()=>{db.close();resolve(value)};
    tx.onabort=tx.onerror=()=>{db.close();reject(Error('UPDATE_DB_TRANSACTION'))};
   }catch(e){db.close();reject(e)}};
  });
 }
 const readEnrollment=()=>access('readonly',s=>s.get('enrollment'));
-const dirOK=h=>h&&h.kind==='directory'&&typeof h.queryPermission==='function'&&typeof h.getFileHandle==='function';
+/** @typedef {FileSystemDirectoryHandle & {queryPermission(options:{mode:'read'|'readwrite'}):Promise<PermissionState>}} AuthorizedDirectory */
+/** @param {AuthorizedDirectory|null|undefined} h @returns {h is AuthorizedDirectory} */
+const dirOK=h=>Boolean(h&&h.kind==='directory'&&typeof h.queryPermission==='function'&&typeof h.getFileHandle==='function');
+/** @param {AuthorizedDirectory|null|undefined} dir @param {keyof typeof FILES} kind @param {CryptoKey} key @param {Crypto} cryptoApi */
 async function readEnvelope(dir,kind,key,cryptoApi=crypto){
  if(!dirOK(dir)||!Object.hasOwn(FILES,kind)||await dir.queryPermission({mode:'read'})!=='granted')return null;
  try{
@@ -45,6 +60,7 @@ async function readEnvelope(dir,kind,key,cryptoApi=crypto){
   return await verify(kind,JSON.parse(s),key,cryptoApi);
  }catch{return null}
 }
+/** @param {AuthorizedDirectory|null|undefined} dir @param {string} raw */
 async function enroll(dir,raw){
  if(!dirOK(dir)||await dir.queryPermission({mode:'readwrite'})!=='granted')return 'PERMISSION_REQUIRED';
  if(!navigator?.locks?.request)return 'LOCK_UNAVAILABLE';
@@ -77,6 +93,10 @@ async function enrolled(){
  const e=await readEnrollment();
  return e&&e.schema===1&&e.channel==='production'&&e.extensionId===chrome.runtime.id&&dirOK(e.dir)&&e.key?e:null;
 }
+/** @param {{dir:AuthorizedDirectory,key:CryptoKey}|null|undefined} e
+ * @param {{binding:string,generation:number,checkpointHash:string,phase:string,quiescent:boolean}|null|undefined} receipt
+ * @param {{binding:string,generation:number,receiptNonce:string,channel:string,extensionId:string}|null|undefined} authorization
+ * @param {number} now @param {Crypto} cryptoApi */
 async function publishReceipt(e,receipt,authorization,now=Date.now(),cryptoApi=crypto){
  if(!e||!receipt||!authorization||receipt.binding!==authorization.binding||
     receipt.generation!==authorization.generation||!validHex(receipt.checkpointHash)||
@@ -94,5 +114,5 @@ async function publishReceipt(e,receipt,authorization,now=Date.now(),cryptoApi=c
  catch{try{await stream?.abort()}catch { /* Abort is best-effort; publishing the receipt already failed and returns false. */ }return false}
 }
 const api=Object.freeze({FILES,canonical,importKey,sign,verify,readEnvelope,enroll,enrolled,publishReceipt});
-if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SkipeonUpdateTransport=api;
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else (/** @type {typeof globalThis & {SkipeonUpdateTransport?: typeof api}} */ (root)).SkipeonUpdateTransport=api;
 })(globalThis);
