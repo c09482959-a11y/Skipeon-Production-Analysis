@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner, qa1472-post-read-stop-fence, qa1473-tab-storage-owner-fence, qa1474-rebind-session-stop-priority, qa1475-tab-final-owner-admission, qa1476-review-stop-owner-proof, qa1477-implicit-review-owner-experimental, qa1478-postread-review-owner-experimental, qa1479-priority-session-held-review-experimental, qa1480-central-review-owner-experimental, qa1481-legacy-vm-g16-storage-contract-diagnostic, qa1482-combined-g16-legacy-owner-mocks-diagnostic, qa1483-ready-observer-postwrite-stop-owner-experimental, qa1484-busy-ready-postwrite-stop-owner-experimental, qa1485-ready-observation-publisher-stop-owner-experimental, qa1486-ready-initial-window-durable-stop-owner-experimental, qa1487-receipted-physical-tab-postwrite-stop-owner-experimental, qa1488-committed-physical-tab-readback-stop-owner-experimental]
+    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner, qa1472-post-read-stop-fence, qa1473-tab-storage-owner-fence, qa1474-rebind-session-stop-priority, qa1475-tab-final-owner-admission, qa1476-review-stop-owner-proof, qa1477-implicit-review-owner-experimental, qa1478-postread-review-owner-experimental, qa1479-priority-session-held-review-experimental, qa1480-central-review-owner-experimental, qa1481-legacy-vm-g16-storage-contract-diagnostic, qa1482-combined-g16-legacy-owner-mocks-diagnostic, qa1483-ready-observer-postwrite-stop-owner-experimental, qa1484-busy-ready-postwrite-stop-owner-experimental, qa1485-ready-observation-publisher-stop-owner-experimental, qa1486-ready-initial-window-durable-stop-owner-experimental, qa1487-receipted-physical-tab-postwrite-stop-owner-experimental, qa1488-committed-physical-tab-readback-stop-owner-experimental, qa1489-final-session-emergency-stop-readback-experimental]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
@@ -428,3 +428,18 @@ jobs:
       - name: Run 22 paired source-exact previously committed tab readback Stop-owner races
         shell: pwsh
         run: node tests/native-qa132/qa1488-hosted.cjs
+
+  qa1489-final-session-emergency-stop:
+    name: QA1489 exact-source final-session emergency Stop readback 24 paired cases (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact QA1489 isolated application
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Qualify 24 independent exact-source late-session emergency Stop race cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1489-hosted.cjs

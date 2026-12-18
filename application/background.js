@@ -12737,7 +12737,11 @@ async function exactReadyPostwriteOwner(next, stillOwned) {
                     !validSession(await chrome.storage.session.get(
                         'skipeonStopRecoveryFenceV1'))) return false;
             }
-            return validLocal(await chrome.storage.local.get(keys));
+            if (!validLocal(await chrome.storage.local.get(keys))) return false;
+            // Stop can arrive during the final asynchronous local-owner read;
+            // fail closed on the independently durable session Stop fence.
+            return validSession(await chrome.storage.session.get(
+                'skipeonStopRecoveryFenceV1'));
         }catch(_){return false;}
 }
 
