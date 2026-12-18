@@ -51,6 +51,9 @@ jobs:
       - name: Prove Manual Stop v4 and preserved canonical no-replay evidence in real browser
         shell: pwsh
         run: node tests/stop-hosted.mjs
+      - name: Qualify real Chrome local and session STOP-owner postwrite fence on non-dispatchable test state
+        shell: pwsh
+        run: node tests/native-ack/qa1527-native-chrome-storage.mjs
   qa132-owner-contract:
     name: QA132 isolated one-use ownership and anti-replay contract (nonrelease)
     runs-on: windows-2025
