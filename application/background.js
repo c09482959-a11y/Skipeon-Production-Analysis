@@ -16575,7 +16575,8 @@ async function commitSubmissionAcknowledgment(state, evidence) {
         return false;
     }
     // A Stop or new owner may have won while the durability write awaited.
-    if (!ownsAcknowledgement()) return false;
+    if (!ownsAcknowledgement() ||
+        !await exactReadyPostwriteOwner(next, ownsAcknowledgement)) return false;
     Object.assign(state, next);
     return true;
 }

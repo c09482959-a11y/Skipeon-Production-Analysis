@@ -262,3 +262,23 @@ jobs:
             $digest=(Get-FileHash $file -Algorithm SHA256).Hash
             Write-Host "SBOM $name SHA256=$digest size=$((Get-Item $file).Length)"
           }
+
+  qa1526-source-ack-owner:
+    name: Exact-source ACK postwrite manual Stop/epoch/queue 10-case safety matrix (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact QA1526 experimental application and test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node 24.14.0 for native browser-source extraction
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify exact candidate immutable source and fail-closed 10-case ownership race
+        shell: pwsh
+        env:
+          QA1526_SOURCE_SHA: '5A297209F2463A1C5FD5DF63FC910816BCF00B41FBFEE2343AFC17639331BDAA'
+          QA1526_EXPECT_ALL_GREEN: '1'
+        run: node tests/native-ack/qa1526-source-bound-ack-postwrite-owner.cjs
