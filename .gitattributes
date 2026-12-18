@@ -131,3 +131,5 @@ tests/native-update-handshake/** -text
 tests/native-update-coordinator/** -text
 # Exact QA1560 original source bound 1446-case boundary fixtures on Windows.
 tests/native-update-boundary/** -text
+tests/native-popup/PRIMARY/qa1612_corrupted_edit_boundary_15.cjs text eol=lf
+tests/native-popup/IDENTICAL/qa1612_corrupted_edit_boundary_15.cjs text eol=lf
