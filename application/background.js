@@ -7534,6 +7534,10 @@ async function resolveTargetTab(state) {
                 return null;
             if (boundAlready) {
                 if (!stillExactReservationOwner()) return null;
+                // A fulfilled pre-Stop storage snapshot cannot reactivate a
+                // receipted physical tab after another owner published Stop.
+                if (!await exactReadyPostwriteOwner(current, stillExactReservationOwner))
+                    return null;
                 Object.assign(state, current);
                 lockedTabId = physical.id;
                 return physical;
