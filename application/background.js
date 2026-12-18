@@ -10399,7 +10399,7 @@ async function stageConversationLengthRollover(state, reason = 'CONVERSATION_LEN
         readyWaitStartedAt: null
     };
     if (!stillRolloverOwner()) return false;
-    if (!await persistState(next, true) || next.status !== 'RUNNING') return false;
+    if (!await persistState(next, true, true) || next.status !== 'RUNNING') return false;
     // Stop, a successor Start, or another queue owner may supersede this write.
     if (!stillRolloverOwner()) return false;
     Object.assign(state, next);
