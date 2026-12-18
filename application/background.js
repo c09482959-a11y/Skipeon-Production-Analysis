@@ -7633,6 +7633,28 @@ async function resolveTargetTab(state) {
                 expectedChat !== storedChat) return false;
             if (!stillInvocationOwner() ||
                 !stillExactStorageOwner()) return false;
+            // A fulfilled local.get can contain a pre-Stop/pre-successor
+            // snapshot. Do not adopt its tab ID while the durable Stop,
+            // epoch, queue tail, or any other saved owner field has changed.
+            // This is a read-only binding reconciliation, never a Send.
+            let confirmed;
+            try {
+                confirmed = await chrome.storage.local.get([
+                    AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
+                    AUTOMATION_EPOCH_KEY
+                ]);
+            } catch (_) {
+                return false;
+            }
+            if (!stillInvocationOwner() ||
+                !stillExactStorageOwner() ||
+                !confirmed ||
+                data[AUTOMATION_STOP_KEY] !== false ||
+                confirmed[AUTOMATION_STOP_KEY] !== false ||
+                confirmed[AUTOMATION_EPOCH_KEY] !== state.runEpoch ||
+                !sameDurableBindingOwner(
+                    confirmed[AUTOMATION_STATE_KEY], stored, new Set()))
+                return false;
             let changed = false;
             if (stored.tabId && stored.tabId !== state.tabId) {
                 state.tabId = stored.tabId;
