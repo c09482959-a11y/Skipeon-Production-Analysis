@@ -252,12 +252,16 @@ document.addEventListener('DOMContentLoaded', function () {
             ? ' Confirmed pre-click '+w.kind+': '+w.count+
                 ' matching observation(s).' : '');
     }
+    /** @param {{acknowledgementReviewHold?:unknown,requiresReview?:unknown,
+     * submittedUserTurnCommitted?:unknown,submittedUserTurnKey?:unknown,
+     * submissionClickLatchedAt?:unknown,lastAttemptOutcome?:{kind?:unknown}}|null|undefined} state */
     function retainedSubmissionReview(state) {
         return Boolean(state && (state.acknowledgementReviewHold===true ||
             state.requiresReview===true || state.submittedUserTurnCommitted===true ||
             state.submittedUserTurnKey || state.submissionClickLatchedAt!=null ||
             state.lastAttemptOutcome?.kind==='SUBMISSION_INTENT_PENDING'));
     }
+    /** @param {{submittedUserTurnCommitted?: unknown,submittedUserTurnKey?: unknown}|null|undefined} state */
     function stoppedReviewStatus(state) {
         return state && (state.submittedUserTurnCommitted===true || state.submittedUserTurnKey)
             ? 'Stopped; accepted or potentially accepted submission retained. Response settlement requires review. Do not resend.'
@@ -265,6 +269,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     // A modern acknowledgement hold is an observation-only Start contract.
     // Keep the background as the sole mutation and dispatch authority.
+    /** @param {{queue?: unknown}|null|undefined} state */
     function resetControllerStatus(state) {
         const pending = Array.isArray(state?.queue) ? state.queue.length : 0;
         return 'Stopped; controller is inert. ' + pending +
@@ -281,6 +286,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // occurrence from a selected saved template. At the same time, it may
     // not hide or discard a separately cached, explicitly edited prompt
     // after the user adds or restores it. Empty and absent caches differ.
+    /** @param {{messages?: unknown}} data */
     function postRunEditableMessages(data) {
         return Array.isArray(data.messages) ? [...data.messages] : [];
     }

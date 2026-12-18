@@ -1,0 +1,25 @@
+{
+  "schema": "qa1604-safe-narrow-JSDoc-only-popup-function-contracts-v1",
+  "previousPopupSHA256": "9F8B59D8E797ACA807A3817D775C1C2B3CB314D1A963147F3A91908C56BF0C4F",
+  "candidatePopupSHA256": "3521F653B1EED1E242C1617C86CCD0B33F00FB479EF6B920D52BB1F0A017C100",
+  "insertions": [
+    {
+      "anchor": "function stoppedReviewStatus(state) {",
+      "inserted": "/** @param {{submittedUserTurnCommitted?: unknown,submittedUserTurnKey?: unknown}|null|undefined} state */\n    "
+    },
+    {
+      "anchor": "function resetControllerStatus(state) {",
+      "inserted": "/** @param {{queue?: unknown}|null|undefined} state */\n    "
+    },
+    {
+      "anchor": "function postRunEditableMessages(data) {",
+      "inserted": "/** @param {{messages?: unknown}} data */\n    "
+    },
+    {
+      "anchor": "function retainedSubmissionReview(state) {",
+      "inserted": "/** @param {{acknowledgementReviewHold?:unknown,requiresReview?:unknown,\n     * submittedUserTurnCommitted?:unknown,submittedUserTurnKey?:unknown,\n     * submissionClickLatchedAt?:unknown,lastAttemptOutcome?:{kind?:unknown}}|null|undefined} state */\n    "
+    }
+  ],
+  "oldExactSourceRestores": true,
+  "sourceExecutableUnchanged": true
+}

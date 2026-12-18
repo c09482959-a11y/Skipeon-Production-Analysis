@@ -56,6 +56,9 @@ jobs:
       - name: Verify QA630 unwired code is archived byte-exact and absent from shipped runtime (nonrelease)
         shell: pwsh
         run: node tests/prototypes/qa1579_exact_unwired_boundary.cjs
+      - name: Prove narrow popup parameter contracts are comments only with byte-exact restoration
+        shell: pwsh
+        run: node tests/native-popup/qa1604_popup_exact_jsdoc_parity.cjs
       - name: Qualify held distinct-successor second Chrome Create against 46 independently paired Stop-owner cases
         shell: pwsh
         run: node tests/native-qa132/qa1603-hosted.cjs
