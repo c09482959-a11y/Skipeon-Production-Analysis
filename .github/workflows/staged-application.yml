@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner, qa1472-post-read-stop-fence, qa1473-tab-storage-owner-fence]
+    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner, qa1472-post-read-stop-fence, qa1473-tab-storage-owner-fence, qa1474-rebind-session-stop-priority]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
@@ -203,3 +203,18 @@ jobs:
       - name: Verify ten paired source-bound tab-owner cases
         shell: pwsh
         run: node tests/native-qa132/qa1473-hosted.cjs
+
+  qa1474-tab-session-stop-priority:
+    name: QA1474 independent session Stop and priority tab rebound (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact QA1474 source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Test 22 paired durable session Stop and priority tab owner cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1474-hosted.cjs

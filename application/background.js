@@ -7655,6 +7655,49 @@ async function resolveTargetTab(state) {
                 !sameDurableBindingOwner(
                     confirmed[AUTOMATION_STATE_KEY], stored, new Set()))
                 return false;
+            // Durable local ownership alone is not an emergency Stop proof:
+            // an independent popup can publish the session Stop fence and
+            // priority intent before its canonical STOPPED commit acquires
+            // the local Web Lock. Never adopt another tab in that interval.
+            const stopSession = chrome.storage?.session;
+            const stopFenceKey = 'skipeonStopRecoveryFenceV1';
+            if (!stopSession || typeof stopSession.get !== 'function')
+                return false;
+            const exactNullStopFence = record => Boolean(
+                record && typeof record === 'object' &&
+                !Array.isArray(record) &&
+                Object.hasOwn(record, stopFenceKey) &&
+                record[stopFenceKey] === null);
+            const firstFence = await stopSession.get(stopFenceKey);
+            if (!exactNullStopFence(firstFence)) return false;
+            const priorityRecord = await chrome.storage.local.get(
+                'skipeonStopPriorityIntentV1');
+            const priorityMarker = priorityRecord?.skipeonStopPriorityIntentV1;
+            if (priorityMarker !== undefined && priorityMarker !== null &&
+                (!priorityMarker ||
+                 priorityMarker.schema !== 'skipeon-stop-priority-intent-v1' ||
+                 !Number.isSafeInteger(priorityMarker.recordedAt) ||
+                 typeof priorityMarker.nonce !== 'string' ||
+                 !priorityMarker.nonce)) return false;
+            if ((priorityMarker?.nonce ?? null) !==
+                (state.admittedStopPriorityNonce ?? null))
+                return false;
+            // A session Stop could arrive during the priority read itself.
+            // A revoked owner must not publish a stale tab binding.
+            const secondFence = await stopSession.get(stopFenceKey);
+            if (!exactNullStopFence(secondFence)) return false;
+            const finalOwner = await chrome.storage.local.get([
+                AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
+                AUTOMATION_EPOCH_KEY
+            ]);
+            if (!stillInvocationOwner() ||
+                !stillExactStorageOwner() ||
+                !finalOwner ||
+                finalOwner[AUTOMATION_STOP_KEY] !== false ||
+                finalOwner[AUTOMATION_EPOCH_KEY] !== state.runEpoch ||
+                !sameDurableBindingOwner(
+                    finalOwner[AUTOMATION_STATE_KEY], stored, new Set()))
+                return false;
             let changed = false;
             if (stored.tabId && stored.tabId !== state.tabId) {
                 state.tabId = stored.tabId;

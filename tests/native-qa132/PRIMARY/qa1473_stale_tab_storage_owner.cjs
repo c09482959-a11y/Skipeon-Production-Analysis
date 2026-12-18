@@ -26,10 +26,13 @@ async function test(name,when,expected){
  const chrome={storage:{local:{
    get:async keys=>{
      reads++;
-     const snapshot=Object.fromEntries(keys.map(k=>[k,deep(backend[k])]));
+     const requested=typeof keys==='string'?[keys]:keys;
+     const snapshot=Object.fromEntries(requested.map(k=>[k,deep(backend[k])]));
      if(reads===1&&when)when(backend);
      return snapshot;
    }
+ },session:{
+   get:async keys=>({skipeonStopRecoveryFenceV1:null})
  }}};
  const ctx={chrome,console,JSON,Set,Object,Array,Boolean,Number,Math};
  const harness=[
