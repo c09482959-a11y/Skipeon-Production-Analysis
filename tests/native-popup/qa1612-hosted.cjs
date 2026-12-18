@@ -4,8 +4,8 @@ fs=require('node:fs'),crypto=require('node:crypto'),cp=require('node:child_proce
 const root=path.resolve(__dirname,'../..');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
 const sourceSHA='BA7DB0AEF13C1C21A61D8A629E34F9F27CCAEFCCD02C8DBAD219C662ECED964F';
-const currentApplicationSHA='83E36F48BC7CB4AE650E8388795785D6B0294D073BE9FB34DF33FBBC44567565';
-const fixtureSHA='797202A6FA58C60BFBD5F335486597F7F64BE43E88DA68441DF4006732F34070';
+const currentApplicationSHA='29246841FDC3A637AD61EF559D791AC94AA79714AEEBCEE819E72B4EDD7AEA21';
+const fixtureSHA='34050887766E2BA74BF4812F2A9717D0BBC77D0F505142FC05D9065E5C0BD30A';
 assert.equal(sha(path.join(root,'application/popup.js')),currentApplicationSHA);
 let total=0;
 for(const lane of ['PRIMARY','IDENTICAL']){

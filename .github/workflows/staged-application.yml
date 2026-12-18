@@ -59,6 +59,9 @@ jobs:
       - name: Verify QA630 unwired code is archived byte-exact and absent from shipped runtime (nonrelease)
         shell: pwsh
         run: node tests/prototypes/qa1579_exact_unwired_boundary.cjs
+      - name: Qualify dense prompt arrays against 160 paired exact-source sparse hole cases
+        shell: pwsh
+        run: node tests/native-popup/qa1628-hosted.cjs
       - name: Qualify untrusted source prompt arrays and URL parsing against 168 paired exact-source cases
         shell: pwsh
         run: node tests/native-popup/qa1625-hosted.cjs

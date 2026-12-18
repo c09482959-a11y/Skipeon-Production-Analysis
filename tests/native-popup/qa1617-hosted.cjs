@@ -4,8 +4,8 @@ fs=require('node:fs'),crypto=require('node:crypto'),cp=require('node:child_proce
 const root=path.resolve(__dirname,'../..');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
 const manifest=require('./qa1617_source_selection_manifest.json');
-const fixtureSHA='3946710FC147066CDD6171500D4511AF3A342210EB313BE6412078D4D9141803';
-const current=require('./qa1625_source_boundary_manifest.json');
+const fixtureSHA='3CF548CFE9A4C45095CE3DF944BF0067E16BF63088CCFA6BECCE70649547D1F8';
+const current=require('./qa1628_source_dense_manifest.json');
 assert.equal(sha(path.join(root,'application/popup.js')),current.newPopupSHA256);
 let total=0;
 for(const lane of ['PRIMARY','IDENTICAL']){

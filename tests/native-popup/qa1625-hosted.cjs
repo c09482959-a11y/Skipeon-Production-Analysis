@@ -4,8 +4,9 @@ const assert=require('node:assert/strict'),path=require('node:path'),
 const root=path.resolve(__dirname,'../..');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
 const manifest=require('./qa1625_source_boundary_manifest.json');
-const fixtureSHA='D26841AB79EA1532BBC95A77E31764DD3955C2B735E5E870FB3334F9AC25A5D4';
-assert.equal(sha(path.join(root,'application/popup.js')),manifest.newPopupSHA256);
+const fixtureSHA='5985F6D598FD79445F78BDEFC92A6DAC53A2A4B0D19F81D4382376A65B994386';
+const newestGuard=require('./qa1628_source_dense_manifest.json');
+assert.equal(sha(path.join(root,'application/popup.js')),newestGuard.newPopupSHA256);
 let total=0;
 for(const lane of ['PRIMARY','IDENTICAL']){
  const file=path.join(__dirname,lane,'qa1625_untrusted_prompt_and_url_85.cjs');

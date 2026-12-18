@@ -140,3 +140,5 @@ tests/native-chrome/IDENTICAL/qa1619_mv3_source_worker_attach_11.cjs text eol=lf
 tests/application-hosted.mjs text eol=lf
 tests/native-popup/PRIMARY/qa1625_untrusted_prompt_and_url_85.cjs text eol=lf
 tests/native-popup/IDENTICAL/qa1625_untrusted_prompt_and_url_85.cjs text eol=lf
+tests/native-popup/PRIMARY/qa1628_sparse_dense_prompt_guard_82.cjs text eol=lf
+tests/native-popup/IDENTICAL/qa1628_sparse_dense_prompt_guard_82.cjs text eol=lf

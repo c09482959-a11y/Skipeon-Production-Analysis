@@ -1,0 +1,23 @@
+{
+  "schema": "qa1628-source-exact-dense-array-and-typed-read-v1",
+  "previousPopupSHA256": "83E36F48BC7CB4AE650E8388795785D6B0294D073BE9FB34DF33FBBC44567565",
+  "newPopupSHA256": "29246841FDC3A637AD61EF559D791AC94AA79714AEEBCEE819E72B4EDD7AEA21",
+  "replacements": [
+    {
+      "before": "    function isSafePromptArray(value) {\n        return Array.isArray(value) &&\n            value.every(entry => typeof entry === 'string' && entry.trim().length > 0);\n    }",
+      "after": "    function isSafePromptArray(value) {\n        if (!Array.isArray(value)) return false;\n        for (let index = 0; index < value.length; index++) {\n            if (!Object.hasOwn(value, index) ||\n                typeof value[index] !== 'string' ||\n                value[index].trim().length === 0) return false;\n        }\n        return true;\n    }"
+    },
+    {
+      "before": "        return Array.isArray(sequence) &&\n            sequence.every(value => typeof value === 'string' && value.trim())\n            ? sequence : null;",
+      "after": "        return isSafePromptArray(sequence) ? sequence : null;"
+    },
+    {
+      "before": "    function resetEditableMessages(data) {\n        if (isSafePromptArray(data.messages))",
+      "after": "    /** @param {{messages?: unknown, selectedSequence?: unknown}} data */\n    function resetEditableMessages(data) {\n        if (isSafePromptArray(data.messages))"
+    }
+  ],
+  "previousSourceReconstructedExactly": true,
+  "noTrustOfSparseArrays": true,
+  "frozenG16Unmodified": true,
+  "priorSourceManifestsUnchanged": true
+}

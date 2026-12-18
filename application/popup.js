@@ -190,8 +190,13 @@ document.addEventListener('DOMContentLoaded', function () {
     // saved source or overwrite the source on Stop/Start.
     /** @param {unknown} value @returns {value is string[]} */
     function isSafePromptArray(value) {
-        return Array.isArray(value) &&
-            value.every(entry => typeof entry === 'string' && entry.trim().length > 0);
+        if (!Array.isArray(value)) return false;
+        for (let index = 0; index < value.length; index++) {
+            if (!Object.hasOwn(value, index) ||
+                typeof value[index] !== 'string' ||
+                value[index].trim().length === 0) return false;
+        }
+        return true;
     }
 
     /** @param {unknown} state
@@ -285,6 +290,7 @@ document.addEventListener('DOMContentLoaded', function () {
             'Any uncertain Send history remains protected. Saved sequences retained. ' +
             'A separate manual Start is required.';
     }
+    /** @param {{messages?: unknown, selectedSequence?: unknown}} data */
     function resetEditableMessages(data) {
         if (isSafePromptArray(data.messages)) return [...data.messages];
         const selected = validSavedSequence(data.selectedSequence);
@@ -367,9 +373,7 @@ document.addEventListener('DOMContentLoaded', function () {
             !Object.prototype.hasOwnProperty.call(savedSequences, name))
             return null;
         const sequence = savedSequences[name];
-        return Array.isArray(sequence) &&
-            sequence.every(value => typeof value === 'string' && value.trim())
-            ? sequence : null;
+        return isSafePromptArray(sequence) ? sequence : null;
     }
 
     // Initial Sync and Listener
