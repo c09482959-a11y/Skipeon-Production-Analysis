@@ -4739,15 +4739,16 @@ async function productionDiagnosticSnapshot() {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (!request || typeof request.action !== 'string') return false;
     if (request.action === 'storeNativeBoundaryEvidence') {
-        storeNativeBoundaryEvidence(request,sender).then(async ok=>{
-            if(ok===true) {
-                // Optional QA132 report of the ACTUAL native call. No
-                // legacy queue change when no QA132 owner was reserved.
-                try { await QA132_NATIVE_OCCURRENCE.recordNativeBoundaryCAS(
-                    request.receipt,sender); } catch (_) {}
-            }
-            sendResponse({ok:ok===true});
-        }).catch(()=>sendResponse({ok:false}));
+        // A legacy evidence writer may commit then reject its Promise.
+        // Still attempt the independent, owner-fenced, one-use native
+        // report in every outcome. This never grants a Send or credit.
+        const recordAndRespond=async legacyOK=>{
+            try { await QA132_NATIVE_OCCURRENCE.recordNativeBoundaryCAS(
+                request.receipt,sender); } catch (_) {}
+            sendResponse({ok:legacyOK===true});
+        };
+        storeNativeBoundaryEvidence(request,sender)
+            .then(recordAndRespond,()=>recordAndRespond(false));
         return true;
     }
     if (request.action === 'recordAckPathDiagnostic') {

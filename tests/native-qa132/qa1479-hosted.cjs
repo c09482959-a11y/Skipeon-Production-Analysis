@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const root=path.resolve(__dirname,'../..');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
 const src=path.join(root,'application/background.js');
-const expected='F74C4B6E817DD3913EA80049AAB2A51678465B8D252ECA3449B3340508A203B9',fixtureExpected='296E978E63A9C7B8A9F37816F8A7CDD568CCF46C73CF2A9D43C768BABC07022B';
+const expected='7851AC1D6109AAC72319C8D6D3ADB9A98EEF9E7055241353B48DED900CFDF158',fixtureExpected='296E978E63A9C7B8A9F37816F8A7CDD568CCF46C73CF2A9D43C768BABC07022B';
 assert.equal(sha(src),expected);
 let total=0;
 for(const lane of ['PRIMARY','IDENTICAL']){
