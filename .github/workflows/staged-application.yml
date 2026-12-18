@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qa1469-postwrite-safety]
+    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
@@ -143,3 +143,18 @@ jobs:
       - name: Verify full real source and all 142 paired race cases
         shell: pwsh
         run: node tests/native-qa132/qa1469-hosted.cjs
+
+  qa1470-late-document-owner-source:
+    name: QA1470 late document probe Stop and CAS race (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact QA1470 staged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify both copies of the 80-case source-bound safety fixture
+        shell: pwsh
+        run: node tests/native-qa132/qa1470-hosted.cjs

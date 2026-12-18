@@ -812,6 +812,19 @@ async function creditNativeCAS(state,p) {
     // never a license to ignore revoked session and physical owner proof.
     // Unknown results return null; the persisted one-use watermark prevents
     // this already-possible physical call from being reported again.
+    const postDocument=await chrome.scripting.executeScript({
+      target:{tabId:owner.tabId},
+      func:()=>({href:location.href,ready:document.readyState})
+    });
+    if(!Array.isArray(postDocument)||postDocument.length!==1||
+       postDocument[0]?.documentId!==owner.documentId||
+       postDocument[0]?.frameId!==0||
+       postDocument[0]?.result?.href!==r.target||
+       !['interactive','complete'].includes(postDocument[0]?.result?.ready)||
+       !fence())return null;
+    // Re-attest after the asynchronous exact-document probe. Stop, account,
+    // tab, owner and durable one-use CAS may have changed while Chrome
+    // resolved the document. The report remains UNCONFIRMED and one-use.
     const postStop=await chrome.storage.session.get(
       'skipeonStopRecoveryFenceV1');
     if(!postStop||
@@ -830,15 +843,20 @@ async function creditNativeCAS(state,p) {
     // A same-tab same-URL reload can replace the physical document while
     // leaving account, window, tab ID and address unchanged. Bind the final
     // readback to the original browser documentId and main frame too.
-    const postDocument=await chrome.scripting.executeScript({
-      target:{tabId:owner.tabId},
-      func:()=>({href:location.href,ready:document.readyState})
-    });
-    if(!Array.isArray(postDocument)||postDocument.length!==1||
-       postDocument[0]?.documentId!==owner.documentId||
-       postDocument[0]?.frameId!==0||
-       postDocument[0]?.result?.href!==r.target||
-       !['interactive','complete'].includes(postDocument[0]?.result?.ready)||
+    const afterDocument=await chrome.storage.local.get([
+      key,'automationState','automationUserStop','automationRunEpoch',
+      'isRunning','skipeonStopPriorityIntentV1']);
+    if(!afterDocument||
+       afterDocument.automationUserStop!==false||
+       afterDocument.isRunning!==true||
+       afterDocument.skipeonStopPriorityIntentV1!==null||
+       afterDocument.automationRunEpoch!==owner.runEpoch||
+       !afterDocument.automationState||
+       !sameDurableSerializedOwners(
+         durableStateFingerprint(afterDocument.automationState,true),
+         durableStateFingerprint(state,true))||
+       afterDocument[key]?.version!==next.version||
+       await hash(canonical(afterDocument[key]))!==await hash(canonical(next))||
        !fence())return null;
     return {schema:'QA1438_BOUND_NATIVE_CALL_REPORTED_UNCONFIRMED_V1',
       occurrenceId:owner.occurrenceId,durableVersion:next.version,
