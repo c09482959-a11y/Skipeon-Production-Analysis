@@ -858,6 +858,15 @@ async function creditNativeCAS(state,p) {
        afterDocument[key]?.version!==next.version||
        await hash(canonical(afterDocument[key]))!==await hash(canonical(next))||
        !fence())return null;
+    // A cross-context emergency Stop can arrive while the final local
+    // storage snapshot resolves. Reconfirm its independent session fence
+    // before exposing an accepted native physical-call report.
+    const finalSessionStop=await chrome.storage.session.get(
+      'skipeonStopRecoveryFenceV1');
+    if(!finalSessionStop||
+       !Object.hasOwn(finalSessionStop,'skipeonStopRecoveryFenceV1')||
+       finalSessionStop.skipeonStopRecoveryFenceV1!==null||!fence())
+      return null;
     return {schema:'QA1438_BOUND_NATIVE_CALL_REPORTED_UNCONFIRMED_V1',
       occurrenceId:owner.occurrenceId,durableVersion:next.version,
       possibleSend:true,replayAllowed:false,dispatchAuthorized:false,
