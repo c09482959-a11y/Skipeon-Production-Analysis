@@ -3,7 +3,7 @@ const fs=require('node:fs'),crypto=require('node:crypto'),path=require('node:pat
  cp=require('node:child_process'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../..');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const SRC='20D29485DE6ABD8248D7A962FF4704583FB8FC8FF3CDB45F6EE302536FB2CD18',FIXTURE='37191636EC899F85F02656C3DCCBBFBC83691F301638ED8C351B5E2AC290C036',PROTO='B01FC9B3F3AA4D27E2F17F28B25FDC3FAE6380CC2800FC6664E2B64E76B60601';
+const SRC='A5D541E637B5E07818FAB6F30F186C09140162E1534481894EA8E9E4E5C7F547',FIXTURE='37191636EC899F85F02656C3DCCBBFBC83691F301638ED8C351B5E2AC290C036',PROTO='B01FC9B3F3AA4D27E2F17F28B25FDC3FAE6380CC2800FC6664E2B64E76B60601';
 const source=path.join(root,'application/background.js');
 const prototype=path.join(root,'tests/qa132/PRIMARY/qa1059_occurrence_owner.cjs');
 assert.equal(sha(source),SRC,'Staged actual service-worker source changed');

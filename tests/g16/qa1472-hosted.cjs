@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process');
 const root=path.resolve(__dirname,'../..');
 const digest=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const exact='20D29485DE6ABD8248D7A962FF4704583FB8FC8FF3CDB45F6EE302536FB2CD18',frozenHash='D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D',priorHash='8F16B2233E7D6C8AAF0B1076FB9676D011568B8C069AF318BD0EF696BBCD24B3',newHash='8826F597B926EE156040B11334FCAD030FFA998AF1BC8CDA830B36FFDD8092EF';
+const exact='A5D541E637B5E07818FAB6F30F186C09140162E1534481894EA8E9E4E5C7F547',frozenHash='D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D',priorHash='8F16B2233E7D6C8AAF0B1076FB9676D011568B8C069AF318BD0EF696BBCD24B3',newHash='8826F597B926EE156040B11334FCAD030FFA998AF1BC8CDA830B36FFDD8092EF';
 const src=path.join(root,'application/background.js');
 const frozen=path.join(root,'tests/g16/ORIGINAL/queue_regression_tests.js');
 const prior=path.join(root,'tests/g16/qa1471-seven-owner-fallback-cases.inc.js');

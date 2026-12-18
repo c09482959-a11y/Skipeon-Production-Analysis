@@ -1,0 +1,15 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),zlib=require('node:zlib');
+const root=path.resolve(__dirname,'../..');
+const src=fs.readFileSync(path.join(root,'application/background.js'));
+const original=zlib.gunzipSync(fs.readFileSync(path.join(__dirname,'qa630_unwired_original_source.txt.gz')));
+const hash=b=>crypto.createHash('sha256').update(b).digest('hex').toUpperCase();
+assert.equal(hash(original),'8CE1856F8E1CE686D53C67C6088697B11E5D7E7D99D792AF69391350CDB7BF0E');
+assert.ok(original.includes(Buffer.from('async function qa630PrototypePreparedSuccessorOneShot(')));
+assert.ok(!src.includes(Buffer.from('qa630PrototypePreparedSuccessorOneShot')));
+const anchor=Buffer.from('// QA813 isolated PROTOTYPE ONLY: post-archive READY next-message native');
+const at=src.indexOf(anchor);
+assert.ok(at>0);
+assert.equal(hash(Buffer.concat([src.subarray(0,at),original,src.subarray(at)])),'20D29485DE6ABD8248D7A962FF4704583FB8FC8FF3CDB45F6EE302536FB2CD18');
+assert.equal(hash(src),'A5D541E637B5E07818FAB6F30F186C09140162E1534481894EA8E9E4E5C7F547');
+console.log(JSON.stringify({schema:'qa1579-lossless-unwired-prototype-extraction-v1',archiveSHA256:hash(original),originalSourceSHA256:'20D29485DE6ABD8248D7A962FF4704583FB8FC8FF3CDB45F6EE302536FB2CD18',candidateSourceSHA256:hash(src),exactRestoration:true,prototypeNotCallableAtRuntime:true,release:'BLOCKED'}));

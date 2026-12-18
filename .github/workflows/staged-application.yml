@@ -5,6 +5,7 @@ on:
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
+      - "tests/prototypes/**"
       - "tests/native-popup/**"
       - "tests/stop-hosted.mjs"
       - "tests/qa132/**"
@@ -52,6 +53,9 @@ jobs:
       - name: Validate actual popup DOM controls and negative type-fence behavior (72 exact cases)
         shell: pwsh
         run: node tests/native-popup/qa1568-exact-dom-control-boundary.cjs
+      - name: Verify QA630 unwired code is archived byte-exact and absent from shipped runtime (nonrelease)
+        shell: pwsh
+        run: node tests/prototypes/qa1579_exact_unwired_boundary.cjs
       - name: Prove Manual Stop v4 and preserved canonical no-replay evidence in real browser
         shell: pwsh
         run: node tests/stop-hosted.mjs
@@ -286,7 +290,7 @@ jobs:
       - name: Verify exact candidate immutable source and fail-closed 10-case ownership race
         shell: pwsh
         env:
-          QA1526_SOURCE_SHA: '20D29485DE6ABD8248D7A962FF4704583FB8FC8FF3CDB45F6EE302536FB2CD18'
+          QA1526_SOURCE_SHA: 'A5D541E637B5E07818FAB6F30F186C09140162E1534481894EA8E9E4E5C7F547'
           QA1526_EXPECT_ALL_GREEN: '1'
         run: node tests/native-ack/qa1526-source-bound-ack-postwrite-owner.cjs
 
