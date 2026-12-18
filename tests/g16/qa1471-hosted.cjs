@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process');
 const root=path.resolve(__dirname,'../..');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const expectedSource='23FDC229B811269CC6A70B47C7E3C9B775BD34484A4BDBF922C2766C0C2BA9B9',expectedBase='D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D',expectedInc='36BF1DEC9EEE89F75A40F307217329FF22D34F2681C866D8099349E1AC0E4A0F';
+const expectedSource='BD7EE3BC3E01DCDA64B63A7804F0DA9995EC0348A8AB85C32A577E13802529F5',expectedBase='D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D',expectedInc='36BF1DEC9EEE89F75A40F307217329FF22D34F2681C866D8099349E1AC0E4A0F';
 const source=path.join(root,'application/background.js');
 const base=path.join(root,'tests/g16/ORIGINAL/queue_regression_tests.js');
 const addon=path.join(root,'tests/g16/qa1471-seven-owner-fallback-cases.inc.js');

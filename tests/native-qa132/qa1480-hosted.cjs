@@ -1,0 +1,27 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),
+ crypto=require('node:crypto'),cp=require('node:child_process');
+const root=path.resolve(__dirname,'../..');
+const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
+const src=path.join(root,'application/background.js');
+const expected='BD7EE3BC3E01DCDA64B63A7804F0DA9995EC0348A8AB85C32A577E13802529F5',fixtureExpected='47BD7FF72AF002DBD917EEFE141F435277E5B199E0EB75EB590181790A26B282';
+assert.equal(sha(src),expected);
+let total=0;
+for(const lane of ['PRIMARY','IDENTICAL']){
+ const fixture=path.join(__dirname,lane,'qa1480_central_held_review_owner.cjs');
+ assert.equal(sha(fixture),fixtureExpected);
+ const receipt=path.join(__dirname,'qa1480-'+lane+'.tmp.json');
+ try{
+  const z=cp.spawnSync(process.execPath,[fixture,src,receipt],{
+   cwd:root,windowsHide:true,encoding:'utf8',timeout:95000,maxBuffer:5*1024*1024});
+  assert.equal(z.status,0,lane+' '+(z.stderr||'').slice(-1000));
+  const data=JSON.parse(fs.readFileSync(receipt,'utf8'));
+  assert.equal(data.sourceSHA256,expected);
+  assert.equal(data.passing,21);assert.equal(data.failing,0);
+  assert.equal(data.authenticatedSends,0);assert(data.cases.every(x=>x.passed));
+  total+=data.passing;
+ }finally{fs.rmSync(receipt,{force:true});}
+}
+assert.equal(total,42);
+console.log('QA1480_CENTRAL_REVIEW_OWNER '+JSON.stringify({
+ sourceSHA256:expected,passing:total,failing:0,authenticatedSends:0,release:'BLOCKED'}));

@@ -17158,6 +17158,68 @@ async function retainExpiredIntentForReview(s) {
     // complete owner guard shared by the Send lifecycle.
     const stillReviewOwner = recoveryOwnerFence(s);
     if (!stillReviewOwner()) return false;
+    // Every caller (restore, reconciliation and worker) must prove the same
+    // live durable owner before reusing or publishing an uncertain-Send hold.
+    // In particular, the already-held fast path cannot bypass the separate
+    // Stop-priority marker and emergency session Stop.
+    const reviewKeys=[
+        AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY,
+        'skipeonStopPriorityIntentV1'
+    ];
+    const exactReviewOwner = async (expected, requireExact=true) => {
+        if (typeof chrome==='undefined' || !chrome.storage?.local?.get ||
+            !chrome.storage?.session?.get || !stillReviewOwner()) return false;
+        const validControl = control => {
+            const live=control?.[AUTOMATION_STATE_KEY];
+            return Boolean(live &&
+                control[AUTOMATION_STOP_KEY]===false &&
+                Object.hasOwn(control,'skipeonStopPriorityIntentV1') &&
+                control.skipeonStopPriorityIntentV1===null &&
+                (expected.runEpoch
+                    ? control[AUTOMATION_EPOCH_KEY]===expected.runEpoch &&
+                      live.runEpoch===expected.runEpoch
+                    : !Boolean(control[AUTOMATION_EPOCH_KEY]) &&
+                      !Boolean(live.runEpoch) &&
+                      Number.isFinite(expected.startedAt) &&
+                      live.startedAt===expected.startedAt) &&
+                (requireExact
+                    // Reusing an already durable review requires complete
+                    // equality. No stale same-epoch hold may be recycled.
+                    ? sameDurableSerializedOwners(
+                        durableStateFingerprint(live,true),
+                        durableStateFingerprint(expected,true))
+                    // A fresh review write may contain newly observed but
+                    // not-yet-persisted delivery metadata. Preserve exact
+                    // queue, prompt, tab and sequence identity while the
+                    // existing serialized writer authorizes the transition.
+                    : live.status==='RUNNING' && expected.status==='RUNNING' &&
+                      live.tabId===expected.tabId &&
+                      live.targetUrl===expected.targetUrl &&
+                      live.currentMessage===expected.currentMessage &&
+                      sameDurableSerializedOwners(
+                          JSON.stringify([true,live.queue,
+                              live.sourceSequence,live.repeatSequence]),
+                          JSON.stringify([true,expected.queue,
+                              expected.sourceSequence,expected.repeatSequence]))) &&
+                stillReviewOwner());
+        };
+        const validSession = control => Boolean(control &&
+            Object.hasOwn(control,'skipeonStopRecoveryFenceV1') &&
+            control.skipeonStopRecoveryFenceV1===null && stillReviewOwner());
+        try {
+            // Read both independently ordered Stop stores twice, then
+            // independently revalidate the local canonical owner again.
+            for (let i=0;i<2;i++) {
+                if (!validControl(await chrome.storage.local.get(reviewKeys)) ||
+                    !validSession(await chrome.storage.session.get(
+                        'skipeonStopRecoveryFenceV1'))) return false;
+            }
+            return validControl(await chrome.storage.local.get(reviewKeys));
+        } catch (_) { return false; }
+    };
+    if (!await exactReviewOwner(s,
+        s.acknowledgementReviewHold===true && s.requiresReview===true))
+        return false;
     const expired=expiredUnattributedIntent(s);
     const reason=expired
         ? 'Acknowledgement window expired; checking final progress before continuing without replay.'
@@ -17171,9 +17233,10 @@ async function retainExpiredIntentForReview(s) {
         recoveryReason:reason};
     if (!stillReviewOwner()) return false;
     if (!await persistState(next,true) || next.status!=='RUNNING') return false;
-    // The successful durable write may have been superseded by Stop, Start,
-    // a changed queue tail, repeat template, tab, or active prompt.
-    if (!stillReviewOwner()) return false;
+    // A physical Stop can commit while this awaited write finishes even
+    // when the old in-memory owner has not yet received a change event.
+    // Do not adopt the new review hold after that separate revocation.
+    if (!stillReviewOwner() || !await exactReviewOwner(next)) return false;
     Object.assign(s,next); return true;
 }
 // Rebinding a lost browser tab is never authorized by URL alone. Only a
