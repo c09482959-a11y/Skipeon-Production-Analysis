@@ -2873,7 +2873,7 @@ async function repairRecordedFirstSendTabBinding(state) {
             snapshot.userCount <= (state.userCountBefore || 0) ||
             (Number.isInteger(state.submittedUserCount) &&
                 snapshot.userCount < state.submittedUserCount) ||
-            !findSubmissionEvidence(state, snapshot)) return false;
+            !submissionAlreadyObserved(state, snapshot)) return false;
         if (state.submittedUserTurnKey &&
             Array.isArray(snapshot.userTurnKeys) &&
             snapshot.userTurnKeys.some(Boolean) &&
@@ -12724,7 +12724,7 @@ function readyObservationOwner(state) {
         rolloverSafeReady(state));
 }
 async function exactReadyPostwriteOwner(next, stillOwned) {
-        if (!chrome?.storage?.local?.get ||
+        if (typeof chrome === 'undefined' || !chrome?.storage?.local?.get ||
             !chrome?.storage?.session?.get || !stillOwned()) return false;
         const keys=[AUTOMATION_STATE_KEY,AUTOMATION_EPOCH_KEY,
             AUTOMATION_STOP_KEY,'skipeonStopPriorityIntentV1'];
