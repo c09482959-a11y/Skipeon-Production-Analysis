@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  crypto=require('node:crypto'),cp=require('node:child_process'),os=require('node:os');
 const root=path.resolve(__dirname,'../..');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const source=path.join(root,'application/background.js'),expected='2D0A2D0DAA8A0B8265A693482D109182B817A1A30105F7E3CDD69D15D995A7A2',fixtureExpected='7F6F9CC8BE35254B1493C54FC733913AF12E4DCB2D62A6C5551E2B9BA2CE2E91';
+const source=path.join(root,'application/background.js'),expected='FAEB0197969D28671226498F590A614F1DDB268ACC5F539A520913D48CE5D3E5',fixtureExpected='7F6F9CC8BE35254B1493C54FC733913AF12E4DCB2D62A6C5551E2B9BA2CE2E91';
 assert.equal(sha(source),expected);
 let total=0;
 for(const lane of ['PRIMARY','IDENTICAL']){

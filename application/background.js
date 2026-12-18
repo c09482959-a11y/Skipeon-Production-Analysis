@@ -13150,6 +13150,11 @@ async function waitForSafeSubmissionWindow(state) {
             clearRecovery(newChat);
             if (!stillReadyOwner() || !await persistState(newChat, true) || !stillReadyOwner() ||
                 newChat.status !== 'RUNNING') return null;
+            // The empty-chat READY path also admits future physical Sends.
+            // Never adopt this state after Stop, priority Stop, a session
+            // emergency fence, or a successor changes the durable owner.
+            if (!await exactReadyPostwriteOwner(newChat, stillReadyOwner))
+                return null;
             Object.assign(state, newChat);
             return { snapshot: snapshot, kind: 'NEW_CHAT', signature: 'NEW_CHAT' };
         }
