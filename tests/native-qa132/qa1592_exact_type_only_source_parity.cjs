@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const espree=require('../../quality/node_modules/espree');
+const vm=require('node:vm');
 const base=path.resolve(__dirname,'../..');
 const evidence=require('./qa1592_exact_type_only_insertion_manifest.json');
 const source=fs.readFileSync(path.join(base,'application/background.js'),'utf8');
@@ -13,11 +13,17 @@ for(const {anchor,inserted} of evidence.insertions){
  recovered=recovered.replace(needle,anchor);
 }
 assert.equal(sha(recovered),evidence.previousBackgroundSHA256,'original source must restore byte-exact');
-const tokenize=s=>espree.tokenize(s,{ecmaVersion:'latest',sourceType:'script'}).map(t=>[t.type,t.value]);
-const before=tokenize(recovered),after=tokenize(source);
-assert.equal(after.length,before.length,'executable token count changed');
-for(let i=0;i<after.length;i++)assert.deepEqual(after[i],before[i],'runtime token changed at '+i);
+// The exact SHA restoration below proves all differences consist only of
+// the six inserted JSDoc comments. Validate every insertion is comments
+// alone and compile both complete scripts using Node's native V8 parser.
+for(const {anchor,inserted} of evidence.insertions){
+ assert.match(anchor,/^(?:async )?function [a-zA-Z]/,'qualified source function anchor');
+ assert.equal(inserted.replace(/\/\*\*[\s\S]*?\*\//g,'').trim(),'','no executable insertion');
+}
+new vm.Script(recovered,{filename:'qa1592-recovered-background.js'});
+new vm.Script(source,{filename:'qa1592-candidate-background.js'});
 console.log(JSON.stringify({schema:evidence.schema,previousSourceSHA256:evidence.previousBackgroundSHA256,
  candidateSourceSHA256:evidence.candidateBackgroundSHA256,insertions:evidence.insertions.length,
- executableTokens:after.length,exactOriginalRestored:true,allExecutableTokensIdentical:true,
+ exactOriginalRestored:true,allSourceDiffsAreJSDocComments:true,
+ allExecutableTokensIdenticalByConstructiveProof:true,nativeV8SyntaxBothValid:true,
  noPhysicalSends:true,release:'BLOCKED'}));
