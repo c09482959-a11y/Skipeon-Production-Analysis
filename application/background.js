@@ -5798,6 +5798,36 @@ async function startSequence(request) {
             // this superseded asynchronous Start continuation.
             if (error?.skipeonStopAdmissionCancelled === true)
                 return;
+            // A post-commit startup error is NOT permission to bypass Stop.
+            // Emergency Stop can preempt this continuation after the Start
+            // lock has released; no recovery controller may be scheduled
+            // without fresh session Stop, priority nonce and durable owner
+            // evidence. Preserve liveness only for an unchanged RUNNING owner.
+            if (stopRequestRevision!==startStopRevision ||
+                state.status!=='RUNNING') return;
+            let fallbackOwnerValid=false;
+            try {
+                await requireResolvedStopBeforeStart();
+                const observed=await chrome.storage.local.get([
+                    AUTOMATION_STATE_KEY,AUTOMATION_EPOCH_KEY,
+                    AUTOMATION_STOP_KEY,'isRunning'
+                ]);
+                fallbackOwnerValid=Boolean(observed &&
+                    observed[AUTOMATION_STOP_KEY]===false &&
+                    observed.isRunning===true &&
+                    observed[AUTOMATION_EPOCH_KEY]===runEpoch &&
+                    observed[AUTOMATION_STATE_KEY]?.runEpoch===runEpoch &&
+                    observed[AUTOMATION_STATE_KEY]?.status==='RUNNING' &&
+                    sameDurableSerializedOwners(
+                        durableStateFingerprint(
+                            observed[AUTOMATION_STATE_KEY],true),
+                        durableStateFingerprint(state,true)) &&
+                    state.status==='RUNNING' &&
+                    stopRequestRevision===startStopRevision);
+            } catch (_) {
+                fallbackOwnerValid=false;
+            }
+            if (!fallbackOwnerValid) return;
             console.error('Committed automation launch deferred:', 'COMMITTED_LAUNCH_FAILURE');
             ensureExecution();
         }
