@@ -45,6 +45,7 @@ document.addEventListener('DOMContentLoaded', function () {
     let autoGenerateNames = true;
     let detailedDiagnostics = false;
     let selfRemediationEnabled = true;
+    /** @type {{phase?: string} | null} */
     let selfRepairTask = null;
 
 
@@ -63,6 +64,7 @@ document.addEventListener('DOMContentLoaded', function () {
         displayToggle(diagnosticToggle, detailedDiagnostics, 'Diagnostics');
         displayToggle(selfRepairToggle, selfRemediationEnabled, 'Self-repair');
         if (selfRepairStatus) {
+            /** @type {Record<string, string>} */
             const statusLabels = {
                 PREPARED:'Repair request prepared; no ChatGPT Send yet.',
                 TAB_CREATE_RESERVED:'Repair tab Create unverified; after the safe interval a stale pre-Send task can be rekeyed without replay.',
@@ -72,9 +74,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 PROMPT_ACKNOWLEDGED:'ChatGPT repair prompt acknowledged; verification pending.',
                 SEND_OUTCOME_UNCERTAIN:'Repair Send uncertain; no replay.'
             };
+            // A stored phase is untrusted data. Object prototype names are
+            // not legitimate repair stages and must not become UI text.
+            const repairPhase = selfRepairTask?.phase;
+            const knownRepairPhase = typeof repairPhase === 'string' &&
+                Object.hasOwn(statusLabels, repairPhase);
             selfRepairStatus.textContent = !selfRemediationEnabled
                 ? 'Automatic repair requests disabled.'
-                : (selfRepairTask && statusLabels[selfRepairTask.phase]) ||
+                : (knownRepairPhase ? statusLabels[repairPhase] : null) ||
                   'Automatic repair ready; normal queue is separate.';
         }
         manualNameInput.style.display = autoGenerateNames ? 'none' : 'block';

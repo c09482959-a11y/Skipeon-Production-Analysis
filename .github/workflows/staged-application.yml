@@ -56,6 +56,9 @@ jobs:
       - name: Verify QA630 unwired code is archived byte-exact and absent from shipped runtime (nonrelease)
         shell: pwsh
         run: node tests/prototypes/qa1579_exact_unwired_boundary.cjs
+      - name: Validate strict self-repair status labels against 20 untrusted storage cases
+        shell: pwsh
+        run: node tests/native-popup/qa1587_source_exact_self_repair_status_allowlist.cjs
       - name: Prove Manual Stop v4 and preserved canonical no-replay evidence in real browser
         shell: pwsh
         run: node tests/stop-hosted.mjs
