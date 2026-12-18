@@ -53,6 +53,9 @@ jobs:
       - name: Test actual staged extension in clean unsignin Chrome
         shell: pwsh
         run: node tests/application-hosted.mjs
+      - name: Qualify actual Chrome MV3 popup against corrupted saved storage and stopped-run nonreplay
+        shell: pwsh
+        run: node tests/native-popup/qa1630_real_chrome_corrupted_storage.mjs
       - name: Validate actual popup DOM controls and negative type-fence behavior (72 exact cases)
         shell: pwsh
         run: node tests/native-popup/qa1568-exact-dom-control-boundary.cjs
