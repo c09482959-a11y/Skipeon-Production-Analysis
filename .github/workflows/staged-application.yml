@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner]
+    branches: [main, qa1469-postwrite-safety, qa1470-final-document-race, qa1471-start-fallback-owner, qa1472-post-read-stop-fence]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
@@ -173,3 +173,18 @@ jobs:
       - name: Verify 7 additional red-green source-bound owner cases, both copies
         shell: pwsh
         run: node tests/g16/qa1471-hosted.cjs
+
+  qa1472-post-read-stop-source:
+    name: QA1472 independent Stop recheck after recovery storage read (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact QA1472 source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Run four new source-bound post-read Stop race cases
+        shell: pwsh
+        run: node tests/g16/qa1472-hosted.cjs

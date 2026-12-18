@@ -5812,6 +5812,11 @@ async function startSequence(request) {
                     AUTOMATION_STATE_KEY,AUTOMATION_EPOCH_KEY,
                     AUTOMATION_STOP_KEY,'isRunning'
                 ]);
+                // The asynchronous local-storage readback can return the
+                // PRE-Stop owner while a newer emergency Stop or priority
+                // intent is published during its await. Re-attest both
+                // independent fences after that read, before recovery.
+                await requireResolvedStopBeforeStart();
                 fallbackOwnerValid=Boolean(observed &&
                     observed[AUTOMATION_STOP_KEY]===false &&
                     observed.isRunning===true &&
