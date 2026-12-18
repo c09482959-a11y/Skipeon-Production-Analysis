@@ -391,3 +391,20 @@ jobs:
       - name: Enforce 27 exact source A/B health permission, diagnostic, UI and file-write cases
         shell: pwsh
         run: node tests/native-health/qa1544_health_ab_27.cjs tests/native-health/QA1544_BASELINE_HEALTH.js application/health.js
+
+  qa1546-all-47-source-bound:
+    name: QA1546 independently bound all 47 original-source Node regression wrappers (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact original-source staged branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Run 46 independent plus 1 exclusive original-source Node wrappers without waivers
+        shell: pwsh
+        run: node tests/native-qa1546/qa1546_all_47_hosted.cjs

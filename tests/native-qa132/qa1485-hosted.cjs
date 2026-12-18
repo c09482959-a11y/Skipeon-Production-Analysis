@@ -1,0 +1,27 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),
+ crypto=require('node:crypto'),cp=require('node:child_process'),os=require('node:os');
+const root=path.resolve(__dirname,'../..');
+const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
+const source=path.join(root,'application/background.js'),expected='ECCF8EC982DF0F62C780C8AEEECB46D01EB58B47041DCC2578F02465D59AA777',fixtureExpected='0C6328EDD34F6EF24A705501C8FBB7B5D8A412EC60BF49023AC722122495CB44';
+assert.equal(sha(source),expected);
+let total=0;
+for(const lane of ['PRIMARY','IDENTICAL']){
+ const fixture=path.join(__dirname,lane,'qa1485_ready_observation_publisher.cjs');
+ assert.equal(sha(fixture),fixtureExpected);
+ const out=path.join(__dirname,'qa1485-'+lane+'.temp.json');
+ try{
+  const z=cp.spawnSync(process.execPath,[fixture,source,out],{cwd:root,
+    windowsHide:true,encoding:'utf8',timeout:95000,maxBuffer:4*1024*1024});
+  assert.equal(z.status,0,lane+' '+(z.stdout||'').slice(-350)+' '+(z.stderr||'').slice(-500));
+  const d=JSON.parse(fs.readFileSync(out,'utf8'));
+  assert.equal(d.sourceSHA256,expected);
+  assert.equal(d.passing,11);assert.equal(d.failing,0);
+  assert.equal(d.newAuthenticatedSends,0);
+  assert(d.cases.every(q=>q.passed));
+  total+=d.passing;
+ }finally{fs.rmSync(out,{force:true});}
+}
+assert.equal(total,22);
+console.log('QA1485_READY_OBSERVATION_PUBLISH_OWNER '+JSON.stringify({
+ sourceSHA256:expected,passing:total,failing:0,newAuthenticatedSends:0,release:'BLOCKED'}));
