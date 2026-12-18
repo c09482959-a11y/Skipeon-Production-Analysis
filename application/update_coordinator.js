@@ -10,7 +10,7 @@
  * checkpointHash:string,preparedAt?:number,verifiedAt?:number,
  * reservedAt?:number,failedAt?:number}} UpdateReceipt
  * @typedef {{extensionId:string,workerVersion:string,manifestVersion:string}} RuntimeIdentity
- * @typedef {{quiescent:boolean,checkpointHash:string}} QuiescenceProof
+ * @typedef {{quiescent:boolean,checkpointHash?:string}} QuiescenceProof
  * @typedef {{
  * pauseAndInspect:(m:UpdateMarker)=>Promise<QuiescenceProof|null>,
  * releaseAborted:(m:UpdateMarker,prior:UpdateReceipt)=>Promise<boolean>,
@@ -18,11 +18,11 @@
  * }} UpdateFence
  * @typedef {{
  * channel:string,extensionId:string,
- * readMarker:()=>Promise<UpdateMarker|null>,
- * readReceipt:()=>Promise<UpdateReceipt|null>,
+ * readMarker:()=>Promise<unknown>,
+ * readReceipt:()=>Promise<unknown>,
  * authorized:(marker:UpdateMarker)=>Promise<boolean>,
  * identity:()=>Promise<RuntimeIdentity|null>,
- * withFence:(f:(fence:UpdateFence)=>Promise<object>)=>Promise<object>,
+ * withFence:(f:(fence:UpdateFence)=>Promise<unknown>)=>Promise<unknown>,
  * readFile:(file:string)=>Promise<ArrayBuffer>,
  * sha256:(data:ArrayBuffer)=>Promise<string>,
  * now:()=>number,writeReceipt:(receipt:UpdateReceipt)=>Promise<unknown>,
@@ -43,16 +43,29 @@ const versionParts=v=>{
 };
 /** @param {unknown} a @param {unknown} b */
 function newer(a,b){const x=versionParts(a),y=versionParts(b);if(!x||!y)return false;for(let i=0;i<4;i++)if(x[i]!==y[i])return x[i]>y[i];return false;}
-/** @param {UpdateMarker|null|undefined} m @param {string} channel @param {string} extensionId */
-function parseMarker(m,channel,extensionId){
-    if(!m||typeof m!=='object'||Array.isArray(m)||m.schema!==SCHEMA||
-        m.channel!==channel||m.extensionId!==extensionId||
-        !['PREPARE','COMMITTED','ABORTED'].includes(m.phase)||!Number.isSafeInteger(m.generation)||m.generation<=0||
-        !newer(m.toVersion,m.fromVersion)||!m.inventory||typeof m.inventory!=='object'||Array.isArray(m.inventory)||
-        Object.keys(m.inventory).length!==FILES.length||FILES.some(f=>!Object.hasOwn(m.inventory,f)||typeof m.inventory[f]!=='string'||!HASH.test(m.inventory[f])))return null;
-    if(Object.keys(m).sort().join(',')!==['schema','channel','extensionId','phase','generation','fromVersion','toVersion','inventory'].sort().join(','))return null;
-    const inventory=Object.fromEntries(FILES.map(f=>[f,m.inventory[f]]));
-    return {schema:SCHEMA,channel,extensionId,phase:m.phase,generation:m.generation,fromVersion:m.fromVersion,toVersion:m.toVersion,inventory};
+/** @param {unknown} raw @param {string} channel @param {string} extensionId @returns {UpdateMarker|null} */
+function parseMarker(raw,channel,extensionId){
+    if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+    /** @type {Record<string,unknown>} */
+    const m=/** @type {Record<string,unknown>} */(raw);
+    if(m.schema!==SCHEMA||m.channel!==channel||m.extensionId!==extensionId||
+        typeof m.phase!=='string'||
+        !['PREPARE','COMMITTED','ABORTED'].includes(m.phase)||
+        typeof m.generation!=='number'||!Number.isSafeInteger(m.generation)||
+        m.generation<=0||typeof m.fromVersion!=='string'||typeof m.toVersion!=='string'||
+        !newer(m.toVersion,m.fromVersion)||!m.inventory||
+        typeof m.inventory!=='object'||Array.isArray(m.inventory))return null;
+    /** @type {Record<string,unknown>} */
+    const inventoryEntries=/** @type {Record<string,unknown>} */(m.inventory);
+    if(Object.keys(inventoryEntries).length!==FILES.length||
+        FILES.some(f=>!Object.hasOwn(inventoryEntries,f)||
+            typeof inventoryEntries[f]!=='string'||!HASH.test(/** @type {string} */(inventoryEntries[f]))))return null;
+    if(Object.keys(m).sort().join(',')!==
+        ['schema','channel','extensionId','phase','generation','fromVersion','toVersion','inventory'].sort().join(','))return null;
+    const inventory=Object.fromEntries(FILES.map(f=>[f,/** @type {string} */(inventoryEntries[f])]));
+    return {schema:SCHEMA,channel,extensionId,
+        phase:/** @type {'PREPARE'|'COMMITTED'|'ABORTED'} */(m.phase),
+        generation:m.generation,fromVersion:m.fromVersion,toVersion:m.toVersion,inventory};
 }
 /** @param {UpdateMarker} m */
 function binding(m){return JSON.stringify({channel:m.channel,extensionId:m.extensionId,generation:m.generation,fromVersion:m.fromVersion,toVersion:m.toVersion,inventory:m.inventory});}
@@ -63,11 +76,19 @@ async function verifyPayload(m,readFile,sha256){
         return true;
     }catch{return false;}
 }
-/** @param {UpdateReceipt|null|undefined} r */
-function validReceipt(r){
-    return r&&r.schema===SCHEMA&&Number.isSafeInteger(r.generation)&&r.generation>0&&
+/** @param {unknown} raw @returns {raw is UpdateReceipt} */
+function validReceipt(raw){
+    if(!raw||typeof raw!=='object'||Array.isArray(raw))return false;
+    /** @type {Record<string,unknown>} */
+    const r=/** @type {Record<string,unknown>} */(raw);
+    return r.schema===SCHEMA&&typeof r.generation==='number'&&
+        Number.isSafeInteger(r.generation)&&r.generation>0&&
+        typeof r.phase==='string'&&
         ['PREPARED','RELOAD_RESERVED','VERIFIED','RELOAD_FAILED','ABORTED'].includes(r.phase)&&
-        typeof r.binding==='string'&&HASH.test(r.checkpointHash)&&versionParts(r.fromVersion)&&newer(r.toVersion,r.fromVersion);
+        typeof r.binding==='string'&&
+        typeof r.checkpointHash==='string'&&HASH.test(r.checkpointHash)&&
+        typeof r.fromVersion==='string'&&typeof r.toVersion==='string'&&
+        Boolean(versionParts(r.fromVersion))&&newer(r.toVersion,r.fromVersion);
 }
 /** @param {CoordinatorAdapter} a */
 function createCoordinator(a){

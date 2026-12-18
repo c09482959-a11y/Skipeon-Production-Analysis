@@ -454,3 +454,23 @@ jobs:
       - name: Enforce 32 original vs typed coordinator positive and negative read-only native WebCrypto contracts
         shell: pwsh
         run: node tests/native-update-coordinator/qa1555_coordinator_source_ab_32.cjs tests/native-update-coordinator/update_handshake.js application/update_handshake.js
+
+  qa1560-untrusted-update-boundary:
+    name: QA1560 exact update source 32-case A/B and 1446 negative marker/receipt contracts (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact original and typed update source and frozen tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin reproducible Node 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Enforce source-exact 32 coordinator positive negative durable authorization cases
+        shell: pwsh
+        run: node tests/native-update-boundary/qa1560_source_coordinator_ab_32.cjs tests/native-update-boundary/update_handshake.js application/update_handshake.js
+      - name: Enforce 1446 deterministic marker/receipt invalid-input A/B and fail-closed coercion tests
+        shell: pwsh
+        run: node tests/native-update-boundary/qa1560_marker_receipt_fuzz_1446.cjs tests/native-update-boundary/update_coordinator.js application/update_coordinator.js

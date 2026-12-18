@@ -2,8 +2,7 @@
 // The configured directory and authorization must be supplied by trusted
 // local setup. This module cannot itself enroll a source or initiate a tick.
 /**
- * @typedef {{channel:string, extensionId:string, generation:number, phase:string,
- * fromVersion:string, toVersion:string, inventory:Record<string,string>}} UpdateMarker
+ * @typedef {import('./update_coordinator.js').UpdateMarker} UpdateMarker
  * @typedef {{schema:string,channel:string,extensionId:string,generation:number,
  * binding:string,fromVersion:string,toVersion:string,qualificationSHA256:string,
  * primaryPassed:boolean,identicalPassed:boolean,
@@ -12,12 +11,7 @@
  * @typedef {{extensionId:string,workerVersion:string,manifestVersion:string}} RuntimeIdentity
  * @typedef {{phase:string,generation:number,binding:string,bindingHash:string,
  * checkpointHash?:string}} ReleaseEvent
- * @typedef {{
- *  FILES:readonly string[],binding:(m:UpdateMarker)=>string,
- *  parseMarker:(value:unknown,channel:string,extensionId:string)=>UpdateMarker|null,
- *  verifyPayload:(m:UpdateMarker,readFile:(file:string)=>Promise<ArrayBuffer>,sha256:(bytes:ArrayBuffer|string)=>Promise<string>)=>Promise<boolean>,
- *  createCoordinator:(adapter:object)=>{tick:()=>Promise<unknown>}
- * }} CoordinatorApi
+ * @typedef {typeof import('./update_coordinator.js')} CoordinatorApi
  * @typedef {{readMarkerFromDirectory:(handle:AuthorizedDirectory|null)=>Promise<{status:string,marker?:unknown}>}} MarkerReaderApi
  * @typedef {{
  *  channel:string,extensionId:string,crypto:Crypto,now:()=>number,
@@ -133,7 +127,7 @@ function createHandshake(a){
         readFile,sha256:hash,now:a.now,reload:a.reload,
         // This lock serializes update transactions; Send ownership still
         // belongs exclusively to the controller's canonical storage lock.
-        withFence:/** @param {(fence:object)=>Promise<unknown>} fn */ fn=>a.withUpdateTransaction(()=>fn({pauseAndInspect,releaseVerified,releaseAborted}))
+        withFence:fn=>a.withUpdateTransaction(()=>fn({pauseAndInspect,releaseVerified,releaseAborted}))
     });
     return Object.freeze({tick:c.tick});
 }

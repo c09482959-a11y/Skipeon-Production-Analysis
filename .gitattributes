@@ -129,3 +129,5 @@ tests/native-qa132/qa1507-hosted.cjs -text
 tests/native-update-handshake/** -text
 # Immutable QA1555 original candidate coordinator and native contract fixture bytes on Windows.
 tests/native-update-coordinator/** -text
+# Exact QA1560 original source bound 1446-case boundary fixtures on Windows.
+tests/native-update-boundary/** -text
