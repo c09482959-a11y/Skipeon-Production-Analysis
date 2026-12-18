@@ -22629,7 +22629,7 @@ async function waitForResponse(state) {
         if (!next || next.status !== 'RUNNING') return false;
         const stillOwner = captureResponseWriteOwner();
         if (!stillOwner()) return false;
-        if (!await persistState(next,true) || next.status !== 'RUNNING')
+        if (!await persistState(next,true,true) || next.status !== 'RUNNING')
             return false;
         // A worker mirror may become inactive after the accepted durable
         // write without a Stop. Require the exact stable Stop revision and
@@ -22671,7 +22671,7 @@ async function waitForResponse(state) {
         // rechecking the canonical observer owner before publishing.
         const ownsClock = captureResponseWriteOwner();
         if (!ownsClock()) return;
-        if (!await persistState(next, true) ||
+        if (!await persistState(next, true, true) ||
             next.status !== 'RUNNING') return;
         if (!ownsClock(false)) return;
         Object.assign(state, next);
