@@ -1,0 +1,58 @@
+name: QA1684 4 original G16 red-to-green source-exact VM plus safety controls (NONRELEASE)
+on:
+  push:
+    branches:
+      - qa1684-frozen-g16-context-parity-nonrelease-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  frozen-case-fidelity:
+    name: ORIGINAL and ADAPTED frozen assertions 4 red and 4 owner-context green
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Bind exact source to unchanged frozen G16 tests and verify 4 original red-to-green pairs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          Copy-Item -LiteralPath application/background.js -Destination tests/g16/background.js -Force
+          node --check tests/native-qa132/qa1684_strict_original_vm_context_loader.cjs
+          if($LASTEXITCODE -ne 0){throw 'QA1684 source-bound Chrome owner harness syntax failed'}
+          node tests/native-qa132/qa1684_frozen_g16_original_red_green.cjs
+          if($LASTEXITCODE -ne 0){throw 'Original frozen case assertions or exact durable-owner parity failed'}
+  existing-26-negative:
+    name: Reaffirm 26 PRIMARY and IDENTICAL current-source Stop and owner denial tests
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: No weakening of Stop, queue-tail, epoch and failure fencing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          node tests/native-qa132/qa1683_g16_vm_dependency_root_proof.cjs application/background.js tests/g16/ORIGINAL/queue_regression_tests.js tests/g16/ADAPTED/queue_regression_tests.js
+          if($LASTEXITCODE -ne 0){throw 'Current source owner and Stop negative controls regressed'}
+  original-red-accounting:
+    name: Repeat eight original mandatory G16 failures, never count them as acceptance
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Preserve frozen failing baseline and mark full G16 BLOCKED
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          Copy-Item -LiteralPath application/background.js -Destination tests/g16/background.js -Force
+          node tests/native-qa132/qa1683_frozen_g16_red_reproducer.cjs
+          if($LASTEXITCODE -ne 0){throw 'Frozen original G16 red case identities drifted'}
