@@ -1,0 +1,122 @@
+name: QA1643 exact-source independent Windows JS qualification (nonrelease)
+on:
+  push:
+    branches:
+      - qa1642-popup-stage-own-key-nonrelease-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-chrome:
+    name: Exact candidate Chrome MV3, popup, Stop and 9-case negative stage regression
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Install reproducible browser dependencies
+        shell: pwsh
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Prove nine original behavior and untrusted-stage cases against exact candidate SHA
+        shell: pwsh
+        run: node tests/native-popup/qa1643_exact_source_stage_allowlist.cjs application/popup.js
+      - name: Install pinned Chrome for Testing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $v='159.0.8154.107'
+          Invoke-WebRequest "https://storage.googleapis.com/chrome-for-testing-public/$v/win64/chrome-win64.zip" -OutFile "$env:RUNNER_TEMP/chrome-win64.zip"
+          Expand-Archive "$env:RUNNER_TEMP/chrome-win64.zip" "$env:RUNNER_TEMP/chrome-cft"
+          $chrome=Join-Path $env:RUNNER_TEMP 'chrome-cft/chrome-win64/chrome.exe'
+          if(!(Test-Path $chrome)){throw 'Pinned Chrome unavailable'}
+          "CHROME_BIN=$chrome" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Load exact staged MV3 worker and popup in real Chrome (no signed-in Sends)
+        shell: pwsh
+        run: node tests/application-hosted.mjs
+      - name: Exercise actual toolbar Stop and preserved no-replay proof in real Chrome
+        shell: pwsh
+        run: node tests/stop-hosted.mjs
+  strict-eslint:
+    name: Mandatory complete source ESLint 10 (fail closed)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Install pinned analyzer dependencies
+        shell: pwsh
+        run: npm ci --prefix quality --ignore-scripts --no-audit --no-fund
+      - name: Enforce ESLint on actual source without suppressions
+        shell: pwsh
+        run: node quality/node_modules/eslint/bin/eslint.js --config quality/eslint.config.cjs application
+  strict-typescript:
+    name: Mandatory complete strict TypeScript 7 checkJs (fail closed)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Install pinned analyzer dependencies
+        shell: pwsh
+        run: npm ci --prefix quality --ignore-scripts --no-audit --no-fund
+      - name: Enforce full strict checkJs actual source with zero diagnostics
+        shell: pwsh
+        run: node quality/node_modules/typescript/bin/tsc -p quality/tsconfig.json --pretty false
+  g16-original:
+    name: Mandatory original 324-case G16 (unwaived)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Require exact frozen source bytes
+        shell: pwsh
+        run: |
+          $m=Get-Content tests/g16/G16_SOURCE_MANIFEST.json -Raw | ConvertFrom-Json
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $m.actualApplicationBackgroundSHA256){throw 'Background SHA drift'}
+          if((Get-FileHash tests/g16/ORIGINAL/queue_regression_tests.js -Algorithm SHA256).Hash -ne $m.exactFixtureSHA256.ORIGINAL){throw 'Original fixture drift'}
+          Copy-Item application/background.js tests/g16/background.js
+      - name: Run unchanged G16 ORIGINAL complete suite
+        shell: pwsh
+        run: node tests/g16/ORIGINAL/queue_regression_tests.js
+  g16-adapted:
+    name: Mandatory adapted 324-case G16 (unwaived)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Require exact frozen source bytes
+        shell: pwsh
+        run: |
+          $m=Get-Content tests/g16/G16_SOURCE_MANIFEST.json -Raw | ConvertFrom-Json
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $m.actualApplicationBackgroundSHA256){throw 'Background SHA drift'}
+          if((Get-FileHash tests/g16/ADAPTED/queue_regression_tests.js -Algorithm SHA256).Hash -ne $m.exactFixtureSHA256.ADAPTED){throw 'Adapted fixture drift'}
+          Copy-Item application/background.js tests/g16/background.js
+      - name: Run unchanged G16 ADAPTED complete suite
+        shell: pwsh
+        run: node tests/g16/ADAPTED/queue_regression_tests.js
+  codeql:
+    name: Mandatory GitHub CodeQL actual QA1643 source
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: javascript-typescript
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
