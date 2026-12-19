@@ -346,16 +346,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24.14.0'
-      - name: Reproduce original two stale queue-tail physical tab races on exact QA1666 source
+      - name: Reproduce two exact QA1666 queue-tail races with independently checked child exit
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $PSNativeCommandUseErrorActionPreference=$false
-          git show eced6b9a508a77f50ef236c2e22ab62535804da8:application/background.js > tests/qa1670-parent-background.js
-          if($LASTEXITCODE -ne 0){throw 'Immutable parent unavailable'}
-          if((Get-FileHash tests/qa1670-parent-background.js -Algorithm SHA256).Hash -ne 'F29B2E0D28F5A462CD71F85FE5FFFC115B5223284E5E33986775DCA87649B5D4'){throw 'Wrong baseline'}
-          $red=@(node tests/native-qa132/qa1670_red_parent_only.cjs 2>&1)
-          if($LASTEXITCODE -ne 1 -or ($red | Out-String) -notmatch '"cases":25,"passed":23'){throw 'Red source did not reproduce 23/25'}
+          node tests/native-qa132/qa1670_parent_red_reproducer_hosted.cjs
+          if($LASTEXITCODE -ne 0){throw 'Parent red cases were not reproduced with exact source'}
       - name: Prove all 25 cases using actual corrected busy READY and both real durable Stop-store guards
         shell: pwsh
         run: |
