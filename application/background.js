@@ -16553,6 +16553,15 @@ function recoveryOwnerFence(state) {
         repeatItems=Array.isArray(repeatRef)?repeatRef.slice():repeatRef,
         sourceItems=Array.isArray(sourceRef)?sourceRef.slice():sourceRef,
         cycleCount=state.cyclesCompleted,repeatMode=state.repeatContinuously,
+        // Exact prior physical Send/turn baseline: a competing owner may
+        // change these without touching queue, tab, click latch or epoch.
+        priorUserCount=state.userCountBefore,
+        priorUserKeysRef=state.userTurnKeysBefore,
+        priorUserKeys=Array.isArray(state.userTurnKeysBefore)
+            ? state.userTurnKeysBefore.slice() : state.userTurnKeysBefore,
+        priorMaxUserOrdinal=state.maxUserTurnOrdinalBefore,
+        priorDispatchToken=state.dispatchObservationToken,
+        priorDispatchAt=state.dispatchObservationIntentAt,
         // Hold release and other durable writers must also stay bound to
         // the exact archived evidence and safety-hold admission generation.
         holdRef=state.safetyHold,unresolvedRef=state.unresolvedSubmissions,
@@ -16679,6 +16688,12 @@ function recoveryOwnerFence(state) {
         state.targetUrl===targetUrl&&
         state.currentMessage===currentMessage&&
         state.phase===phase&&state.submissionClickLatchedAt===click&&
+        state.userCountBefore===priorUserCount&&
+        state.userTurnKeysBefore===priorUserKeysRef&&
+        sameCanonicalPromptArray(state.userTurnKeysBefore,priorUserKeys)&&
+        state.maxUserTurnOrdinalBefore===priorMaxUserOrdinal&&
+        state.dispatchObservationToken===priorDispatchToken&&
+        state.dispatchObservationIntentAt===priorDispatchAt&&
         state.sendAttempt===attempt&&state.tabId===tab);
 }
 
