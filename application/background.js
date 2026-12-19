@@ -1037,7 +1037,9 @@ return Object.freeze({currentOccurrence,prepare,ownerIntact,
 // Production Skipeon v1.52.303; original production Chrome extension identity preserved.
 if(typeof importScripts==="function") importScripts("health.js","update_coordinator.js","update_marker_reader.js","update_handshake.js","update_transport.js");
 let isRunning = false;
+/** @type {number | null} */
 let lockedTabId = null;
+/** @type {Promise<void> | null} */
 let executionPromise = null;
 // Monotonic in-worker incarnation fence. Stop retires the active promise;
 // late callbacks are never allowed to clear a newer controller.
@@ -1049,6 +1051,7 @@ let restoreInFlight = false;
 let startInFlight = false;
 let stopRequestRevision = 0;
 let storageMutationChain = Promise.resolve();
+/** @type {string | null} */
 let lastStateFingerprint = null;
 var lastPersistenceGate = "NO_ATTEMPT";
 let lastStateWrittenAt = 0;
@@ -1387,6 +1390,7 @@ function createControllerUpdateHandshake(transport,library,workerVersion) {
 
 // Runtime activation is conditional on explicit local enrollment. The
 // automatic scheduler is independent of the diagnostics preference.
+/** @type {Promise<string> | null} */
 let productionUpdatePending=null;
 
 async function productionUpdateTick() {
@@ -1449,6 +1453,7 @@ function durableStateFingerprint(state, running) {
 // fast serializations differ. It compares every key, type, nested value
 // and array position. Do not relax missing-key/undefined semantics, Stop,
 // provenance, or unknown future schema fields.
+/** @param {unknown} left @param {unknown} right @returns {boolean} */
 function sameDurableSerializedOwners(left, right) {
     if (left === right) return true;
     if (typeof left !== 'string' || typeof right !== 'string') return false;
@@ -1484,6 +1489,7 @@ function sameDurableSerializedOwners(left, right) {
 
 // Normalize developer-visible failures to fixed privacy-safe codes.
 // Raw error messages, prompt contents, DOM text and URLs are never logged.
+/** @param {unknown} reason @returns {string} */
 function classifyDevelopmentRecoveryIssue(reason) {
     if (typeof reason !== 'string') return 'RECOVERY_PENDING';
     if (/editor rejected native text insertion/i.test(reason))
@@ -2406,6 +2412,7 @@ async function persistState(state, running = true, queueAdvanceRequiresStopProof
     });
 }
 
+/** @type {Promise<void> | null} */
 let offscreenCreating = null;
 
 async function ensureOffscreenWatchdog() {
@@ -4780,7 +4787,9 @@ async function captureLiveDiagnosticChanges(changes) {
     }
     await appendLiveDiagnosticJournal(rows);
 }
-let liveDiagnosticPending=null,liveDiagnosticDirty=false;
+/** @type {Promise<unknown> | null} */
+let liveDiagnosticPending=null;
+let liveDiagnosticDirty=false;
 let liveDiagnosticLastResult={status:'NOT_RUN'};
 function liveDiagnosticTick() {
     liveDiagnosticDirty=true;
@@ -4902,7 +4911,8 @@ async function productionDiagnosticSnapshot() {
             generation:safeInt(controllerGeneration),epochMatches,
             durableRunning:d.isRunning===true,stopLatched:d[AUTOMATION_STOP_KEY]===true,
             durableTabBound:Number.isSafeInteger(s.tabId)&&s.tabId>=0,
-            memoryTabBound:Number.isSafeInteger(lockedTabId)&&lockedTabId>=0,
+            memoryTabBound:typeof lockedTabId==='number'&&
+                Number.isSafeInteger(lockedTabId)&&lockedTabId>=0,
             tabBindingMatches:Number.isSafeInteger(s.tabId)&&s.tabId>=0&&s.tabId===lockedTabId,
             startInFlight:Boolean(startInFlight),restoreInFlight:Boolean(restoreInFlight),
             stopInFlightCount:safeInt(stopInFlightCount)},
@@ -5534,6 +5544,7 @@ async function startSequence(request) {
     // Stop requests must change the nonce; do not infer event order from
     // cross-worker wall clocks, whose time can jump or share milliseconds.
     let preflightPriorityEstablished=false;
+    /** @type {string | null} */
     let preflightPriorityNonce=null;
     // Stable semantic cancellation type: no correctness decision depends
     // on future diagnostic error-message wording.
