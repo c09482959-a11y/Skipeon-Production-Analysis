@@ -5119,6 +5119,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         }
         (async () => {
             let offscreenHasDocument = false;
+            /** @type {chrome.runtime.ExtensionContext[]} */
             let offscreenContexts = [];
             let alarm = null;
             let alarmError = null;
@@ -8365,6 +8366,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                     catch { return null; }
                 }).filter(Boolean);
                 nodes.push(turn);
+                /** @type {string[]} */
                 const exact = [];
                 for (const node of nodes) {
                     const explicit = node !== turn && node.getAttribute
@@ -14288,6 +14290,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                     catch { return null; }
                 }).filter(Boolean);
                 nodes.push(turn);
+                /** @type {string[]} */
                 const values = [];
                 for (const node of nodes) {
                     const explicit = node !== turn && node.getAttribute
@@ -15211,6 +15214,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
             // Only a stable exact appended turn seen after this native dispatch
             // can populate it. A later remount alone cannot establish delivery.
             let dispatchReceipt = null;
+            /** @type {MutationObserver | null} */
             let dispatchObserver = null;
             let dispatchSucceeded = false;
             const ackScope={epoch:expectedRunEpoch,tabId:receiptTabId,target:expectedTargetUrl,token:receiptToken,intentAt:receiptIntentAt};
@@ -22213,7 +22217,11 @@ function waitForProductionPageMutation(maxWaitMs) {
             return;
         }
         const started = Date.now();
-        let observer, quietTimer, burstTimer, deadlineTimer, done = false;
+        /** @type {MutationObserver | null | undefined} */
+        let observer;
+        /** @type {number | undefined} */
+        let quietTimer, burstTimer, deadlineTimer;
+        let done = false;
         const finish = reason => {
             if (done) return;
             done = true;
