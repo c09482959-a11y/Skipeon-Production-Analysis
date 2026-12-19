@@ -17588,7 +17588,7 @@ async function retainExpiredIntentForReview(s) {
     // Stop-priority marker and emergency session Stop.
     const reviewKeys=[
         AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY,
-        'skipeonStopPriorityIntentV1'
+        'skipeonStopPriorityIntentV1','isRunning'
     ];
     const exactReviewOwner = async (expected, requireExact=true) => {
         if (typeof chrome==='undefined' || !chrome.storage?.local?.get ||
@@ -17596,6 +17596,7 @@ async function retainExpiredIntentForReview(s) {
         const validControl = control => {
             const live=control?.[AUTOMATION_STATE_KEY];
             return Boolean(live &&
+                control.isRunning===true &&
                 control[AUTOMATION_STOP_KEY]===false &&
                 Object.hasOwn(control,'skipeonStopPriorityIntentV1') &&
                 control.skipeonStopPriorityIntentV1===null &&
@@ -23593,11 +23594,12 @@ async function processQueue(state, ownedGeneration = null) {
             // acquired snapshots before entering any held-review callback.
             const reviewOwnerKeys=[
                 AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY,
-                'skipeonStopPriorityIntentV1'
+                'skipeonStopPriorityIntentV1','isRunning'
             ];
             const ownsHeldReview=control=>{
                 const live=control?.[AUTOMATION_STATE_KEY];
                 return Boolean(live &&
+                    control.isRunning===true &&
                     // A Stop-priority marker is a separate immediate
                     // revocation: absent/null must never be conflated.
                     Object.hasOwn(control,'skipeonStopPriorityIntentV1') &&
