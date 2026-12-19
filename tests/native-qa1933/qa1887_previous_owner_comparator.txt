@@ -1,0 +1,56 @@
+    const sameDurableBindingOwner = (stored, current, ignored) => {
+        if (!stored || !current ||
+            typeof stored !== 'object' || typeof current !== 'object' ||
+            Array.isArray(stored) || Array.isArray(current)) return false;
+        // Keep the existing shallow JSON representation on the common
+        // path. Only a mismatch invokes the slower type-tagged recursive
+        // normalization. This preserves native worker throughput.
+        const shallowSignature =
+            /** @param {Record<string, unknown>} candidate */
+            candidate => JSON.stringify(
+            Object.keys(candidate).filter(key => !ignored.has(key)).sort()
+                .map(key => [key, candidate[key]])
+        );
+        if (shallowSignature(stored) === shallowSignature(current))
+            return true;
+        // Chrome may reconstruct equivalent nested receipt objects with
+        // different property insertion order after an MV3 worker restart.
+        // Tag every structural kind to distinguish an object from a
+        // lookalike array. Preserve array order, scalar types and values;
+        // no unknown receipt, queue or Send field is omitted.
+        const canonical = value => {
+            if (value === null) return ['null'];
+            if (Array.isArray(value))
+                return ['array', value.map(canonical)];
+            if (typeof value === 'object') {
+                if (Object.prototype.toString.call(value) !==
+                    '[object Object]') throw new TypeError(
+                        'Unsupported durable owner value');
+                return ['object', Object.keys(value).sort()
+                    .map(key => [key, canonical(value[key])])];
+            }
+            if (typeof value === 'function' ||
+                typeof value === 'symbol') throw new TypeError(
+                    'Unsupported durable owner value');
+            return [typeof value, value];
+        };
+        // On a shallow mismatch, normalize only the differing top-level
+        // fields. Large queues and receipt histories that already match
+        // never need expensive recursive traversal.
+        const storedKeys = Object.keys(stored)
+            .filter(key => !ignored.has(key)).sort();
+        const currentKeys = Object.keys(current)
+            .filter(key => !ignored.has(key)).sort();
+        if (JSON.stringify(storedKeys) !== JSON.stringify(currentKeys))
+            return false;
+        for (const key of storedKeys) {
+            if (JSON.stringify(stored[key]) === JSON.stringify(current[key]))
+                continue;
+            if (JSON.stringify(canonical(stored[key])) !==
+                JSON.stringify(canonical(current[key])))
+                return false;
+        }
+        return true;
+    };
+
+    const reconcileReservedTabWhileLocked = async () => {

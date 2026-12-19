@@ -11,7 +11,7 @@ const root=path.resolve(__dirname,'..','..');
 const sourcePath=path.join(root,'application','background.js');
 const source=fs.readFileSync(sourcePath,'utf8');
 const digest=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-const SOURCE_SHA='BF2C1A1719BFA15DA86A2ED9DC14996789147563FBCDABFBF63A76E007BB5727';
+const SOURCE_SHA='F31E9A6DF665C571F354477CC93E8FF92C11444E1B58D45E9E15E7160B5FC758';
 assert.equal(digest(fs.readFileSync(sourcePath)),SOURCE_SHA);
 const before='function hasUnconfirmedLatchedOccurrence(s) {';
 const after='function expiredUnattributedIntent(s, now=Date.now()) {';

@@ -8138,60 +8138,51 @@ async function resolveTargetTab(state) {
     // only each caller's explicitly authorized binding metadata is omitted.
     /** @param {Set<string>} ignored */
     const sameDurableBindingOwner = (stored, current, ignored) => {
+        // Exact structural equality is the only tab-rebinding authority.
+        // JSON stringify aliases undefined/null and NaN/null (and -0/0).
+        /** @param {unknown} a @param {unknown} b @returns {boolean} */
+        const equalValue = (a, b) => {
+            if (a === null || b === null) return a === b;
+            if (typeof a !== typeof b) return false;
+            if (typeof a === 'number')
+                return Number.isFinite(a) && Number.isFinite(b) &&
+                    Object.is(a, b);
+            if (typeof a === 'string' || typeof a === 'boolean')
+                return a === b;
+            if (typeof a !== 'object' || typeof b !== 'object') return false;
+            const array = Array.isArray(a);
+            if (array !== Array.isArray(b) ||
+                (!array && (Object.prototype.toString.call(a) !==
+                    '[object Object]' ||
+                    Object.prototype.toString.call(b) !== '[object Object]')))
+                return false;
+            if (array && Array.isArray(a) && Array.isArray(b) &&
+                a.length !== b.length) return false;
+            const left = /** @type {Record<string, unknown>} */ (a);
+            const right = /** @type {Record<string, unknown>} */ (b);
+            const keys = Object.keys(left);
+            if (keys.length !== Object.keys(right).length) return false;
+            for (const key of keys)
+                if (!Object.hasOwn(right, key) ||
+                    !equalValue(left[key], right[key])) return false;
+            return true;
+        };
         if (!stored || !current ||
             typeof stored !== 'object' || typeof current !== 'object' ||
             Array.isArray(stored) || Array.isArray(current)) return false;
-        // Keep the existing shallow JSON representation on the common
-        // path. Only a mismatch invokes the slower type-tagged recursive
-        // normalization. This preserves native worker throughput.
-        const shallowSignature =
-            /** @param {Record<string, unknown>} candidate */
-            candidate => JSON.stringify(
-            Object.keys(candidate).filter(key => !ignored.has(key)).sort()
-                .map(key => [key, candidate[key]])
-        );
-        if (shallowSignature(stored) === shallowSignature(current))
+        try {
+            const leftKeys = Object.keys(stored).filter(key => !ignored.has(key));
+            const rightKeys = Object.keys(current).filter(key => !ignored.has(key));
+            if (leftKeys.length !== rightKeys.length) return false;
+            for (const key of leftKeys)
+                if (!Object.hasOwn(current, key) ||
+                    !equalValue(stored[key], current[key])) return false;
             return true;
-        // Chrome may reconstruct equivalent nested receipt objects with
-        // different property insertion order after an MV3 worker restart.
-        // Tag every structural kind to distinguish an object from a
-        // lookalike array. Preserve array order, scalar types and values;
-        // no unknown receipt, queue or Send field is omitted.
-        const canonical = value => {
-            if (value === null) return ['null'];
-            if (Array.isArray(value))
-                return ['array', value.map(canonical)];
-            if (typeof value === 'object') {
-                if (Object.prototype.toString.call(value) !==
-                    '[object Object]') throw new TypeError(
-                        'Unsupported durable owner value');
-                return ['object', Object.keys(value).sort()
-                    .map(key => [key, canonical(value[key])])];
-            }
-            if (typeof value === 'function' ||
-                typeof value === 'symbol') throw new TypeError(
-                    'Unsupported durable owner value');
-            return [typeof value, value];
-        };
-        // On a shallow mismatch, normalize only the differing top-level
-        // fields. Large queues and receipt histories that already match
-        // never need expensive recursive traversal.
-        const storedKeys = Object.keys(stored)
-            .filter(key => !ignored.has(key)).sort();
-        const currentKeys = Object.keys(current)
-            .filter(key => !ignored.has(key)).sort();
-        if (JSON.stringify(storedKeys) !== JSON.stringify(currentKeys))
+        } catch {
+            // Unknown, cyclic, or throwing state is not rebinding authority.
             return false;
-        for (const key of storedKeys) {
-            if (JSON.stringify(stored[key]) === JSON.stringify(current[key]))
-                continue;
-            if (JSON.stringify(canonical(stored[key])) !==
-                JSON.stringify(canonical(current[key])))
-                return false;
         }
-        return true;
     };
-
     const reconcileReservedTabWhileLocked = async () => {
         const pending = state && state.tabRecreationPending;
         if (!pending || typeof pending.receiptNonce !== 'string' ||

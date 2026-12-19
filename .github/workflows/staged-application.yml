@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qualification/qa1876-durable-owner-ready-intent-types-nonrelease-20261219, qualification/qa1906-qa1887-exact-hosted-nonrelease-20261219]
+    branches: [main, qualification/qa1876-durable-owner-ready-intent-types-nonrelease-20261219, qualification/qa1906-qa1887-exact-hosted-nonrelease-20261219, qualification/qa1933-structural-owner-exact-nonrelease-20261219]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
@@ -24,6 +24,7 @@ on:
       - "tests/native-qa1903/**"
       - "tests/native-qa1913/**"
       - "tests/native-qa1924/**"
+      - "tests/native-qa1933/**"
       - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
@@ -72,7 +73,7 @@ jobs:
           if ($receipt.qualification -ne 'ISOLATED_NATIVE_UI_PASS_NO_SIGNEDIN_SEND' -or
               $receipt.syntheticToolbarAction.clicked -ne $true -or
               $receipt.syntheticToolbarAction.popup.sessionEmpty -ne $true -or
-              $receipt.sourceSHA256 -ne 'BF2C1A1719BFA15DA86A2ED9DC14996789147563FBCDABFBF63A76E007BB5727') {
+              $receipt.sourceSHA256 -ne 'F31E9A6DF665C571F354477CC93E8FF92C11444E1B58D45E9E15E7160B5FC758') {
               throw 'QA1903 synthetic profile, source, popup or Chrome ownership not proven'
           }
           Get-FileHash (Join-Path $env:SKIPEON_QA1896_DIR 'NATIVE_UI_RECEIPT.json') -Algorithm SHA256
@@ -87,7 +88,7 @@ jobs:
           node tests/native-qa1913/qa1913_native_three_stop_fences.cjs
           if ($LASTEXITCODE -ne 0) { throw 'QA1913 exact native Chrome Stop/review qualification failed' }
           $receipt = Get-Content (Join-Path $env:SKIPEON_QA1896_DIR 'QA1913_CHROME_STOP_HOLD.json') -Raw | ConvertFrom-Json
-          if ($receipt.sourceSHA256 -ne 'BF2C1A1719BFA15DA86A2ED9DC14996789147563FBCDABFBF63A76E007BB5727' -or
+          if ($receipt.sourceSHA256 -ne 'F31E9A6DF665C571F354477CC93E8FF92C11444E1B58D45E9E15E7160B5FC758' -or
               $receipt.QA1913NegativeNativeStorage.firstHold -ne $true -or
               $receipt.QA1913NegativeNativeStorage.stopHold -ne $true -or
               $receipt.QA1913NegativeNativeStorage.sessionFenceHold -ne $true -or
@@ -107,7 +108,7 @@ jobs:
           node tests/native-qa1924/qa1924_worker_target_stop_probe.cjs
           if ($LASTEXITCODE -ne 0) { throw 'QA1924 exact source native worker Stop test failed' }
           $x = Get-Content (Join-Path $env:SKIPEON_QA1896_DIR 'QA1924_WORKER_STOP.json') -Raw | ConvertFrom-Json
-          if ($x.sourceSHA256 -ne 'BF2C1A1719BFA15DA86A2ED9DC14996789147563FBCDABFBF63A76E007BB5727' -or
+          if ($x.sourceSHA256 -ne 'F31E9A6DF665C571F354477CC93E8FF92C11444E1B58D45E9E15E7160B5FC758' -or
               $x.QA1924ControlledWorkerStop.status -ne 'PASS' -or
               $x.QA1924ControlledWorkerStop.post.stop -ne $true -or
               $x.QA1924ControlledWorkerStop.post.isRunning -eq $true -or
@@ -120,6 +121,22 @@ jobs:
               throw 'QA1924 actual service-worker replacement did not preserve Stop/Send state'
           }
           Get-FileHash (Join-Path $env:SKIPEON_QA1896_DIR 'QA1924_WORKER_STOP.json') -Algorithm SHA256
+      - name: QA1933 structural owner exact-source property, collision and mutation regression
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $receipt = Join-Path $env:RUNNER_TEMP 'skipeon-qa1933-comparator-properties.json'
+          node tests/native-qa1933/qa1934_source_exact_owner_collision_hosted.cjs tests/native-qa1933/qa1887_previous_owner_comparator.txt application/background.js $receipt
+          if ($LASTEXITCODE -ne 0) { throw 'QA1933 exact structural owner property suite failed' }
+          $j = Get-Content $receipt -Raw | ConvertFrom-Json
+          if ($j.sourceCandidateSHA256 -ne 'F31E9A6DF665C571F354477CC93E8FF92C11444E1B58D45E9E15E7160B5FC758' -or
+              $j.randomizedIndependentOracleCases -ne 12000 -or
+              $j.selectedMutantsKilled -ne 6 -or
+              $j.candidateRegressionCasesPassed -ne 17 -or
+              $j.candidateClosedOriginalCollisions -ne $true) {
+              throw 'QA1933 owner source identity, generated oracle, or selected mutant counts not proven'
+          }
+          Get-FileHash $receipt -Algorithm SHA256
       - name: Test actual staged extension in clean unsignin Chrome
         shell: pwsh
         run: node tests/application-hosted.mjs
