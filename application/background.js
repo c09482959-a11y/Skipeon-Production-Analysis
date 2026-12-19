@@ -8706,6 +8706,7 @@ const CHATGPT_PLATFORM_FAILURE_CATALOG = Object.freeze([
     ["REQUEST_TIMEOUT", "Request timeout", "SERVICE", true]
 ]);
 
+/** @param {number} tabId */
 async function inspectConversation(tabId, expectedMessage, expansionRequest = null) {
     const results = await withPageReadDeadline(chrome.scripting.executeScript({
         target: { tabId: tabId },
@@ -8799,7 +8800,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                 return [...new Set(values)];
             };
 
-            /** @param {string} role @param {string | null | undefined} expectedNormalized */
+            /** @param {Element | null | undefined} turn @param {string} role @param {string | null | undefined} expectedNormalized */
             const bestTurnText = (turn, role, expectedNormalized) => {
                 const variants = turnVariants(turn, role);
                 if (expectedNormalized) {
