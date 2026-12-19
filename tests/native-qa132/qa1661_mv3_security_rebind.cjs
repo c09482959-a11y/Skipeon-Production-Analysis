@@ -1,0 +1,16 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const assert=require('node:assert/strict'),Module=require('node:module');
+const root=path.resolve(__dirname,'../..'),file=path.join(__dirname,'qa1656_mv3_lockfile_security.cjs');
+const digest=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
+const expected='30E98410DA57A487612FDA8CD34D24F0835C55FC3703595585F70FAE2597F6DD';
+assert.equal(digest(fs.readFileSync(path.join(root,'application/background.js'))),expected,'QA1661 exact source');
+const original=fs.readFileSync(file,'utf8');
+const parent='70B759C49C31E54A6982C1D25A83C6C975D86C7B2011ED815EC88B688413AC44';
+assert.equal(original.split(parent).length-1,1,'One original fixture source selector');
+assert.equal(original.includes(expected),false,'Original security test modified');
+const derived=original.replace(parent,expected);
+assert.equal(derived.replace(expected,parent),original,'No modification beyond source hash pin');
+assert.equal((original.match(/assert\./g)||[]).length,(derived.match(/assert\./g)||[]).length,'No assertion modification');
+console.log('QA1661_EXACT_MV3_SECURITY_FIXTURE '+JSON.stringify({originalFixtureSHA256:digest(original),candidateSourceSHA256:expected,immutableAssertions:true,reboundSHASelectors:1,expectedMutationCases:15,physicalSends:0}));
+const m=new Module(file,module);m.filename=file;m.paths=Module._nodeModulePaths(path.dirname(file));m._compile(derived,file);

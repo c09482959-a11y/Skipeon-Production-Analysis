@@ -13059,8 +13059,9 @@ async function exactReadyPostwriteOwner(next, stillOwned) {
         if (typeof chrome === 'undefined' || !chrome?.storage?.local?.get ||
             !chrome?.storage?.session?.get || !stillOwned()) return false;
         const keys=[AUTOMATION_STATE_KEY,AUTOMATION_EPOCH_KEY,
-            AUTOMATION_STOP_KEY,'skipeonStopPriorityIntentV1'];
+            AUTOMATION_STOP_KEY,'skipeonStopPriorityIntentV1','isRunning'];
         const validLocal=control => Boolean(control &&
+            control.isRunning===true &&
             control[AUTOMATION_STOP_KEY]===false &&
             Object.hasOwn(control,'skipeonStopPriorityIntentV1') &&
             control.skipeonStopPriorityIntentV1===null &&
