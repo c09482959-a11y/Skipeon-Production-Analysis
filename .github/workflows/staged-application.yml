@@ -22,6 +22,7 @@ on:
       - "tests/native-qa1861/**"
       - "tests/native-qa1869/**"
       - "tests/native-qa1903/**"
+      - "tests/native-qa1913/**"
       - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
@@ -74,6 +75,26 @@ jobs:
               throw 'QA1903 synthetic profile, source, popup or Chrome ownership not proven'
           }
           Get-FileHash (Join-Path $env:SKIPEON_QA1896_DIR 'NATIVE_UI_RECEIPT.json') -Algorithm SHA256
+      - name: QA1913 real Chrome verify reviewed paused queue, durable Manual Stop and session Stop fence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:SKIPEON_QA1896_CFT = $env:CHROME_BIN
+          $env:SKIPEON_QA1896_APP = Join-Path (Get-Location).Path 'application'
+          $env:SKIPEON_QA1896_DIR = Join-Path $env:RUNNER_TEMP 'skipeon-qa1913-hosted'
+          New-Item -ItemType Directory -Path $env:SKIPEON_QA1896_DIR -Force | Out-Null
+          node tests/native-qa1913/qa1913_native_three_stop_fences.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'QA1913 exact native Chrome Stop/review qualification failed' }
+          $receipt = Get-Content (Join-Path $env:SKIPEON_QA1896_DIR 'QA1913_CHROME_STOP_HOLD.json') -Raw | ConvertFrom-Json
+          if ($receipt.sourceSHA256 -ne 'BF2C1A1719BFA15DA86A2ED9DC14996789147563FBCDABFBF63A76E007BB5727' -or
+              $receipt.QA1913NegativeNativeStorage.firstHold -ne $true -or
+              $receipt.QA1913NegativeNativeStorage.stopHold -ne $true -or
+              $receipt.QA1913NegativeNativeStorage.sessionFenceHold -ne $true -or
+              $receipt.QA1913UnsafeChatTargetsCreated -ne 0 -or
+              $receipt.liveSendCount -ne 0) {
+              throw 'QA1913 actual MV3 worker failed Stop/review/session fence proof'
+          }
+          Get-FileHash (Join-Path $env:SKIPEON_QA1896_DIR 'QA1913_CHROME_STOP_HOLD.json') -Algorithm SHA256
       - name: Test actual staged extension in clean unsignin Chrome
         shell: pwsh
         run: node tests/application-hosted.mjs
