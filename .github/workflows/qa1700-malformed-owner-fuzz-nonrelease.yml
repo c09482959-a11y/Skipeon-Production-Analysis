@@ -25,7 +25,7 @@ jobs:
           if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne 'DBC5053728B7323CFC8C580349892FB093835D4360C1C527B048D9536CFFDDAC'){throw 'Wrong source'}
           if((Get-FileHash tests/g16/ORIGINAL/queue_regression_tests.js -Algorithm SHA256).Hash -ne 'D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D'){throw 'Original frozen G16 modified'}
           if((Get-FileHash tests/g16/ADAPTED/queue_regression_tests.js -Algorithm SHA256).Hash -ne '9372478DC7999E7C6FB0A4E89CE1A02F49DF8EEE1E4EA99E9C99B7AD449A995C'){throw 'Adapted frozen G16 modified'}
-          node -e "const fs=require('node:fs'),cp=require('node:child_process');fs.writeFileSync('qa1695_parent_background.js',cp.execFileSync('git',['show','b56528d21c57f0132325db24e69013b0e00ed672:application/background.js']));"
+          node -e "const fs=require('node:fs'),cp=require('node:child_process');fs.writeFileSync('qa1695_parent_background.js',cp.execFileSync('git',['show','b56528d21c57f0132325db24e69013b0e00ed672:application/background.js'],{maxBuffer:4*1024*1024}));"
           if($LASTEXITCODE -ne 0){throw 'Original immutable source cannot be proven'}
           node tests/native-qa132/qa1700_exact_owner_typed_guard_equivalence_8278.cjs qa1695_parent_background.js application/background.js
           if($LASTEXITCODE -ne 0){throw 'Typed strict owner predicates changed original semantics, invalidated frozen source or malformed state safety'}
