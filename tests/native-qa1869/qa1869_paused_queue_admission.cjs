@@ -3,7 +3,7 @@ const fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),
 const srcPath=process.argv[2],outPath=process.argv[3];
 const file=fs.readFileSync(srcPath);
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-const expectedHash='0887461204465E872AEEA8A2DF5B15A122B5F29F3296D8CFE63DE101E2B41F34';
+const expectedHash='0826380CC38FAF2BC7FBCCC3DF9AEEECB34E00C8D5259373E6D8ED8A2D35B391';
 assert.equal(sha(file),expectedHash);
 const src=file.toString('utf8').replace(/\r\n/g,'\n');
 function exactBetween(from,to){const a=src.indexOf(from);assert(a>=0,from);const b=src.indexOf(to,a+from.length);assert(b>a,to);return src.slice(a,b);}

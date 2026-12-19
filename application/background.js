@@ -4910,6 +4910,7 @@ async function dispatchEvidenceDigest(prompt) {
     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(prompt));
     return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
 }
+/** @param {(code: string) => void} [note] */
 async function storeDispatchEvidence(request,sender,note=()=>{}) {
     /** @param {string} code */
     const reject=code=>{note(code);return false;};
@@ -10000,7 +10001,7 @@ function eligibleArchivedNewChatOccurrence(state, item) {
         !Array.isArray(item.sourceUserTurnKeysBefore) ||
         item.sourceUserTurnKeysBefore.length !==
             item.sourceUserCountBefore ||
-        item.sourceUserTurnKeysBefore.some((key) =>
+        item.sourceUserTurnKeysBefore.some(/** @param {unknown} key */ (key) =>
             typeof key !== 'string' || !key) ||
         !Number.isFinite(item.sourceTabAdoptedAt) ||
         !Number.isFinite(item.sourceClickIntentAt) ||
@@ -14524,7 +14525,7 @@ function adoptSubmissionIdentityBaseline(state, snapshot) {
             ? snapshot.userTurnKeys.filter(Boolean)
             : [];
     const ordinals = Array.isArray(snapshot.userTurnOrdinals)
-        ? snapshot.userTurnOrdinals.filter((value) => Number.isInteger(value))
+        ? snapshot.userTurnOrdinals.filter(/** @param {number} value */ (value) => Number.isInteger(value))
         : [];
     state.maxUserTurnOrdinalBefore =
         ordinals.length ? Math.max(...ordinals) : null;

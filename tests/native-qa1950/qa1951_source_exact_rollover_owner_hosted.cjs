@@ -5,7 +5,7 @@ const oldBytes=fs.readFileSync(oldFile),newBytes=fs.readFileSync(newFile),a=oldB
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 const begin='function rolloverExactOwnerFence(state) {',end='// Shared exact-owner commit-before-publish';
 assert.equal(sha(extract(a)),'197D4902F750079325700E44A489E1A4DD49D0625CB9E9D26113D0D133979A14','Previous exact rollover owner code mismatch');
-assert.equal(sha(newBytes),'0887461204465E872AEEA8A2DF5B15A122B5F29F3296D8CFE63DE101E2B41F34');
+assert.equal(sha(newBytes),'0826380CC38FAF2BC7FBCCC3DF9AEEECB34E00C8D5259373E6D8ED8A2D35B391');
 function extract(s){assert.equal(s.split(begin).length,2);const i=s.indexOf(begin),j=s.indexOf(end,i);assert.ok(j>i);return s.slice(i,j);}
 const old=extract(a),patched=extract(b);
 assert.equal(sha(extract(b)),'1E185F331F77C6577A4AD821B7D18F2E0F4120AE6E00E7B85FB7BAF29493E9EA','New exact rollover owner function mismatch');
