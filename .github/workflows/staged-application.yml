@@ -25,6 +25,7 @@ on:
       - "tests/native-qa1913/**"
       - "tests/native-qa1924/**"
       - "tests/native-qa1933/**"
+      - "tests/native-qa1945/**"
       - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
@@ -135,6 +136,22 @@ jobs:
               $j.candidateRegressionCasesPassed -ne 17 -or
               $j.candidateClosedOriginalCollisions -ne $true) {
               throw 'QA1933 owner source identity, generated oracle, or selected mutant counts not proven'
+          }
+          Get-FileHash $receipt -Algorithm SHA256
+      - name: QA1945 exact-source postwrite Stop and stale-owner fault injection
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $receipt = Join-Path $env:RUNNER_TEMP 'skipeon-qa1945-postwrite-fault-evidence.json'
+          node tests/native-qa1945/qa1945_source_exact_postwrite_faults.cjs application/background.js $receipt
+          if ($LASTEXITCODE -ne 0) { throw 'QA1945 exact-source postwrite fault injection did not qualify' }
+          $j = Get-Content $receipt -Raw | ConvertFrom-Json
+          if ($j.sourceSHA256 -ne 'F31E9A6DF665C571F354477CC93E8FF92C11444E1B58D45E9E15E7160B5FC758' -or
+              $j.targetedPassed -ne 25 -or $j.targetedChecks -ne 25 -or
+              $j.randomGeneratedCases -ne 2400 -or
+              $j.selectedMutantsKilled -ne 7 -or $j.selectedMutantsMissed -ne 0 -or
+              $j.physicalSends -ne 0 -or $j.userChromeUsed -ne $false) {
+              throw 'QA1945 postwrite Stop, epoch, queue, receipt, mutation or source identity incomplete'
           }
           Get-FileHash $receipt -Algorithm SHA256
       - name: Test actual staged extension in clean unsignin Chrome
