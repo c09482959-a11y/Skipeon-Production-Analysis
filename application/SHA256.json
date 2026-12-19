@@ -22,5 +22,5 @@
   "productionCanAutoDeploy": false,
   "authenticatedSendsCredited": 0,
   "kind": "QA1072_EXACT_STAGE_APPLICATION_SOURCE",
-  "predecessorExactSourceCandidate": "QA1760_ARCHIVED_FIRST_SEND_OBSERVATION_TYPES_RESEARCH"
+  "predecessorExactSourceCandidate": "QA1767_TYPED_TRANSACTION_DOM_OWNER_NONRELEASE"
 }
