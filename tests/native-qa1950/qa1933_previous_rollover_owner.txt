@@ -1,0 +1,12 @@
+function rolloverExactOwnerFence(state) {
+    if (!state || !state.conversationRollover) return () => false;
+    const stillOwner = recoveryOwnerFence(state);
+    const originalRollover = state.conversationRollover;
+    const originalValue = JSON.stringify(originalRollover);
+    return () =>
+        stillOwner() &&
+        state.conversationRollover === originalRollover &&
+        JSON.stringify(state.conversationRollover) === originalValue;
+}
+
+// Shared exact-owner commit-before-publish

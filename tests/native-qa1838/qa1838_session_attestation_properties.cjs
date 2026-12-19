@@ -2,7 +2,7 @@
 const fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),assert=require('node:assert/strict');
 const file=process.argv[2],receiptPath=process.argv[3],bytes=fs.readFileSync(file);
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-const sourceHash='F31E9A6DF665C571F354477CC93E8FF92C11444E1B58D45E9E15E7160B5FC758';
+const sourceHash='0887461204465E872AEEA8A2DF5B15A122B5F29F3296D8CFE63DE101E2B41F34';
 assert.equal(sha(bytes),sourceHash);
 const original=bytes.toString('utf8').replace(/\r\n/g,'\n');
 const from=original.indexOf('const SELF_REPAIR_SESSION_TAB_KEY = '),

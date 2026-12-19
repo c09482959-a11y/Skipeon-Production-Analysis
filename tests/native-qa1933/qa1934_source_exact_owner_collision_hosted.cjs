@@ -15,7 +15,7 @@ function create(c){return vm.runInNewContext(c+'\nsameDurableBindingOwner;',{}, 
 const old=create(original),now=create(patch);
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 assert.equal(sha(original),'CAB42EFB11F582BD3063625BD01C52132D43583A1CB671968C9452FBE4B44E40','Frozen baseline comparator drift');
-assert.equal(sha(fs.readFileSync(newPath)),'F31E9A6DF665C571F354477CC93E8FF92C11444E1B58D45E9E15E7160B5FC758','QA1933 candidate source drift');
+assert.equal(sha(fs.readFileSync(newPath)),'0887461204465E872AEEA8A2DF5B15A122B5F29F3296D8CFE63DE101E2B41F34','QA1933 candidate source drift');
 const I=new Set(),ignoreTab=new Set(['tabId']);
 const samples=[
  {name:'undefined_vs_null',a:{runEpoch:'e',lastAttemptOutcome:undefined},b:{runEpoch:'e',lastAttemptOutcome:null},expected:false},

@@ -3,7 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const [path,output]=process.argv.slice(2);
 const text=fs.readFileSync(path,'utf8');
 const digest=s=>crypto.createHash('sha256').update(s).digest('hex').toUpperCase();
-assert.equal(digest(fs.readFileSync(path)),'F31E9A6DF665C571F354477CC93E8FF92C11444E1B58D45E9E15E7160B5FC758');
+assert.equal(digest(fs.readFileSync(path)),'0887461204465E872AEEA8A2DF5B15A122B5F29F3296D8CFE63DE101E2B41F34');
 function section(begin,end){
  assert.equal(text.split(begin).length,begin.startsWith('function sameDurableSerializedOwners')?3:2,'expected source definition count '+begin);
  const a=text.indexOf(begin),b=text.indexOf(end,a+begin.length);

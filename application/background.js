@@ -11988,13 +11988,55 @@ function rolloverExactOwnerFence(state) {
     if (!state || !state.conversationRollover) return () => false;
     const stillOwner = recoveryOwnerFence(state);
     const originalRollover = state.conversationRollover;
-    const originalValue = JSON.stringify(originalRollover);
-    return () =>
-        stillOwner() &&
-        state.conversationRollover === originalRollover &&
-        JSON.stringify(state.conversationRollover) === originalValue;
+    let originalSnapshot;
+    try {
+        // Chrome persisted state is plain structured data. Retain its exact
+        // values, including keys discarded by JSON.stringify; invalid
+        // or uncloneable owner metadata is never publication authority.
+        originalSnapshot = structuredClone(originalRollover);
+    } catch {
+        return () => false;
+    }
+    /** @param {unknown} left @param {unknown} right @returns {boolean} */
+    const sameSnapshot = (left, right) => {
+        if (typeof left === 'number' || typeof right === 'number')
+            return typeof left === 'number' && typeof right === 'number' &&
+                Number.isFinite(left) && Number.isFinite(right) &&
+                Object.is(left, right);
+        if (left === null || right === null) return left === right;
+        if (typeof left !== typeof right) return false;
+        if (typeof left === 'string' || typeof left === 'boolean')
+            return left === right;
+        if (typeof left !== 'object' || typeof right !== 'object')
+            return false;
+        const isArray = Array.isArray(left);
+        if (isArray !== Array.isArray(right)) return false;
+        if (!isArray &&
+            (Object.prototype.toString.call(left) !== '[object Object]' ||
+             Object.prototype.toString.call(right) !== '[object Object]'))
+            return false;
+        if (isArray && Array.isArray(left) && Array.isArray(right) &&
+            left.length !== right.length) return false;
+        const keys = Reflect.ownKeys(left);
+        if (keys.length !== Reflect.ownKeys(right).length) return false;
+        const a = /** @type {Record<string, unknown>} */ (left);
+        const b = /** @type {Record<string, unknown>} */ (right);
+        for (const key of keys)
+            if (typeof key !== 'string' || !Object.hasOwn(b, key) ||
+                !sameSnapshot(a[key], b[key])) return false;
+        return true;
+    };
+    return () => {
+        try {
+            return stillOwner() &&
+                state.conversationRollover === originalRollover &&
+                sameSnapshot(state.conversationRollover, originalSnapshot);
+        } catch {
+            // Malformed, cyclic or throwing data cannot own a rollover.
+            return false;
+        }
+    };
 }
-
 // Shared exact-owner commit-before-publish for all rollover recovery paths.
 async function persistOwnedRolloverTransition(state,next) {
     if (!state || !next || next.status!=='RUNNING' ||
