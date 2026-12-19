@@ -150,3 +150,4 @@ tests/prototypes/qa1579_exact_unwired_boundary.cjs text eol=lf
 tests/native-qa132/qa1592_exact_type_only_source_parity.cjs text eol=lf
 tests/native-qa132/qa1603-hosted.cjs text eol=lf
 tests/native-qa132/qa1599-hosted.cjs text eol=lf
+tests/qa1670-parent-background.js -text
