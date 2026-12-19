@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qualification/qa1825-rollover-render-property-tests-nonrelease-20261219]
+    branches: [main, qualification/qa1829-durable-owner-property-mutation-nonrelease-20261219]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
@@ -15,6 +15,7 @@ on:
       - "tests/native-qa1759/**"
       - "tests/native-qa1812/**"
       - "tests/native-qa1824/**"
+      - "tests/native-qa1828/**"
       - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
@@ -176,3 +177,9 @@ jobs:
           node --check tests/native-qa1824/qa1824_source_bound_rollover_render_property.cjs
           node tests/native-qa1824/qa1824_source_bound_rollover_render_property.cjs application/background.js tests/native-qa1824/qa1824_hosted_result.json
           Get-FileHash -Algorithm SHA256 tests/native-qa1824/qa1824_hosted_result.json
+      - name: Source-exact 14529 durable owner structural properties and 9 selected mutants
+        shell: pwsh
+        run: |
+          node --check tests/native-qa1828/qa1828_source_exact_durable_owner_property.cjs
+          node tests/native-qa1828/qa1828_source_exact_durable_owner_property.cjs application/background.js tests/native-qa1828/qa1828_hosted_result.json
+          Get-FileHash -Algorithm SHA256 tests/native-qa1828/qa1828_hosted_result.json
