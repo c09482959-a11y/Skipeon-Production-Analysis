@@ -1328,6 +1328,7 @@ async function yieldAtUpdateBoundary(snapshot) {
 // Adapter is internal; no runtime-message route exposes update authority.
 // The caller must supply a locally enrolled directory and an authenticated
 // abort-proof reader. No marker or generic diagnostic file enrolls authority.
+/** @param {string} workerVersion */
 function createControllerUpdateHandshake(transport,library,workerVersion) {
     if(!transport||typeof transport.readDirectory!=='function'||typeof transport.readAbortProof!=='function'||
         !library||typeof library.createHandshake!=='function'||typeof workerVersion!=='string') throw Error('UPDATE_TRANSPORT_NOT_ENROLLED');
@@ -1454,6 +1455,7 @@ async function productionUpdateTick() {
     return productionUpdatePending;
 }
 
+/** @param {unknown} running */
 function durableStateFingerprint(state, running) {
     // Compare exact full canonical payload. The writer's timestamp is the
     // only intentionally ignored field; no queue, receipt or owner fields
@@ -1593,6 +1595,7 @@ function recordDevelopmentPageTrace(candidate, result) {
             result.metrics || null);
     }
 }
+/** @param {string} code @param {string} disposition */
 function recordDevelopmentTurnEvent(candidate, code, disposition, metrics = null) {
     if (!candidate || candidate.developmentDiagnosticsEnabled !== true ||
         typeof candidate.runEpoch !== 'string' ||
@@ -3798,6 +3801,7 @@ const REPAIRABLE_PRECLICK_STAGE_KINDS = new Set([
     'TEXT_CHANGED_BEFORE_CLICK','SEND_CONTROL_UNAVAILABLE',
     'FORM_VALIDATION_BLOCKED'
 ]);
+/** @param {string} kind */
 function observePreClickFailureWitness(next, previous, kind) {
     if (!next || !previous ||
         next.status !== 'RUNNING' || next.phase !== 'SUBMITTING' ||
@@ -4022,6 +4026,7 @@ function selfRepairChatPrompt(packet) {
         'Do not treat this prompt itself as proof any repair was completed.'
     ].join('\n');
 }
+/** @param {string} taskId @param {string} expectedPhase */
 async function selfRepairDurableChange(taskId, expectedPhase, update) {
     return serializedStorageMutation(async () => {
         const data = await chrome.storage.local.get([
@@ -4487,6 +4492,7 @@ function ackPathScope(s) {
     return {epoch:s.runEpoch,tabId:s.tabId,target:s.targetUrl,token:s.dispatchObservationToken,
         intentAt:s.dispatchObservationIntentAt};
 }
+/** @param {string} extensionId */
 function ackPathSenderMatches(scope,sender,extensionId) {
     return Boolean(scope && sender && sender.id===extensionId && sender.frameId===0 &&
         sender.origin==='https://chatgpt.com' && sender.url===scope.target &&
@@ -4496,6 +4502,7 @@ function ackPathSenderMatches(scope,sender,extensionId) {
         typeof sender.documentId==='string' && sender.documentId.length>0 && sender.documentId.length<=128 &&
         (!sender.documentLifecycle || sender.documentLifecycle==='active'));
 }
+/** @param {string} code @param {number} now */
 function ackPathNextRecord(prior,scope,code,now) {
     const same=prior && ['epoch','tabId','target','token','intentAt'].every(k=>prior[k]===scope[k]);
     const events=same && Array.isArray(prior.events)?prior.events.filter(e=>e && ACK_PATH_CODES.has(e.code) && Number.isSafeInteger(e.at)).slice(-31):[];
@@ -4820,6 +4827,7 @@ async function captureLiveDiagnosticChanges(changes) {
 /** @type {Promise<unknown> | null} */
 let liveDiagnosticPending=null;
 let liveDiagnosticDirty=false;
+/** @type {{status: string, attemptedAt?: number, lastSuccessfulWriteAt?: number | null}} */
 let liveDiagnosticLastResult={status:'NOT_RUN'};
 function liveDiagnosticTick() {
     liveDiagnosticDirty=true;
@@ -4851,6 +4859,11 @@ function liveDiagnosticTick() {
 }
 
 // Read-only classification; no relaxation of the acceptance validators.
+/**
+ * @param {boolean} epochMatches
+ * @param {boolean} stopped
+ * @param {number} at
+ */
 function diagnosticReceiptBindingReason(r,s,epochMatches,stopped,validator,at) {
     if (r == null) return 'ABSENT';
     if (stopped) return 'STOP_LATCHED';
@@ -6091,6 +6104,12 @@ async function startSequence(request) {
 
 // Audit only the control origin reported by Chrome; never imply that a
 // popup-context receipt proves the identity of a particular human.
+/**
+ * @param {string} action
+ * @param {string | null} source
+ * @param {number} pendingCount
+ * @param {number} at
+ */
 function appendLifecycleControlReceipt(state, action, source, pendingCount, at) {
     if (!state) return;
     const previous = Array.isArray(state.lifecycleControlReceipts)
@@ -10345,6 +10364,7 @@ function productionRendererHeartbeat() {
     const fullNotice=Array.from(document.querySelectorAll('main div, main p, main span, [role="alert"], [role="status"]')).some(n=>visible(n)&&!n.closest(excluded)&&!n.querySelector(excluded)&&warning.test(String(n.innerText||n.textContent||'').replace(/\s+/g,' ').trim()));
     return {href:location.href,busy,composerReady,fullNotice,signature:[assistants.length,text.length,hash>>>0,content?.querySelectorAll('img,video,canvas,svg').length||0].join(':'),heap:m?{usedBytes:m.usedJSHeapSize,limitBytes:m.jsHeapSizeLimit}:null};
 }
+/** @param {number} now */
 function productionHealthUpdate(h,sample,now,cfg=PRODUCTION_HEALTH_DEFAULTS) {
     if(sample.documentId&&h.documentId&&sample.documentId!==h.documentId) {
         h.highSince=null;h.criticalSince=null;h.progressAt=now;h.signature=null;h.completedUnderPressure=false;h.busy=false;
