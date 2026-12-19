@@ -32,8 +32,8 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Candidate syntax failed'}
           node tests/native-qa132/qa1687_exact_reversible_source_proof.cjs
           if($LASTEXITCODE -ne 0){throw 'Exact owner source, provenance or frozen G16 binding failed'}
-          node tests/native-qa132/qa1687_owner_stop_negative_26.cjs
-          if($LASTEXITCODE -ne 0){throw 'Malformed owner 11-case source-bound red-green matrix failed'}
+          node tests/native-qa132/qa1687_owner_stop_negative_26.cjs application/background.js tests/g16/ORIGINAL/queue_regression_tests.js tests/g16/ADAPTED/queue_regression_tests.js
+          if($LASTEXITCODE -ne 0){throw 'Exact-source current-owner and Stop 26-case negative qualification failed'}
           node --check application/popup.js
           if($LASTEXITCODE -ne 0){throw 'QA1687 popup syntax failed'}
           node tests/native-qa132/qa1687_popup_original_stop_proof.cjs
