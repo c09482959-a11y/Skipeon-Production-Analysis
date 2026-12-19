@@ -373,6 +373,10 @@ jobs:
             throw 'Frozen parent must independently reproduce exact two queue-tail races'
           }
           Write-Output ('QA1670_FROZEN_PARENT_EXPECTED_RED '+$report.cases+' cases, '+$report.passed+' passed, exact two queue-tail races reproduced')
+          # A deliberately failing child is an expected negative test only AFTER
+          # the exact two-case proof above. Do not let its exit code leak into
+          # GitHub's PowerShell wrapper and misclassify the verified RED as FAIL.
+          $global:LASTEXITCODE=0
       - name: Prove all 25 cases using actual corrected busy READY and both real durable Stop-store guards
         shell: pwsh
         run: |
