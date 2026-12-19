@@ -15109,8 +15109,35 @@ async function clickOrConfirmSubmission(state, options = {}) {
                     'skipeonSelfRemediationTaskV1',
                     'automationState'
                 ]);
-                const maintenance = control.skipeonSelfRemediationTaskV1;
-                const canonical = control.automationState;
+                // Runtime values remain untrusted Chrome storage; every
+                // dispatch-authorization predicate below still validates
+                // ownership, epoch, queue, Stop, and physical Send intent.
+                /**
+                 * @typedef {{
+                 *   id?: string, tabId?: number, phase?: string,
+                 *   packet?: {incidentCode: string}
+                 * }} StoredPreclickMaintenance
+                 * @typedef {{
+                 *   runEpoch?: string, tabId?: number, targetUrl?: string,
+                 *   status?: string, phase?: string,
+                 *   submissionClickLatchedAt?: number | null,
+                 *   dispatchObservationToken?: string | null,
+                 *   dispatchObservationIntentAt?: number | null,
+                 *   currentMessage?: string | null, queue?: string[],
+                 *   userCountBefore?: number, userTurnKeysBefore?: string[],
+                 *   safetyHold?: {kind: string, runEpoch: string} | null,
+                 *   preSendStage?: {runEpoch: string, sourceTabId: number, kind: string} | null,
+                 *   preClickFailureWitness?: {count: number, kind: string} | null,
+                 *   sendAttempt?: number, conversationRollover?: unknown,
+                 *   rolloverDiagnostic?: {kind: string} | null
+                 * }} StoredPreclickCanonical
+                 */
+                const maintenance =
+                    /** @type {StoredPreclickMaintenance | null} */
+                    (control.skipeonSelfRemediationTaskV1);
+                const canonical =
+                    /** @type {StoredPreclickCanonical | null} */
+                    (control.automationState);
                 receiptScopeVerified=Boolean(receiptPromptDigest && canonical &&
                     control.automationUserStop!==true && control.automationRunEpoch===expectedRunEpoch &&
                     canonical.runEpoch===expectedRunEpoch && canonical.tabId===receiptTabId &&
@@ -15183,6 +15210,9 @@ async function clickOrConfirmSubmission(state, options = {}) {
                       maintenance.tabId !== selfRepairTabId ||
                       maintenance.phase !== 'SEND_RESERVED' ||
                       !maintenance.packet ||
+                      // Null canonical ownership already implies no safe
+                      // rollover; make the fail-closed check explicit.
+                      !canonical ||
                       !quietRollover ||
                       !(quietPreclick ||
                         (maintenance.packet.incidentCode === 'UNOBTAINABLE_FIRST_SEND_PROOF'
