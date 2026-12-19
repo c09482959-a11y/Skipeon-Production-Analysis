@@ -1642,6 +1642,7 @@ function recordDevelopmentTurnEvent(candidate, code, disposition, metrics = null
         ? candidate.currentMessage.length :
         (candidate.queue && typeof candidate.queue[0] === 'string'
             ? candidate.queue[0].length : 0);
+    /** @param {string} key */
     const safeMs = key => metrics && Number.isFinite(metrics[key]) &&
         metrics[key] >= 0 ? Math.min(120000, Math.floor(metrics[key])) : null;
     const record = {
@@ -2708,6 +2709,7 @@ function reconcileObservedChatTarget(state, observedUrl, verifiedPromotion = fal
 // release a Send latch, authorize a queue shift, or prove a response complete.
 
 /** @param {string} owner */
+/** @param {string} owner */
 async function withPageReadDeadline(promise, owner, deadlineMs = 20000) {
     let deadlineTimer;
     try {
@@ -2738,6 +2740,7 @@ async function lightweightTabReadiness(tabId) {
     const results = await withPageReadDeadline(chrome.scripting.executeScript({
         target: { tabId: tabId },
         func: () => {
+            /** @param {Element | null} element */
             const isVisible = (element) => {
                 if (!element) return false;
                 const style = window.getComputedStyle(element);
@@ -3570,6 +3573,7 @@ function developmentLogBody(state, eventItems, kind) {
         'COMPOSER_FOUND','TEXT_INSERTED','COMPOSER_VERIFIED',
         'SEND_READY','SEND_DISPATCHED','USER_TURN_OBSERVED'
     ]);
+    /** @param {number} value */
     const safeInt = (value, upper = Number.MAX_SAFE_INTEGER) =>
         Number.isSafeInteger(value) && value >= 0 && value <= upper
             ? value : null;
@@ -5005,6 +5009,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         // A legacy evidence writer may commit then reject its Promise.
         // Still attempt the independent, owner-fenced, one-use native
         // report in every outcome. This never grants a Send or credit.
+        /** @param {boolean} legacyOK */
         const recordAndRespond=async legacyOK=>{
             try { await QA132_NATIVE_OCCURRENCE.recordNativeBoundaryCAS(
                 request.receipt,sender); } catch { /* The secondary native report cannot override the legacy response or authorize Send. */ }
@@ -5025,6 +5030,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         let reason='ACK_STORAGE_UNAVAILABLE';
         const receipt=request.receipt;
         const scope=receipt && {epoch:receipt.epoch,tabId:receipt.tabId,target:receipt.target,token:receipt.token,intentAt:receipt.intentAt};
+        /** @param {boolean} ok */
         const finish=ok=>{
             if(ackPathSenderMatches(scope,sender,chrome.runtime.id)) void appendAckPathDiagnostic(scope,reason);
             sendResponse({ok:ok===true,reason});
@@ -5598,6 +5604,7 @@ async function startSequence(request) {
     let preflightPriorityNonce=null;
     // Stable semantic cancellation type: no correctness decision depends
     // on future diagnostic error-message wording.
+    /** @param {string} reason */
     const stopAdmissionCancellation = (reason) => {
         const failure = new Error(reason);
         failure.skipeonStopAdmissionCancelled = true;
@@ -8206,9 +8213,11 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
     const results = await withPageReadDeadline(chrome.scripting.executeScript({
         target: { tabId: tabId },
         func: (expected, failureCatalog, expansion) => {
+            /** @param {unknown} value */
             const normalize = (value) =>
                 String(value || '').replace(/\s+/g, ' ').trim();
 
+            /** @param {Element | null} element */
             const isVisible = (element) => {
                 if (!element) return false;
                 const style = window.getComputedStyle(element);
@@ -8224,6 +8233,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
             /** @param {string} role */
             const speakerLabel = (role) =>
                 role === 'user' ? 'You said:' : 'ChatGPT said:';
+            /** @param {Element | null} heading */
             const isSpeakerHeading = (heading) => Boolean(
                 heading && (!heading.closest || !heading.closest(
                     '.markdown, [data-testid="message-content"], ' +
@@ -10430,6 +10440,7 @@ function productionResetRecovery(next) {
         // Archive only bounded, schema-shaped identity/provenance; raw prompt,
         // DOM text, user URL and opaque prior fields must never be retained.
         // Retired receipts never carry dispatch or replay authority.
+        /** @param {unknown} value */
         const validOccurrence=value=>typeof value==='string' &&
             /^[A-Za-z0-9_-]{1,72}\/[0-9]{1,14}\/[0-9]{1,14}$/.test(value)
                 ? value : null;
@@ -10453,8 +10464,10 @@ function productionResetRecovery(next) {
             'ERROR_CANDIDATE','DEFERRED_IDLE','FOREIGN_USER_TURN_WHILE_WAITING',
             'NEW_CHAT','LEGACY'
         ]);
+        /** @param {string} value */
         const validKind=value=>knownRetiredKinds.has(value)
             ? value : 'LEGACY_UNCLASSIFIED';
+        /** @param {unknown} value */
         const validRunEpoch=value=>typeof value==='string' &&
             (/^r[0-9]{0,12}$/.test(value) ||
              /^[0-9a-fA-F]{8}-[0-9a-fA-F-]{27,40}$/.test(value))
@@ -14021,7 +14034,7 @@ function findSubmissionEvidence(state, snapshot, allowExpansion = false) {
         /^https:\/\/chatgpt\.com\/(?:c\/[^/?#]+|uc\/[0-9a-fA-F-]{36})$/.test(state.targetUrl) &&
         snapshot.href === state.targetUrl &&
         Array.isArray(state.queue) && state.queue[0] === state.currentMessage;
-    /** @param {number} index */
+    /** @param {unknown} key @param {number} index */
     const expansionEvidence = (key, index, proofKind) =>
         allowExpansion === true && heldBound &&
         index === keys.length - 1 && key === snapshot.latestUserTurnKey &&
@@ -14232,6 +14245,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
         func: async (msg, baselineUserCount, baselineUserTurnKeys, baselineMaxUserTurnOrdinal, forceEditorResync, expectedRunEpoch, expectedTargetUrl, failureCatalog, selfRepairTaskId, selfRepairTabId, prepareOnly, verifiedOnly, receiptTabId, receiptIntentAt, receiptToken) => {
             let nativeCallEntered=false;
             let nativeBoundaryPublished=false;
+            /** @param {string} kind */
             const publishNativeBoundary=(kind,method=null,nativeAt=null,preparedDigest=null)=>{
                 if (nativeBoundaryPublished || prepareOnly || !verifiedOnly || selfRepairTaskId ||
                     !receiptToken || !Number.isSafeInteger(receiptTabId) ||
@@ -14271,6 +14285,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
             // The observer marks only completed page actions. Missing
             // milestones remain NOT OBSERVED in the exported turn file.
             const diagnosticStages = [];
+            /** @param {unknown} value */
             const normalize = (value) =>
                 String(value || '').replace(/\s+/g, ' ').trim();
 
@@ -14294,6 +14309,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                 };
             }
 
+            /** @param {Element | null} element */
             const isVisible = (element) => {
                 if (!element) return false;
                 const style = window.getComputedStyle(element);
@@ -21440,9 +21456,11 @@ async function observeResponse(state) {
     const results = await withPageReadDeadline(chrome.scripting.executeScript({
         target: { tabId: state.tabId },
         func: (baselineAssistantCount, expectedMessage, submittedKey, submissionCommitted, failureCatalog, progressAssumed, baselineUserCount) => {
+            /** @param {unknown} value */
             const normalize = (value) =>
                 String(value || '').replace(/\s+/g, ' ').trim();
 
+            /** @param {Element | null} element */
             const isVisible = (element) => {
                 if (!element) return false;
                 const style = window.getComputedStyle(element);
@@ -21455,6 +21473,7 @@ async function observeResponse(state) {
                 return rect.width > 0 && rect.height > 0;
             };
 
+            /** @param {Element | null} heading */
             const isSpeakerHeading = (heading) => Boolean(
                 heading && (!heading.closest || !heading.closest(
                     '.markdown, [data-testid="message-content"], ' +
@@ -22312,6 +22331,7 @@ function waitForProductionPageMutation(maxWaitMs) {
         /** @type {number | undefined} */
         let quietTimer, burstTimer, deadlineTimer;
         let done = false;
+        /** @param {string} reason */
         const finish = reason => {
             if (done) return;
             done = true;
@@ -22483,6 +22503,7 @@ async function waitForResponse(state) {
     // cannot authorize an ERROR for the newly submitted occurrence.
     // Identical-text future failures remain uncertain rather than falsely
     // attributed; they are settled by the idle-timeout owner if unanswered.
+    /** @param {unknown} value */
     const hasNewError = (value) => Boolean(normalizeText(value)) &&
         normalizeText(value) !== normalizeText(state.errorTextBefore || '');
 
@@ -23119,6 +23140,7 @@ async function completeQueueOnce(state) {
             return false;
         }
     };
+    /** @param {unknown} value */
     const canonicalTransitionJSON = value => {
         const sort = item => Array.isArray(item) ? item.map(sort)
             : item && typeof item==='object'
