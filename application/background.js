@@ -442,6 +442,22 @@ async function terminalCredit(s,p,owner,durable,observations){
  return {next,attemptNonce:attempt.nonce,
   expectedDurableVersion:durable.version,ownerFingerprint:p.ownerFingerprint};
 }
+/**
+ * @typedef {{
+ * schema: string, runEpoch: string, occurrenceId: string,
+ * occurrenceNonce: string, attemptNonce: string,
+ * tabId: number, windowId: number, documentId: string,
+ * creationNonce: string, accountDigest: string, promptDigest: string,
+ * clickedAt: number, recordedAt: number, delivery: string,
+ * replayAllowed: boolean
+ * }} QA132NativePhysicalReport
+ * @typedef {{
+ * schema: string, stopEpoch: string | null,
+ * nativeBoundOwner?: Record<string, unknown>,
+ * physicalReports?: Record<string, QA132NativePhysicalReport>,
+ * terminalCredits?: Record<string, {userTurnKey: string}>
+ * }} QA132StoredLedgerExtension
+ */
 // QA1400: Native Chrome one-use occurrence intent RESERVATION only.
 // Real Chrome storage and the existing exclusive canonical Web Lock; a
 // successful reservation is NEVER authorization to physically Send.
@@ -511,7 +527,7 @@ async function reserveNativeCAS(state,p) {
    const account=await readBoundChatGPTSessionIdentity(
      owner.tabId,owner.runEpoch);
    if(account!==owner.accountDigest||!fence())return null;
-   const ledger=control[key];
+   const ledger=/** @type {(QA132DurableLedger & QA132StoredLedgerExtension) | null} */ (control[key]);
    if(!ledger||ledger.schema!=='SKIPEON_QA1400_NATIVE_CAS_V1'||
       ledger.runEpoch!==owner.runEpoch||
       ledger.stopEpoch!==p.stopEpoch||
@@ -713,7 +729,7 @@ async function creditNativeCAS(state,p) {
       commitTab.url!==second.physicalHref||
       (commitTab.pendingUrl&&commitTab.pendingUrl!==commitTab.url)||
       !fence())return null;
-   const ledger=control[key];
+   const ledger=/** @type {(QA132DurableLedger & QA132StoredLedgerExtension) | null} */ (control[key]);
    if(!ledger||ledger.schema!=='SKIPEON_QA1400_NATIVE_CAS_V1'||
       ledger.runEpoch!==owner.runEpoch||
       ledger.stopEpoch!==p.stopEpoch||
