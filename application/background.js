@@ -13130,6 +13130,12 @@ function readyObservationOwner(state) {
         rolloverSafeReady(state));
 }
 async function exactReadyPostwriteOwner(next, stillOwned) {
+        // Equal absent/blank durable epochs are not evidence of a running
+        // owner. Reject malformed postimages before any Chrome read.
+        if (!next || next.status !== 'RUNNING' ||
+            typeof next.runEpoch !== 'string' || !next.runEpoch ||
+            next.runEpoch !== next.runEpoch.trim() ||
+            typeof stillOwned !== 'function') return false;
         if (typeof chrome === 'undefined' || !chrome?.storage?.local?.get ||
             !chrome?.storage?.session?.get || !stillOwned()) return false;
         const keys=[AUTOMATION_STATE_KEY,AUTOMATION_EPOCH_KEY,
