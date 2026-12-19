@@ -955,10 +955,11 @@ async function creditNativeCAS(state,p) {
     // The entire persisted one-use ledger and physical report must match
     // the proposed postimage, not merely a version and attempt nonce.
     // Chrome may reorder JSON keys across storage serialization.
+    /** @param {unknown} value @returns {unknown} */
     const canonical=value=>Array.isArray(value)?value.map(canonical):
      value&&typeof value==='object'?
       Object.fromEntries(Object.keys(value).sort().map(
-       name=>[name,canonical(value[name])])):value;
+       name=>[name,canonical((/** @type {Record<string, unknown>} */ (value))[name])])):value;
     if(await hash(canonical(back[key]))!==await hash(canonical(next))||
        !fence())return null;
     // Physical report readback can race an emergency Stop, a tab takeover,
@@ -1240,6 +1241,7 @@ function updateFenceSafeBoundary(s,control) {
         r&&r.runEpoch===s.runEpoch&&r.attempt===s.sendAttempt&&
         ['INTENT_COMMITTED','CLICK_INVOKED','USER_TURN_ACCEPTED','CLICK_OUTCOME_UNCERTAIN'].includes(r.stage));
 }
+/** @param {number} generation @param {string} bindingHash */
 async function requestUpdateDrain(generation,bindingHash) {
     if(!Number.isSafeInteger(generation)||generation<=0||
         typeof bindingHash!=='string'||!/^[a-f0-9]{64}$/.test(bindingHash)) return false;
@@ -1255,9 +1257,11 @@ async function requestUpdateDrain(generation,bindingHash) {
         return true;
     });
 }
+/** @param {Record<string, unknown>} control @returns {Promise<string>} */
 async function updateCheckpointHash(control) {
+    /** @param {unknown} v @returns {unknown} */
     const canonical=v=>Array.isArray(v)?v.map(canonical):
-        v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+        v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical((/** @type {Record<string, unknown>} */ (v))[k])])):v;
     const keys=['automationState','automationRunEpoch','automationUserStop','isRunning','automationStopChangedAt',
         'messages','sequences','selectedSequence','automationVariables','skipeonRepeatContinuously',
         'skipeonDetailedDiagnostics','skipeonSelfRemediationEnabled','skipeonSelfRemediationTaskV1','successCount'];
@@ -1278,6 +1282,7 @@ async function inspectParkedUpdateFenceLocked(d,generation,bindingHash) {
             return {quiescent:false};
         return {quiescent:true,generation,bindingHash,checkpointHash:r.checkpointHash};
 }
+/** @param {number} generation @param {string} bindingHash */
 async function inspectParkedUpdateFence(generation,bindingHash) {
     return serializedStorageMutation(async()=>inspectParkedUpdateFenceLocked(await chrome.storage.local.get(null),generation,bindingHash));
 }
@@ -2601,6 +2606,7 @@ async function requireManualReview(state, reason, kind = 'AMBIGUOUS_OUTCOME') {
     return true;
 }
 
+/** @param {string | URL | null | undefined} value @returns {string | null} */
 function normalizeChatTargetUrl(value) {
     if (!value) return null;
     try {
