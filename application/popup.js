@@ -379,10 +379,31 @@ document.addEventListener('DOMContentLoaded', function () {
         return isSafePromptArray(sequence) ? sequence : null;
     }
 
+    /**
+     * Untrusted Chrome storage view used only for popup presentation.
+     * The controller, not this UI type, is responsible for Send authority.
+     * @typedef {{
+     *   status?:string, phase?:string, queue?:string[],
+     *   sourceSequence?:string[], repeatSequence?:string[],
+     *   recoveryReason?:string,repeatContinuously?:boolean,
+     *   stopResetVersion?:number,
+     *   stopHistoricalNoReplayAnchorRequiredV1?:boolean,
+     *   stopHistoricalNoReplayAnchorV1?:unknown[],
+     *   acknowledgementReviewHold?:boolean,requiresReview?:boolean,
+     *   submittedUserTurnCommitted?:boolean,submittedUserTurnKey?:string,
+     *   lastAttemptOutcome?:{kind?:string},
+     *   currentCycleUnresolved?:number,unresolvedSubmissions?:unknown[],
+     *   runUnresolvedStartCount?:number
+     * }} PopupInitialDurableState
+     */
     // Initial Sync and Listener
     chrome.storage.local.get(
         ['messages', 'sequences', 'selectedSequence', 'isRunning', 'showReviewBanner', 'automationState', 'automationUserStop'],
         function (data) {
+            // Capture the one storage readback. Every Stop, pending-Send,
+            // and saved-queue UI branch uses this same immutable view.
+            const initialState = /** @type {PopupInitialDurableState|null} */
+                (data.automationState);
             if (data.sequences && typeof data.sequences === 'object' &&
                 !Array.isArray(data.sequences))
                 savedSequences = Object.fromEntries(Object.entries(data.sequences));
@@ -398,126 +419,134 @@ document.addEventListener('DOMContentLoaded', function () {
                 data.automationUserStop !== true &&
                 (
                     data.isRunning ||
-                    (data.automationState &&
-                        data.automationState.status === 'RUNNING')
+                    (initialState &&
+                        initialState.status === 'RUNNING')
                 )
             ) {
                 messages = originalSequence(
-                    data.automationState, data.messages
+                    initialState, data.messages
                 );
                 updateSequenceDropdown(selected, false);
                 updateMessagesList();
                 toggleUI(true);
 
-                const safetyPause = safetyPausedMessage(data.automationState);
+                const safetyPause = safetyPausedMessage(initialState);
                 if (safetyPause) {
                     statusIndicator.textContent = safetyPause;
                     statusIndicator.style.background = '#fff8e1';
                     statusIndicator.style.color = '#6d4c00';
-                } else if (data.automationState && data.automationState.recoveryReason) {
+                } else if (initialState && initialState.recoveryReason) {
                     statusIndicator.textContent =
                         'Automation recovering: ' +
-                        data.automationState.recoveryReason;
+                        initialState.recoveryReason;
                     statusIndicator.style.background = '#fff8e1';
                     statusIndicator.style.color = '#6d4c00';
-                } else if (data.automationState &&
-                    data.automationState.repeatContinuously === true) {
+                } else if (initialState &&
+                    initialState.repeatContinuously === true) {
                     statusIndicator.textContent =
-                        continuousQueueStatus(data.automationState, messages.length);
+                        continuousQueueStatus(initialState, messages.length);
                     statusIndicator.style.background = '#e3f2fd';
                     statusIndicator.style.color = '#0d47a1';
                 }
-                statusIndicator.textContent += sendPipelineStatus(data.automationState);
+                statusIndicator.textContent += sendPipelineStatus(initialState);
 
             } else if (data.automationUserStop === true &&
-                data.automationState?.stopResetVersion === 4 &&
-                data.automationState?.stopHistoricalNoReplayAnchorRequiredV1 === true &&
-                Array.isArray(data.automationState?.stopHistoricalNoReplayAnchorV1)) {
+                initialState?.stopResetVersion === 4 &&
+                initialState?.stopHistoricalNoReplayAnchorRequiredV1 === true &&
+                Array.isArray(initialState?.stopHistoricalNoReplayAnchorV1)) {
                 messages = resetEditableMessages(data);
                 updateSequenceDropdown(selected, false);
                 updateMessagesList();
                 attentionReviewPending = false;
                 toggleUI(false);
-                statusIndicator.textContent = resetControllerStatus(data.automationState);
+                statusIndicator.textContent = resetControllerStatus(initialState);
                 statusIndicator.style.display = 'block';
                 statusIndicator.style.background = '#fff8e1';
                 statusIndicator.style.color = '#6d4c00';
             } else if (
-                data.automationState &&
+                initialState &&
+                typeof initialState.status === 'string' &&
                 ['STOPPED', 'ATTENTION_REQUIRED'].includes(
-                    data.automationState.status
+                    initialState.status
                 ) &&
                 (
-                    (Array.isArray(data.automationState.queue) &&
-                        data.automationState.queue.length > 0) ||
-                    (Array.isArray(data.automationState.sourceSequence) &&
-                        data.automationState.sourceSequence.length > 0) ||
-                    (Array.isArray(data.automationState.repeatSequence) &&
-                        data.automationState.repeatSequence.length > 0)
+                    (Array.isArray(initialState.queue) &&
+                        initialState.queue.length > 0) ||
+                    (Array.isArray(initialState.sourceSequence) &&
+                        initialState.sourceSequence.length > 0) ||
+                    (Array.isArray(initialState.repeatSequence) &&
+                        initialState.repeatSequence.length > 0)
                 )
             ) {
                 // Stop retains the original editable saved sequence. Pending
                 // work and ambiguous Send receipts remain in canonical state.
                 messages = originalSequence(
-                    data.automationState, data.messages
+                    initialState, data.messages
                 );
                 const recoveringOldReview =
-                    data.automationState.status === 'ATTENTION_REQUIRED' &&
-                    data.automationState.acknowledgementReviewHold !== true &&
+                    initialState.status === 'ATTENTION_REQUIRED' &&
+                    initialState.acknowledgementReviewHold !== true &&
                     data.automationUserStop !== true;
                 attentionReviewPending =
                     !recoveringOldReview &&
-                    (data.automationState.status === 'ATTENTION_REQUIRED' ||
-                    data.automationState.requiresReview === true ||
-                    Boolean(data.automationState.lastAttemptOutcome &&
+                    (initialState.status === 'ATTENTION_REQUIRED' ||
+                    initialState.requiresReview === true ||
+                    Boolean(initialState.lastAttemptOutcome &&
                         /^(UNKNOWN_|UNCERTAIN_|UNRELATED_|UNCONFIRMED_|SUBMITTED_TURN_|PRE_SUBMISSION_|UNSENT_|RESPONSE_)/.test(
-                            data.automationState.lastAttemptOutcome.kind || ''
+                            initialState.lastAttemptOutcome.kind || ''
                         )));
                 updateSequenceDropdown(selected, false);
                 updateMessagesList();
                 toggleUI(recoveringOldReview);
-                if (data.automationUserStop === true && data.automationState.acknowledgementReviewHold === true)
+                if (data.automationUserStop === true && initialState.acknowledgementReviewHold === true)
                     stopAutomationButton.style.display = 'block';
+                // Saved source/repeat sequences can exist without a queue.
+                // A missing queue must not break the Stop display.
+                const pendingCount = Array.isArray(initialState.queue)
+                    ? initialState.queue.length : 0;
                 statusIndicator.textContent = recoveringOldReview
                     ? 'Automatically recovering previous Send and resuming ' +
-                        data.automationState.queue.length + ' queued prompts.'
-                    : data.automationState.acknowledgementReviewHold === true
-                    ? stoppedReviewStatus(data.automationState)
+                        pendingCount + ' queued prompts.'
+                    : initialState.acknowledgementReviewHold === true
+                    ? stoppedReviewStatus(initialState)
                     : attentionReviewPending
                     ? 'Review required: ' +
-                        (data.automationState.recoveryReason ||
+                        (initialState.recoveryReason ||
                          'The previous send outcome is uncertain.') +
-                        ' ' + data.automationState.queue.length +
+                        ' ' + pendingCount +
                         ' prompts remain; ' + messages.length +
                         ' saved sequence commands retained.'
-                    : data.automationState.stopResetVersion === 1
+                    : initialState.stopResetVersion === 1
                     ? 'Stopped; controller reset. ' + messages.length +
                         ' saved commands retained. A manual Start runs the selected sequence again.'
-                    : 'Stopped with ' + data.automationState.queue.length +
+                    : 'Stopped with ' + pendingCount +
                         ' pending prompts. All ' + messages.length +
                         ' saved sequence commands are retained for Start.';
                 statusIndicator.style.display = 'block';
                 statusIndicator.style.background = '#fff8e1';
                 statusIndicator.style.color = '#6d4c00';
             } else if (
-                data.automationState &&
-                (data.automationState.status === 'COMPLETED_WITH_UNRESOLVED' ||
-                    (data.automationState.status === 'COMPLETED' &&
-                     Number.isSafeInteger(data.automationState.currentCycleUnresolved) &&
-                     data.automationState.currentCycleUnresolved > 0))
+                initialState &&
+                (initialState.status === 'COMPLETED_WITH_UNRESOLVED' ||
+                    (initialState.status === 'COMPLETED' &&
+                     typeof initialState.currentCycleUnresolved === 'number' &&
+                     Number.isSafeInteger(initialState.currentCycleUnresolved) &&
+                     initialState.currentCycleUnresolved > 0))
             ) {
                 messages = postRunEditableMessages(data);
                 updateSequenceDropdown(selected, false);
                 updateMessagesList();
                 toggleUI(false);
                 const unresolved =
-                    data.automationState.unresolvedSubmissions || [];
-                const inherited = Number.isInteger(
-                    data.automationState.runUnresolvedStartCount
-                ) ? data.automationState.runUnresolvedStartCount : 0;
-                const cycleUnresolved = Number.isSafeInteger(
-                    data.automationState.currentCycleUnresolved
-                ) ? data.automationState.currentCycleUnresolved : 0;
+                    initialState.unresolvedSubmissions || [];
+                const inherited = typeof initialState.runUnresolvedStartCount === 'number' &&
+                    Number.isInteger(
+                    initialState.runUnresolvedStartCount
+                ) ? initialState.runUnresolvedStartCount : 0;
+                const cycleUnresolved = typeof initialState.currentCycleUnresolved === 'number' &&
+                    Number.isSafeInteger(
+                    initialState.currentCycleUnresolved
+                ) ? initialState.currentCycleUnresolved : 0;
                 const current = Math.max(0, unresolved.length - inherited, cycleUnresolved);
                 statusIndicator.textContent =
                     'Queue processing finished with ' + current +
@@ -528,10 +557,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 statusIndicator.style.background = '#fff8e1';
                 statusIndicator.style.color = '#6d4c00';
             } else if (
-                data.automationState &&
-                data.automationState.status === 'COMPLETED' &&
-                Array.isArray(data.automationState.unresolvedSubmissions) &&
-                data.automationState.unresolvedSubmissions.length > 0
+                initialState &&
+                initialState.status === 'COMPLETED' &&
+                Array.isArray(initialState.unresolvedSubmissions) &&
+                initialState.unresolvedSubmissions.length > 0
             ) {
                 messages = postRunEditableMessages(data);
                 updateSequenceDropdown(selected, false);
@@ -539,7 +568,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 toggleUI(false);
                 statusIndicator.textContent =
                     'Current queue completed. ' +
-                    data.automationState.unresolvedSubmissions.length +
+                    initialState.unresolvedSubmissions.length +
                     ' earlier unresolved prompts remain preserved in history.';
                 statusIndicator.style.display = 'block';
                 statusIndicator.style.background = '#fff8e1';
