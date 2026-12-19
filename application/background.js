@@ -4816,6 +4816,7 @@ function projectLiveDiagnosticChanges(changes,at=Date.now()) {
         rows.push({type:'STOP_LATCH_CHANGED',at,stopped:changes[AUTOMATION_STOP_KEY].newValue===true});
     return rows;
 }
+/** @param {Record<string, unknown> | null | undefined} r */
 function sanitizeDiagnosticJournalEvent(r) {
     if(!r || typeof r!=='object') return null;
     const type=diagnosticEnum(r.type,['STATE_TRANSITION','PIPELINE','OCCURRENCE','CYCLE','NATIVE_BOUNDARY_RECORD_WRITTEN','DISPATCH_EVIDENCE_RECORD_WRITTEN','STOP_LATCH_CHANGED','DIAGNOSTICS_ENABLED']);
@@ -4832,7 +4833,7 @@ function sanitizeDiagnosticJournalEvent(r) {
     if(Object.hasOwn(r,'method')) out.method=diagnosticEnum(r.method,['SEND_BUTTON_CLICK','FORM_REQUEST_SUBMIT']);
     if(Object.hasOwn(r,'source')) out.source=diagnosticEnum(r.source,['COMMITTED_STATE_CHANGE','RETAINED_PREDECESSOR','ENABLE_BASELINE']);
     for(const k of ['before','after']) if(Object.hasOwn(r,k)){
-        const s=r[k];
+        const s=/** @type {Record<string, unknown> | null} */ (r[k] ?? null);
         if(!s || typeof s!=='object'){out[k]=null;continue;}
         /** @type {Record<string, unknown>} */
         const p={status:diagnosticEnum(s.status,['RUNNING','STOPPED','PAUSED','CANCELLED','COMPLETED','ATTENTION_REQUIRED']),
@@ -4843,9 +4844,11 @@ function sanitizeDiagnosticJournalEvent(r) {
     }
     return out;
 }
+/** @param {unknown} rows */
 function sanitizeDiagnosticJournalEvents(rows) {
     return Array.isArray(rows)?rows.map(sanitizeDiagnosticJournalEvent).filter(Boolean):[];
 }
+/** @param {Array<Record<string, unknown>>} rows */
 function appendLiveDiagnosticJournal(rows) {
     if(!rows.length) return Promise.resolve();
     const job=liveJournalChain.then(async()=>{
