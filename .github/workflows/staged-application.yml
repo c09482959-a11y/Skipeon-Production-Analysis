@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qualification/qa1858-explicit-ack-scope-types-nonrelease-20261219]
+    branches: [main, qualification/qa1863-latched-uncertain-send-hold-nonrelease-20261219]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
@@ -19,6 +19,7 @@ on:
       - "tests/native-qa1838/**"
       - "tests/native-qa1841/**"
       - "tests/native-qa1851/**"
+      - "tests/native-qa1861/**"
       - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
@@ -204,3 +205,9 @@ jobs:
           node --check tests/native-qa1851/qa1851_tab_owner_bounded.cjs
           node tests/native-qa1851/qa1851_tab_owner_bounded.cjs application/background.js tests/native-qa1851/qa1851_hosted_result.json
           Get-FileHash -Algorithm SHA256 tests/native-qa1851/qa1851_hosted_result.json
+      - name: Source-exact latched uncertain Send hold 5009 cases and 7 selected mutations
+        shell: pwsh
+        run: |
+          node --check tests/native-qa1861/qa1861_latched_hold_property.cjs
+          node tests/native-qa1861/qa1861_latched_hold_property.cjs application/background.js tests/native-qa1861/qa1861_hosted_result.json
+          Get-FileHash -Algorithm SHA256 tests/native-qa1861/qa1861_hosted_result.json
