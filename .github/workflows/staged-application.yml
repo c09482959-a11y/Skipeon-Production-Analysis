@@ -23,6 +23,7 @@ on:
       - "tests/native-qa1869/**"
       - "tests/native-qa1903/**"
       - "tests/native-qa1913/**"
+      - "tests/native-qa1924/**"
       - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
@@ -95,6 +96,30 @@ jobs:
               throw 'QA1913 actual MV3 worker failed Stop/review/session fence proof'
           }
           Get-FileHash (Join-Path $env:SKIPEON_QA1896_DIR 'QA1913_CHROME_STOP_HOLD.json') -Algorithm SHA256
+      - name: QA1924 native MV3 worker teardown preserves durable Manual Stop and uncertain Send
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:SKIPEON_QA1896_CFT = $env:CHROME_BIN
+          $env:SKIPEON_QA1896_APP = Join-Path (Get-Location).Path 'application'
+          $env:SKIPEON_QA1896_DIR = Join-Path $env:RUNNER_TEMP 'skipeon-qa1924-hosted'
+          New-Item -ItemType Directory -Path $env:SKIPEON_QA1896_DIR -Force | Out-Null
+          node tests/native-qa1924/qa1924_worker_target_stop_probe.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'QA1924 exact source native worker Stop test failed' }
+          $x = Get-Content (Join-Path $env:SKIPEON_QA1896_DIR 'QA1924_WORKER_STOP.json') -Raw | ConvertFrom-Json
+          if ($x.sourceSHA256 -ne 'BF2C1A1719BFA15DA86A2ED9DC14996789147563FBCDABFBF63A76E007BB5727' -or
+              $x.QA1924ControlledWorkerStop.status -ne 'PASS' -or
+              $x.QA1924ControlledWorkerStop.post.stop -ne $true -or
+              $x.QA1924ControlledWorkerStop.post.isRunning -eq $true -or
+              $x.QA1924ControlledWorkerStop.post.click -ne 44 -or
+              $x.QA1924ControlledWorkerStop.post.count -ne 36 -or
+              $x.QA1924ControlledWorkerStop.afterWorkerTargets.Count -ne 1 -or
+              $x.QA1924ControlledWorkerStop.initialWorkerTarget -eq $x.QA1924ControlledWorkerStop.afterWorkerTargets[0] -or
+              $x.QA1924ControlledWorkerStop.chatTargets -ne 0 -or
+              $x.liveSendCount -ne 0) {
+              throw 'QA1924 actual service-worker replacement did not preserve Stop/Send state'
+          }
+          Get-FileHash (Join-Path $env:SKIPEON_QA1896_DIR 'QA1924_WORKER_STOP.json') -Algorithm SHA256
       - name: Test actual staged extension in clean unsignin Chrome
         shell: pwsh
         run: node tests/application-hosted.mjs
