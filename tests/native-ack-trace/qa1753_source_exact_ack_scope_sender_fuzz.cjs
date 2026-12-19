@@ -7,7 +7,7 @@ const vm=require('node:vm'),assert=require('node:assert/strict');
 const stage=path.resolve(__dirname,'../..');
 const parent=stage;
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex').toUpperCase();
-const expected='92C606767AA49852CC90F42ADA3135E6D5E38668ADADDF8AC083253C877C04C5';
+const expected='C1FDE4299F7E533272978EAFFDFABCBCFC793CAF6C9656DC86E57246F5BC4238';
 const src=fs.readFileSync(path.resolve(parent,'application/background.js'));
 assert.equal(sha(src),expected);
 assert.equal(sha(fs.readFileSync(path.resolve(stage,'application/background.js'))),expected);
@@ -20,7 +20,7 @@ function cut(start,end) {
 }
 const fragments=[
  cut('function ackPathScopeMatches(', 'function ackPathScope('),
- cut('function ackPathScope(', '/** @param {string} extensionId */'),
+ cut('function ackPathScope(', 'function ackPathSenderMatches('),
  cut('function ackPathSenderMatches(', '/** @param {string} code @param {number} now */')
 ];
 const runtime=vm.runInNewContext(fragments.join('\n')+

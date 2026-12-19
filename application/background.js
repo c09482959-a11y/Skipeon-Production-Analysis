@@ -4804,6 +4804,7 @@ const ACK_PATH_CODES=new Set([
 ]);
 const ACK_PAGE_CODES=new Set([...ACK_PATH_CODES].filter(x=>x.startsWith('OBSERVER_') ||
     x.startsWith('ACK_PUBLICATION_') || x==='ACK_WITNESS_OBSERVED'));
+/** @param {{epoch:string,tabId:number,target:string,token:string,intentAt:number}} r */
 function ackPathScopeMatches(r,s) {
     return Boolean(r && s && s.status==='RUNNING' && s.phase==='SUBMITTING' &&
         s.submittedUserTurnCommitted!==true && !s.submittedUserTurnKey &&
@@ -4822,7 +4823,7 @@ function ackPathScope(s) {
     return {epoch:s.runEpoch,tabId:s.tabId,target:s.targetUrl,token:s.dispatchObservationToken,
         intentAt:s.dispatchObservationIntentAt};
 }
-/** @param {string} extensionId */
+/** @param {{target: string,tabId:number}} scope @param {string} extensionId */
 function ackPathSenderMatches(scope,sender,extensionId) {
     return Boolean(scope && sender && sender.id===extensionId && sender.frameId===0 &&
         sender.origin==='https://chatgpt.com' && sender.url===scope.target &&
@@ -5039,6 +5040,7 @@ function diagnosticPublisherProjection(r) {
 let liveJournalChain=Promise.resolve(),liveJournalFailure=false;
 /** @param {unknown} x @returns {number | null} */
 const diagnosticInt=x=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0?x:null;
+/** @param {readonly string[]} values */
 const diagnosticEnum=(x,values)=>values.includes(x)?x:null;
 function diagnosticStateProjection(s) {
     if(!s || typeof s!=='object') return null;
@@ -8127,6 +8129,7 @@ async function resolveTargetTab(state) {
     // One canonical comparison for both receipted replacement and live-tab
     // rebinding. Future durable occurrence fields are compared by default;
     // only each caller's explicitly authorized binding metadata is omitted.
+    /** @param {Set<string>} ignored */
     const sameDurableBindingOwner = (stored, current, ignored) => {
         if (!stored || !current ||
             typeof stored !== 'object' || typeof current !== 'object' ||
