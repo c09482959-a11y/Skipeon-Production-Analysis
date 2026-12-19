@@ -4820,11 +4820,13 @@ function sanitizeDiagnosticJournalEvent(r) {
     if(!r || typeof r!=='object') return null;
     const type=diagnosticEnum(r.type,['STATE_TRANSITION','PIPELINE','OCCURRENCE','CYCLE','NATIVE_BOUNDARY_RECORD_WRITTEN','DISPATCH_EVIDENCE_RECORD_WRITTEN','STOP_LATCH_CHANGED','DIAGNOSTICS_ENABLED']);
     if(!type) return null;
+    /** @type {Record<string, unknown>} */
     const out={type};
     for(const k of ['sequence','at','observedAt','attempt','cycle','ordinal','responseObservedAt','verifiedResponses','unresolved','intentAt','nativeAt'])
         if(Object.hasOwn(r,k)) out[k]=diagnosticInt(r[k]);
     for(const k of ['epochChanged','renderLoss','stopped'])
         if(Object.hasOwn(r,k)) out[k]=r[k]===true;
+    /** @type {Record<string, readonly string[]>} */
     const kinds={PIPELINE:[...SEND_PIPELINE_STAGE_ALLOWLIST],OCCURRENCE:['VERIFIED_RESPONSE','UNRESOLVED','UNVERIFIED_ADVANCE'],CYCLE:['VERIFIED_SUCCESS','PROCESSED_WITHOUT_COMPLETE_SUCCESS_PROOF'],NATIVE_BOUNDARY_RECORD_WRITTEN:['PRECLICK_RETURNED_NO_CALL','NATIVE_CALL_RETURNED','NATIVE_CALL_THROWN','FORM_INVALID_NO_SUBMIT_EVENT','FORM_NO_OBSERVABLE_EVENT']};
     if(kinds[type]) out.kind=diagnosticEnum(r.kind,kinds[type]);
     if(Object.hasOwn(r,'method')) out.method=diagnosticEnum(r.method,['SEND_BUTTON_CLICK','FORM_REQUEST_SUBMIT']);
@@ -4832,6 +4834,7 @@ function sanitizeDiagnosticJournalEvent(r) {
     for(const k of ['before','after']) if(Object.hasOwn(r,k)){
         const s=r[k];
         if(!s || typeof s!=='object'){out[k]=null;continue;}
+        /** @type {Record<string, unknown>} */
         const p={status:diagnosticEnum(s.status,['RUNNING','STOPPED','PAUSED','CANCELLED','COMPLETED','ATTENTION_REQUIRED']),
             phase:diagnosticEnum(s.phase,['READY','SUBMITTING','WAITING','RECOVERING','STOPPED','COMPLETED','REVIEW_REQUIRED']),
             stage:diagnosticEnum(s.stage,[...SEND_PIPELINE_STAGE_ALLOWLIST])};
