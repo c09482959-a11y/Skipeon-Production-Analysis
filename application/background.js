@@ -1547,6 +1547,7 @@ const SEND_PIPELINE_STAGE_ALLOWLIST = new Set([
     'PRECLICK_BASELINE_REFRESHED',
     'PRECLICK_REJECTED','CLICK_OUTCOME_UNCERTAIN'
 ]);
+/** @param {string | null} method */
 function appendSendPipelineStages(candidate, input, method = null) {
     if (!candidate || typeof candidate.runEpoch !== 'string' ||
         !candidate.runEpoch || !Array.isArray(input)) return;
@@ -2500,6 +2501,7 @@ function notifyPopup(action, extra = {}) {
     chrome.runtime.sendMessage({ action: action, ...extra }).catch(() => {});
 }
 
+/** @param {string} reason */
 async function enterRecovery(state, reason) {
     // Recovery updates are also durable owner transitions. Do not publish
     // new recovery metadata to the active worker until storage accepts it.
@@ -2581,6 +2583,7 @@ function classifyRecoveredQueuePhase(state) {
 // The queue is autonomous: recoverable uncertainty must never require the
 // popup to be opened. Preserve the exact occurrence and retry observation;
 // the submission latch remains armed until proof of non-submission exists.
+/** @param {string} reason @param {string} kind */
 async function requireManualReview(state, reason, kind = 'AMBIGUOUS_OUTCOME') {
     if (!state || state.status !== 'RUNNING') return false;
     // A committed recovery is not authority to undo a newer Stop or Start.
@@ -3555,6 +3558,7 @@ async function developmentLogHost() {
 function developmentLogBody(state, eventItems, kind) {
     // Restrict even historical, externally changed storage entries to a
     // verified diagnostic schema: never export extra/raw prompt fields.
+    /** @param {unknown} value */
     const cleanRun = value => typeof value === 'string' &&
         /^[a-zA-Z0-9-]{1,64}$/.test(value) ? value : null;
     const allowedCodes = new Set([
@@ -4517,6 +4521,7 @@ function ackPathProjection(prior,s) {
 }
 /** @param {number} rounds @returns {number} */
 function ackPathBackoffMs(rounds) {return Math.min(15000,5000*2**Math.min(2,Math.max(0,(Number.isSafeInteger(rounds)?rounds:1)-1)));}
+/** @param {string} code */
 async function appendAckPathDiagnostic(scope,code,sender=null) {
     if(!ACK_PATH_CODES.has(code) || (sender && (!ACK_PAGE_CODES.has(code) ||
         !ackPathSenderMatches(scope,sender,chrome.runtime.id))))return null;
@@ -4570,6 +4575,7 @@ async function dispatchEvidenceDigest(prompt) {
     return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
 }
 async function storeDispatchEvidence(request,sender,note=()=>{}) {
+    /** @param {string} code */
     const reject=code=>{note(code);return false;};
     const r=request && request.receipt;
     if (!r || !sender || sender.id!==chrome.runtime.id ||
@@ -8215,6 +8221,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                 return rect.width > 0 && rect.height > 0;
             };
 
+            /** @param {string} role */
             const speakerLabel = (role) =>
                 role === 'user' ? 'You said:' : 'ChatGPT said:';
             const isSpeakerHeading = (heading) => Boolean(
@@ -8225,6 +8232,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                 ))
             );
 
+            /** @param {string} role */
             const speakerTurns = (role) => {
                 // Prefer semantic message roles; accessibility headings are
                 // localized and not guaranteed to exist in every layout.
@@ -8254,6 +8262,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                 return turns;
             };
 
+            /** @param {string} role */
             const turnVariants = (turn, role) => {
                 if (!turn) return [];
                 const prefix = speakerLabel(role);
@@ -8283,6 +8292,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                 return [...new Set(values)];
             };
 
+            /** @param {string} role @param {string | null | undefined} expectedNormalized */
             const bestTurnText = (turn, role, expectedNormalized) => {
                 const variants = turnVariants(turn, role);
                 if (expectedNormalized) {
@@ -9040,6 +9050,7 @@ function deferredIdleContinuationCandidate(state, snapshot, allowRepeated = fals
 // whitespace-normalized userTexts cannot establish original prompt bytes.
 // This pure verifier admits only an exact original string observed on that
 // turn; no normalized-equivalent text is promoted to positive evidence.
+/** @param {number} index */
 function exactRenderedUserTextMatches(snapshot, index, expected, receipt=null) {
     if (!snapshot || !Number.isSafeInteger(index) || index < 0 ||
         typeof expected !== 'string' || !expected) return false;
@@ -9148,6 +9159,7 @@ async function archivedTabSessionEvidence(item) {
 // number may be reused after Chrome restarts even when its URL/window match.
 // Bind a prepared Create only to the original volatile nonce and its exact
 // source intent, then let the ordinary physical/owner checks decide.
+/** @param {number} tabId */
 async function rolloverCreatedTabSessionEvidence(intent, tabId) {
     const key = intent && archivedTabSessionProofKey(
         intent.creationReceiptNonce);
@@ -10305,6 +10317,7 @@ async function retainUnverifiedNewChatSafetyHold(state, force = false) {
 // conversation are retained, including unresolved submission evidence.
 // Missing physical tabs are confirmed only by the specific Chrome error and
 // two complete tab inventories. A generic API fault is never loss evidence.
+/** @param {number} tabId */
 async function independentlyConfirmClosedTab(tabId) {
     if (!Number.isInteger(tabId)) return false;
     const absent = async () => {
@@ -10335,6 +10348,7 @@ var productionHealthMonitor=null;
 function productionHeapRatio(m) {
     return m && Number.isFinite(m.usedBytes) && m.usedBytes>0 && Number.isFinite(m.limitBytes) && m.limitBytes>=m.usedBytes ? m.usedBytes/m.limitBytes:null;
 }
+/** @param {string | null | undefined} href */
 function productionHealthSourceMatches(state,href) {
     const a=normalizeChatTargetUrl(state.targetUrl),b=normalizeChatTargetUrl(href);
     return Boolean(a&&b&&(a===b||(a==='https://chatgpt.com/'&&/^https:\/\/chatgpt\.com\/(?:c\/[^/]+|uc\/[0-9a-fA-F-]{36})$/.test(b))));
@@ -10382,6 +10396,7 @@ function productionHealthUpdate(h,sample,now,cfg=PRODUCTION_HEALTH_DEFAULTS) {
     if(h.busy===true&&sample.busy===false&&h.criticalSince!=null&&now-h.criticalSince>=cfg.criticalMs&&h.highSince!=null&&now-h.highSince>=cfg.highMs)h.completedUnderPressure=true;
     h.busy=sample.busy===true;h.lastGoodAt=now;
 }
+/** @param {number} now */
 function productionHealthDecision(h,now,cfg=PRODUCTION_HEALTH_DEFAULTS) {
     if(['CHROME_OOM','CHROME_CRASH','TAB_CLOSED'].includes(h.failureCode))return h.failureCode;
     if(h.failures>=cfg.heartbeatFailures&&h.criticalSince!=null&&h.highSince!=null&&h.lastGoodAt-h.criticalSince>=cfg.criticalMs&&h.lastGoodAt-h.highSince>=cfg.highMs&&now-h.progressAt>=cfg.inactivityMs)return 'CORROBORATED_RENDERER_FAILURE';
@@ -10589,6 +10604,7 @@ async function productionFailureStillOwned(state,intent) {
         return Boolean(tab&&tab.id===p.tabId&&tab.windowId===p.windowId&&!tab.incognito&&!tab.discarded&&!tab.frozen&&normalizeChatTargetUrl(tab.url)===canonicalObserved&&(!tab.pendingUrl||normalizeChatTargetUrl(tab.pendingUrl)===canonicalObserved));
     }catch(error){return /No tab with id\b/i.test(String(error?.message||error))&&await independentlyConfirmClosedTab(intent.sourceTabId);}
 }
+/** @param {number | null | undefined} newTabId */
 async function productionRetireOldTab(state,intent,newTabId) {
     if(!['PRODUCTION_TAB_FAILURE','HIGH_RENDERER_MEMORY'].includes(intent.reason)||intent.sourceTabId===newTabId)return;
     try{
@@ -10784,6 +10800,7 @@ function completedCycleRolloverProof(state, intent, prior, sequence) {
 // expose its old newtab URL while loading ChatGPT. Check the SAME Chrome
 // tab/window again, never issue another Create during this uncertainty.
 // No Send, no tab binding and no queued occurrence is changed here.
+/** @param {number} tabId @param {number} windowId */
 async function observeProductionLoadedRolloverRoot(tabId, windowId) {
     const root = 'https://chatgpt.com/';
     if (!Number.isInteger(tabId) || tabId < 0 ||
@@ -11426,6 +11443,7 @@ async function adoptPreparedHeldIdleDistinctSuccessorWhileLocked(state,intent) {
 // One canonical, exact-owner transaction retires a contradicted rollover
 // intent. Never erase a successor's Stop, queue or physical-tab reservation
 // when a delayed notice check completes after another controller has won.
+/** @param {string} reason */
 async function retireUnconfirmedRolloverNoticeCanonicalOwner(state,reason) {
     if (!state || state.status !== 'RUNNING' ||
         !state.conversationRollover || typeof reason !== 'string' ||
@@ -13908,6 +13926,7 @@ function adoptSubmissionIdentityBaseline(state, snapshot) {
 // literal Markdown hyperlink. This is NOT whitespace normalization or a
 // general-purpose Markdown parser: only this full-string, evidenced,
 // deterministic native display transform is admitted after a durable Send.
+/** @param {string} expected @param {string} rendered */
 function exactSignedInMarkdownLinkRender(expected, rendered) {
     if (typeof expected !== 'string' || typeof rendered !== 'string' ||
         expected.length < 1 || expected.length > 100000 ||
@@ -13952,6 +13971,7 @@ function exactSignedInMarkdownLinkRender(expected, rendered) {
 // A substituted visible string is never evidence before physical dispatch.
 // The separately verified original composer, stable new identity, original
 // named conversation, and latched occurrence must all remain bound.
+/** @param {number} index @param {boolean} heldBound */
 function attributableRenderedMarkdownUserTurn(state, snapshot, index, key, heldBound) {
     if (heldBound !== true || !state || !snapshot ||
         !state.preSendStage ||
@@ -14001,6 +14021,7 @@ function findSubmissionEvidence(state, snapshot, allowExpansion = false) {
         /^https:\/\/chatgpt\.com\/(?:c\/[^/?#]+|uc\/[0-9a-fA-F-]{36})$/.test(state.targetUrl) &&
         snapshot.href === state.targetUrl &&
         Array.isArray(state.queue) && state.queue[0] === state.currentMessage;
+    /** @param {number} index */
     const expansionEvidence = (key, index, proofKind) =>
         allowExpansion === true && heldBound &&
         index === keys.length - 1 && key === snapshot.latestUserTurnKey &&
@@ -14244,6 +14265,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                 }
             };
             const executeOccurrence=async()=>{
+            /** @param {number} ms */
             const pause = (ms) =>
                 new Promise((resolve) => setTimeout(resolve, ms));
             // The observer marks only completed page actions. Missing
@@ -14256,6 +14278,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                 try {
                     const live = new URL(location.href);
                     const expected = new URL(expectedTargetUrl);
+                    /** @param {URL} url */
                     const path = (url) => url.pathname.replace(/\/+$/, '') || '/';
                     return live.origin === 'https://chatgpt.com' &&
                         expected.origin === 'https://chatgpt.com' &&
@@ -15278,6 +15301,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
             let dispatchObserver = null;
             let dispatchSucceeded = false;
             const ackScope={epoch:expectedRunEpoch,tabId:receiptTabId,target:expectedTargetUrl,token:receiptToken,intentAt:receiptIntentAt};
+            /** @param {string} code */
             const noteAck=code=>{try{void chrome.runtime.sendMessage({action:'recordAckPathDiagnostic',scope:ackScope,code}).catch(()=>{});}catch { /* ACK diagnostics are best-effort; they never authorize dispatch or mutate receipt state. */ }};
             const publishAckWitness=async record=>{
                 // Retry only receipt transport/storage; never invoke Send again.
@@ -15822,6 +15846,7 @@ function terminalOutcomeMatchesOccurrence(state, outcome, expectedKind = 'RESPON
 // another raw copy of the user's message. WebCrypto runs in the same MV3
 // service worker as the canonical controller. Hash failures retain the
 // original in-flight occurrence rather than inferring successful processing.
+/** @param {string} message */
 async function sha256OccurrenceMessage(message) {
     if (typeof message !== 'string') return null;
     const bytes = new TextEncoder().encode(message);
@@ -17874,6 +17899,7 @@ function productionDeadlineProgress(s,q,target,receipt=null) {
     if(!exact||!freshKey||(!freshOutput&&q.busy!==true))return null;
     return {key,count:q.userCount,busy:q.busy,documentId:q.observerDocumentId,progressAssumed:true};
 }
+/** @param {number} generation */
 async function settleProductionExpiredAcknowledgement(s,generation) {
     if(!s||s.status!=='RUNNING'||s.phase!=='SUBMITTING'||!s.runEpoch||
         !s.queue?.length||s.currentMessage!==s.queue[0]||!expiredUnattributedIntent(s)||
@@ -18167,6 +18193,7 @@ async function verifyArchivalSourceGuard(state) {
 // read-only session request and returns ONLY a run-salted SHA-256 user subject.
 // No cookie, access token, email, account ID or session JSON leaves the page.
 // The endpoint is not a public stable API: unavailable/malformed -> deny.
+/** @param {number} tabId @param {string} runEpoch */
 async function readBoundChatGPTSessionIdentity(tabId,runEpoch) {
     if (!Number.isInteger(tabId) || tabId<1 ||
         typeof runEpoch!=='string' || !runEpoch ||
@@ -18788,6 +18815,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
         return keys.every(key=>Object.hasOwn(value,key) &&
             Object.hasOwn(expected,key) && value[key]===expected[key]);
     };
+    /** @param {string} reason */
     const deny=reason=>({attempted:false,uncertain:true,
         reason:'QA813_'+reason});
     if (!request || typeof request!=='object' ||
@@ -20732,6 +20760,7 @@ async function observeHeldAcknowledgement(s, generation=null) {
             if (occurrenceBinding()!==binding) return null;
             const evidence=findSubmissionEvidence(s,snap,true);
             const keys=snap.userTurnKeys, stable=snap.userTurnStableKeys;
+            /** @param {string} key */
             const latestExact=(key,receipt=null)=>Array.isArray(keys) && keys.length>0 &&
                 snap.userCount===keys.length && new Set(keys).size===keys.length &&
                 keys.at(-1)===key && snap.latestUserTurnKey===key &&
@@ -22237,6 +22266,7 @@ async function recoverVanishedInFlightNewChat(state) {
 // FIRST same-occurrence observation so a Manifest V3 worker restart cannot
 // reset its stability deadline. Independent, non-busy, same-chat
 // reinspection is still mandatory before archiving the committed Send.
+/** @param {string} signature @param {number} now */
 function durableMatchingErrorCandidate(state, snapshot, signature, now) {
     const old = state.lastAttemptOutcome;
     const target = normalizeChatTargetUrl(state.targetUrl);
@@ -23097,6 +23127,7 @@ async function completeQueueOnce(state) {
                 : item;
         return JSON.stringify(sort(value));
     };
+    /** @param {string} epoch */
     const persistTransitionPostimage = async (update,epoch) => {
         if (!transitionStillOwned() ||
             !await completionStopIntentStillClear()) return false;
