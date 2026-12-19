@@ -4817,6 +4817,7 @@ function ackPathScopeMatches(r,s) {
         s.submissionClickLatchedAt>=r.intentAt && typeof s.currentMessage==='string' &&
         Array.isArray(s.queue) && s.queue[0]===s.currentMessage);
 }
+/** @param {{runEpoch: string, tabId: number, targetUrl: string, dispatchObservationToken: string, dispatchObservationIntentAt: number}} s */
 function ackPathScope(s) {
     return {epoch:s.runEpoch,tabId:s.tabId,target:s.targetUrl,token:s.dispatchObservationToken,
         intentAt:s.dispatchObservationIntentAt};
@@ -9561,7 +9562,7 @@ function deferredIdleContinuationCandidate(state, snapshot, allowRepeated = fals
 // whitespace-normalized userTexts cannot establish original prompt bytes.
 // This pure verifier admits only an exact original string observed on that
 // turn; no normalized-equivalent text is promoted to positive evidence.
-/** @param {number} index */
+/** @param {number} index @param {string} expected */
 function exactRenderedUserTextMatches(snapshot, index, expected, receipt=null) {
     if (!snapshot || !Number.isSafeInteger(index) || index < 0 ||
         typeof expected !== 'string' || !expected) return false;

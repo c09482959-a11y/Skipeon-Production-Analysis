@@ -1,7 +1,7 @@
 name: G16 actual staged source full 648-case release gate (unwaived)
 on:
   push:
-    branches: [main, qualification/qa1778-typed-turn-tabid-exact-nonrelease-20261219]
+    branches: [main, qualification/qa1786-typed-ack-exact-user-nonrelease-20261219]
     paths:
       - "application/**"
       - "tests/g16/**"

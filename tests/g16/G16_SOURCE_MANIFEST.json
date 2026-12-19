@@ -1,6 +1,6 @@
 {
   "schema": "QA1751_SOURCE_EXACT_FROZEN_G16_NONRELEASE_MANIFEST_V1",
-  "actualApplicationBackgroundSHA256": "DD5AB1B39FBCA23048BBEBC52ED1BB11139D4EEC9A2E02D41954322D3B817181",
+  "actualApplicationBackgroundSHA256": "92C606767AA49852CC90F42ADA3135E6D5E38668ADADDF8AC083253C877C04C5",
   "exactFixtureSHA256": {
     "ORIGINAL": "D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D",
     "ADAPTED": "9372478DC7999E7C6FB0A4E89CE1A02F49DF8EEE1E4EA99E9C99B7AD449A995C"
@@ -18,9 +18,9 @@
   "currentRelease": "BLOCKED",
   "installedProductionUnchanged": true,
   "sourceCodeMirrorIsAnAnalysisCopy": true,
-  "sourceCandidate": "QA1778",
-  "sourceInventorySHA256": "3DD1738C77E4B6EBCEBB810D774DE145840E25835FC861E6AE7F12A6380DBED7",
-  "strictTypeScriptUnwaived": 1366,
+  "sourceCandidate": "QA1786",
+  "sourceInventorySHA256": "9D171F76CECED286932AF8987992849F6303EBC28E1344A06A035AAE80AE0501",
+  "strictTypeScriptUnwaived": 1364,
   "eslintUnwaived": 1,
   "QA1751HostedQualificationStatus": "PENDING_NOT_YET_RUN",
   "safeToInstall": false,
@@ -32,5 +32,6 @@
   "QA1758HostedQualificationStatus": "PENDING_NONRELEASE",
   "QA1760HostedQualificationStatus": "PENDING_NONRELEASE",
   "QA1769HostedQualificationStatus": "PENDING_NONRELEASE",
-  "QA1778HostedQualificationStatus": "PENDING_NONRELEASE"
+  "QA1778HostedQualificationStatus": "PENDING_NONRELEASE",
+  "QA1786HostedQualificationStatus": "PENDING_NONRELEASE"
 }
