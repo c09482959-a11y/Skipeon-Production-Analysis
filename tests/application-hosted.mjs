@@ -9,7 +9,7 @@ const application=resolve('application');
 const inventory=JSON.parse(readFileSync(resolve(application,'SHA256.json'),'utf8'));
 assert.equal(inventory.exactSourceCandidate,'QA1876_DURABLE_OWNER_READY_INTENT_TYPED_NONRELEASE');
 assert.equal(inventory.productionCanAutoDeploy,false);
-assert.equal(inventory.files['background.js'],'19F16DA179A1C255005D55290E8F20D59A83FEB1D3A979780426ECB484C2121A');
+assert.equal(inventory.files['background.js'],'BF2C1A1719BFA15DA86A2ED9DC14996789147563FBCDABFBF63A76E007BB5727');
 for(const [name,digest] of Object.entries(inventory.files)) {
  const actual=createHash('sha256').update(readFileSync(resolve(application,name))).digest('hex').toUpperCase();
  assert.equal(actual,digest,'SOURCE_SHA256_MISMATCH: '+name);
