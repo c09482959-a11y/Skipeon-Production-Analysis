@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qualification/qa1876-durable-owner-ready-intent-types-nonrelease-20261219]
+    branches: [main, qualification/qa1876-durable-owner-ready-intent-types-nonrelease-20261219, qualification/qa1906-qa1887-exact-hosted-nonrelease-20261219]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
@@ -21,6 +21,7 @@ on:
       - "tests/native-qa1851/**"
       - "tests/native-qa1861/**"
       - "tests/native-qa1869/**"
+      - "tests/native-qa1903/**"
       - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
@@ -55,6 +56,24 @@ jobs:
           if (!(Test-Path $chrome)) { throw 'Pinned Chrome executable missing' }
           & $chrome --version
           "CHROME_BIN=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: QA1903 verify exact loaded Skipeon MV3 worker and real toolbar popup in isolated Chrome
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:SKIPEON_QA1896_CFT = $env:CHROME_BIN
+          $env:SKIPEON_QA1896_APP = Join-Path (Get-Location).Path 'application'
+          $env:SKIPEON_QA1896_DIR = Join-Path $env:RUNNER_TEMP 'skipeon-qa1903-hosted'
+          New-Item -ItemType Directory -Path $env:SKIPEON_QA1896_DIR -Force | Out-Null
+          node tests/native-qa1903/qa1903_exact_native_cft_toolbar.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'QA1903 source-exact native Chrome test failed' }
+          $receipt = Get-Content (Join-Path $env:SKIPEON_QA1896_DIR 'NATIVE_UI_RECEIPT.json') -Raw | ConvertFrom-Json
+          if ($receipt.qualification -ne 'ISOLATED_NATIVE_UI_PASS_NO_SIGNEDIN_SEND' -or
+              $receipt.syntheticToolbarAction.clicked -ne $true -or
+              $receipt.syntheticToolbarAction.popup.sessionEmpty -ne $true -or
+              $receipt.sourceSHA256 -ne 'BF2C1A1719BFA15DA86A2ED9DC14996789147563FBCDABFBF63A76E007BB5727') {
+              throw 'QA1903 synthetic profile, source, popup or Chrome ownership not proven'
+          }
+          Get-FileHash (Join-Path $env:SKIPEON_QA1896_DIR 'NATIVE_UI_RECEIPT.json') -Algorithm SHA256
       - name: Test actual staged extension in clean unsignin Chrome
         shell: pwsh
         run: node tests/application-hosted.mjs
