@@ -2,11 +2,15 @@
 const fs=require('node:fs'),crypto=require('node:crypto'),path=require('node:path'),cp=require('node:child_process'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../..');
 const source=path.join(root,'application','background.js');
-const fixture=path.join(__dirname,'qa1134_exact38.cjs');
+const fixture=path.join(__dirname,'qa1751_source_exact_postwrite38.cjs');
+const historicalFixture=path.join(__dirname,'qa1134_exact38.cjs');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
 const SOURCE='3DED7FD7BE6BA0F5EDE996BBE3606061FF212ABADAC6C9FA0709D7335B527AA1';
-const FIXTURE='FA059C8DDD64CB44DAC4BB99132CC923FF5E89040D2AEFA8481B75EC94AADCD3';
+const FIXTURE='21303F3F40C9D5BF3C6F9085DA86FC414DFEC8D25CC77EE0CC607B6AC6D9A61F';
+const HISTORICAL_FIXTURE='FA059C8DDD64CB44DAC4BB99132CC923FF5E89040D2AEFA8481B75EC94AADCD3';
 assert.equal(sha(source),SOURCE);assert.equal(sha(fixture),FIXTURE);
+assert.equal(sha(historicalFixture),HISTORICAL_FIXTURE,
+ 'Original independent historical 38-case test must remain byte-exact');
 const tmp=fs.mkdtempSync(path.join(__dirname,'qa988-results-'));
 let rows=[];
 try {
