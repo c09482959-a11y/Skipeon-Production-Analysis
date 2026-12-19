@@ -17639,7 +17639,11 @@ async function retainExpiredIntentForReview(s) {
                     !validSession(await chrome.storage.session.get(
                         'skipeonStopRecoveryFenceV1'))) return false;
             }
-            return validControl(await chrome.storage.local.get(reviewKeys));
+            if (!validControl(await chrome.storage.local.get(reviewKeys))) return false;
+            // A late emergency Stop may commit while the final local read
+            // is pending. Independently revalidate the session Stop after it.
+            return validSession(await chrome.storage.session.get(
+                'skipeonStopRecoveryFenceV1'));
         } catch { return false; }
     };
     if (!await exactReviewOwner(s,
