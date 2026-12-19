@@ -4856,7 +4856,7 @@ function ackPathProjection(prior,s) {
 }
 /** @param {number} rounds @returns {number} */
 function ackPathBackoffMs(rounds) {return Math.min(15000,5000*2**Math.min(2,Math.max(0,(Number.isSafeInteger(rounds)?rounds:1)-1)));}
-/** @param {string} code */
+/** @param {{epoch:string,tabId:number,target:string,token:string,intentAt:number}} scope @param {string} code */
 async function appendAckPathDiagnostic(scope,code,sender=null) {
     if(!ACK_PATH_CODES.has(code) || (sender && (!ACK_PAGE_CODES.has(code) ||
         !ackPathSenderMatches(scope,sender,chrome.runtime.id))))return null;

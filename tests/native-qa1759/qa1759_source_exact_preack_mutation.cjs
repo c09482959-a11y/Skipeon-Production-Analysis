@@ -8,7 +8,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),path=require('node:path');
 const root=path.resolve(__dirname,'..','..'),src=path.join(root,'application','background.js');
-const SHA='E672B93511DB25800807A8C7233DCA7259235125F167B003B7550DF8C4817910';
+const SHA='0285DDB8960D6DD4DDF65FC4543BD3DDEA84E9B187A978D783BBCF72AE43DBB6';
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex').toUpperCase();
 const full=fs.readFileSync(src,'utf8');
 assert.equal(digest(fs.readFileSync(src)),SHA);
