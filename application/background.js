@@ -13282,6 +13282,12 @@ async function recordUnstableReadyAssistantObservation(state, first) {
         readyStableSignature: null,
         readyStableSince: null
     };
+    // Physical-tab and DOM observations can outlive a newer durable queue
+    // writer without changing this controller snapshot. A postwrite owner
+    // proof cannot detect an overwritten successor tail; verify the full
+    // canonical owner and independent session Stop BEFORE persistence too.
+    if (!stillOwned() ||
+        !await exactReadyPostwriteOwner(state, stillOwned)) return null;
     if (!stillOwned() || !await persistState(next, true) ||
         !stillOwned() || next.status !== 'RUNNING') return false;
     // Stop can be written independently while a READY observation persists.
