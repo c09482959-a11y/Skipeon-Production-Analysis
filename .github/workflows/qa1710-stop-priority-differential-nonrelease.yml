@@ -1,0 +1,31 @@
+name: QA1710 exact QA1708B vs QA1702 original Stop priority nonce property (NONRELEASE)
+on:
+  push:
+    branches:
+      - qa1710-stop-priority-nonce-actual-source-differential-nonrelease-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  immutable-source-stop-nonce:
+    name: 24732 actual source admission modes against malformed Stop nonce priorities and owner revocation
+    runs-on: windows-2025
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify exact 14-file candidate, unchanged original G16 and original source SHA
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne '37D65BE2ED4DFB179C2D44685408736559D9974650EB68AB264BA1482B6B32A7'){throw 'Wrong candidate source'}
+          if((Get-FileHash tests/g16/ORIGINAL/queue_regression_tests.js -Algorithm SHA256).Hash -ne 'D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D'){throw 'Original G16 changed'}
+          if((Get-FileHash tests/g16/ADAPTED/queue_regression_tests.js -Algorithm SHA256).Hash -ne '9372478DC7999E7C6FB0A4E89CE1A02F49DF8EEE1E4EA99E9C99B7AD449A995C'){throw 'Adapted G16 changed'}
+          node -e "const fs=require('node:fs'),cp=require('node:child_process');fs.writeFileSync('qa1710_original_qa1702_background.js',cp.execFileSync('git',['show','66ab89a6063a750f6fb26e3a538a9b331e86304a:application/background.js'],{maxBuffer:4*1024*1024}));"
+          if($LASTEXITCODE -ne 0){throw 'Immutable original source not accessible'}
+          node tests/native-qa132/qa1710_actual_source_stop_priority_nonce_property.cjs qa1710_original_qa1702_background.js application/background.js
+          if($LASTEXITCODE -ne 0){throw 'Source exact Stop nonce/fence regression - no release'}
