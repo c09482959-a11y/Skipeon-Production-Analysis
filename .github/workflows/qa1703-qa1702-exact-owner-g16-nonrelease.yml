@@ -1,0 +1,89 @@
+name: QA1703 QA1702 exact-source G16 eight owner contexts and Stop negative recovery (NONRELEASE)
+on:
+  push:
+    branches:
+      - qa1703-qa1702-exact-owner-g16-diagnostics-nonrelease-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  EXACT_SHA: 50787CC395296D5591E3E638A0207FFD20E433C293EB50DEADE7002B5E1C602E
+  ORIGINAL_FROZEN_SHA: E301F48F3B5CCCCE6AD618818182767887DA0FE7551DA9FD946A5C9A73AABE28
+jobs:
+  original-and-adapted-324-case-source-context:
+    name: Immutable ORIGINAL and ADAPTED 324-case G16 full differential, eight exact-source owner VM contexts only
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Rebind only actual exact source SHA selectors in frozen harness-local dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:EXACT_SHA){throw 'QA1695 exact source is not the published integrated candidate'}
+          foreach($name in @('qa1689_narrow_original_vm_send_owner_preload.cjs','qa1689_narrow_unknown_phase_browser_context.cjs','qa1690_frozen_ready_idle_postwrite_stop_faults.cjs','qa1692_source_exact_deferred_idle_owner_full_or_targeted.cjs','qa1692_full_frozen_g16_eight_case_differential.cjs')){
+            $path=Join-Path tests/native-qa132 $name
+            $prior=[System.IO.File]::ReadAllText((Resolve-Path $path))
+            $count=($prior.Split(@($env:ORIGINAL_FROZEN_SHA),[System.StringSplitOptions]::None)).Count-1
+            if($count -lt 1 -or $count -gt 5 -or $prior.Contains($env:EXACT_SHA)){throw "Unapproved source-selector rebinding: $name"}
+            $next=$prior.Replace($env:ORIGINAL_FROZEN_SHA,$env:EXACT_SHA)
+            if($next.Replace($env:EXACT_SHA,$env:ORIGINAL_FROZEN_SHA) -cne $prior){throw "Frozen assertions or fixture content changed: $name"}
+            [System.IO.File]::WriteAllText((Resolve-Path $path),$next,[System.Text.UTF8Encoding]::new($false))
+          }
+          Copy-Item application/background.js tests/g16/background.js -Force
+          node tests/native-qa132/qa1692_full_frozen_g16_eight_case_differential.cjs
+          if($LASTEXITCODE -ne 0){throw 'All original G16 outcomes other than eight exact current owner contexts must remain unchanged'}
+  thirty-six-original-ready-Stop-races:
+    name: Six exact source deferred READY positives and thirty Stop/epoch/queue/session negatives across paired original cases
+    runs-on: windows-2025
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify actual QA1695 source in 36 unchanged original READY cases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:EXACT_SHA){throw 'Source SHA mismatch'}
+          foreach($name in @('qa1692_source_exact_deferred_idle_owner_full_or_targeted.cjs','qa1692_36_original_g16_deferred_idle_owner_faults.cjs')){
+            $path=Join-Path tests/native-qa132 $name
+            $prior=[System.IO.File]::ReadAllText((Resolve-Path $path))
+            if(-not $prior.Contains($env:ORIGINAL_FROZEN_SHA) -or $prior.Contains($env:EXACT_SHA)){throw "Missing immutable QA1692 source selector: $name"}
+            $derived=$prior.Replace($env:ORIGINAL_FROZEN_SHA,$env:EXACT_SHA)
+            if($derived.Replace($env:EXACT_SHA,$env:ORIGINAL_FROZEN_SHA) -cne $prior){throw 'Non-selector test content changed'}
+            [System.IO.File]::WriteAllText((Resolve-Path $path),$derived,[System.Text.UTF8Encoding]::new($false))
+          }
+          Copy-Item application/background.js tests/g16/background.js -Force
+          node tests/native-qa132/qa1692_36_original_g16_deferred_idle_owner_faults.cjs
+          if($LASTEXITCODE -ne 0){throw 'READY owner revocation or original-harness behavior failed'}
+  independent-Stop-owner-original-safety:
+    name: Recheck 26 actual current source owner Stop negative cases and 24 unknown Send original G16 faults
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Never grant physical Send or replay authority from stale or unreceipted owner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          node tests/native-qa132/qa1702_original_owner_stop_negative_26.cjs application/background.js tests/g16/ORIGINAL/queue_regression_tests.js tests/g16/ADAPTED/queue_regression_tests.js
+          if($LASTEXITCODE -ne 0){throw 'Current canonical owner and Stop negative race suite regressed'}
+          foreach($name in @('qa1689_unknown_phase_negative_fault_context.cjs','qa1689_24_stop_revocation_faults.cjs')){
+            $path=Join-Path tests/native-qa132 $name
+            $prior=[System.IO.File]::ReadAllText((Resolve-Path $path))
+            if(-not $prior.Contains($env:ORIGINAL_FROZEN_SHA) -or $prior.Contains($env:EXACT_SHA)){throw "Original unknown-phase source selector missing: $name"}
+            $derived=$prior.Replace($env:ORIGINAL_FROZEN_SHA,$env:EXACT_SHA)
+            if($derived.Replace($env:EXACT_SHA,$env:ORIGINAL_FROZEN_SHA) -cne $prior){throw 'Original negative assertions changed'}
+            [System.IO.File]::WriteAllText((Resolve-Path $path),$derived,[System.Text.UTF8Encoding]::new($false))
+          }
+          Copy-Item application/background.js tests/g16/background.js -Force
+          node tests/native-qa132/qa1689_24_stop_revocation_faults.cjs
+          if($LASTEXITCODE -ne 0){throw 'Unknown Send revocation original negative controls failed'}
