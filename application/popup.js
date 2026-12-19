@@ -221,6 +221,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // misreported as an unpasted prompt or a completed response cycle.
     // Distinguish a proof-fenced safety pause from transient recovery.
     // No popup action can release the hold or submit an unresolved occurrence.
+    /** @param {PopupInitialDurableState|null|undefined} state */
     function safetyPausedMessage(state) {
         if (!state || state.status !== 'RUNNING' ||
             !state.safetyHold ||
@@ -238,29 +239,32 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Prompt-free canonical proof; no popup storage writer or guessed clicks.
+    /** @param {PopupInitialDurableState|null|undefined} state */
     function sendPipelineStatus(state) {
         const r=state && state.lastSendPipelineReceipt;
         const stages = /^(TEXT_VISIBLE|TEXT_VERIFIED|COMPOSER_NOT_FOUND|TEXT_INSERT_ATTEMPTED|TEXT_INSERT_REJECTED|TEXT_INSERTED|PREPARATION_NO_RESULT|PREPARATION_INJECTION_FAILED|PRECLICK_CONTROLLER_STALLED|PRECLICK_TURN_CONFLICT|PRECLICK_BASELINE_REFRESHED|BUTTON_FOUND|BUTTON_ENABLED|BUTTON_DISABLED|BUTTON_NOT_FOUND|INTENT_COMMITTED|CLICK_INVOKED|USER_TURN_ACCEPTED|RESPONSE_PROGRESS_ACCEPTED|PRECLICK_REJECTED|CLICK_OUTCOME_UNCERTAIN|FORM_FALLBACK_READY|FORM_SUBMIT_EVENT_OBSERVED|FORM_INVALID_CONTROL|FORM_SUBMIT_EVENT_UNOBSERVED|FORM_OBSERVER_UNAVAILABLE)$/;
         // A previous same-epoch INTENT_COMMITTED receipt is NOT evidence of
         // the new pending command. Do not show it after rollover/READY.
         const current = r && state && !state.conversationRollover &&
+            typeof state.phase === 'string' &&
             ['SUBMITTING','WAITING'].includes(state.phase) &&
             r.runEpoch===state.runEpoch && r.tabId===state.tabId &&
             r.attempt===state.sendAttempt;
-        const last=current && stages.test(r.stage)
+        const last=current && typeof r.stage === 'string' && stages.test(r.stage)
             ? ' Current Send stage (not delivery proof): '+r.stage+'.' : '';
         const w=state && state.preClickFailureWitness;
         const repeated=w && state.phase==='SUBMITTING' &&
             w.runEpoch===state.runEpoch &&
             w.sourceTabId===state.tabId &&
             w.sendAttempt===state.sendAttempt &&
+            typeof w.count === 'number' &&
             Number.isSafeInteger(w.count) && w.count>0 &&
             w.count<=1000000 &&
             w.promptChars===String(state.currentMessage||'').length &&
             ['COMPOSER_NOT_FOUND','TEXT_INSERTION_REJECTED',
              'TEXT_VERIFICATION_FAILED','TEXT_MISSING_BEFORE_CLICK',
              'TEXT_CHANGED_BEFORE_CLICK','SEND_CONTROL_UNAVAILABLE',
-             'FORM_VALIDATION_BLOCKED'].includes(w.kind);
+             'FORM_VALIDATION_BLOCKED'].includes(typeof w.kind === 'string' ? w.kind : '');
         return last+(repeated
             ? ' Confirmed pre-click '+w.kind+': '+w.count+
                 ' matching observation(s).' : '');
@@ -308,6 +312,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // Historical stopped-run evidence never blocks an explicit new Start.
         return null;
     }
+    /** @param {PopupInitialDurableState} state @param {number} sourceCount */
     function continuousQueueStatus(state, sourceCount) {
         const cycles = Number.isSafeInteger(state.cyclesCompleted)
             ? state.cyclesCompleted : 0;
@@ -384,6 +389,16 @@ document.addEventListener('DOMContentLoaded', function () {
      * The controller, not this UI type, is responsible for Send authority.
      * @typedef {{
      *   status?:string, phase?:string, queue?:string[],
+     *   conversationRollover?:unknown,
+     *   runEpoch?:string, cyclesCompleted?:number,
+     *   verifiedCyclesCompleted?:number, currentMessage?:string,
+     *   sendAttempt?:number, submissionAcceptanceMode?:string,
+     *   automaticUnknownFirstSendSuccessors?:number,
+     *   safetyHold?:{kind?:string,runEpoch?:string}|null,
+     *   preSendStage?:{runEpoch?:string,sourceTabId?:number,kind?:string}|null,
+     *   lastSendPipelineReceipt?:{runEpoch?:string,tabId?:number,attempt?:number,stage?:string}|null,
+     *   preClickFailureWitness?:{runEpoch?:string,sourceTabId?:number,
+     *     sendAttempt?:number,count?:number,promptChars?:number,kind?:string}|null,
      *   tabId?:number,targetUrl?:string,stopPriorityIntentNonce?:string,
      *   sourceSequence?:string[], repeatSequence?:string[],
      *   recoveryReason?:string,repeatContinuously?:boolean,
@@ -397,6 +412,17 @@ document.addEventListener('DOMContentLoaded', function () {
      *   runUnresolvedStartCount?:number
      * }} PopupInitialDurableState
      */
+    /**
+     * Untrusted Chrome storage snapshots are for read-only popup display.
+     * This structural check grants neither Send nor Stop-release authority.
+     * @param {unknown} value
+     * @returns {PopupInitialDurableState|null}
+     */
+    function parsePopupState(value) {
+        if (!value || typeof value !== 'object' || Array.isArray(value))
+            return null;
+        return /** @type {PopupInitialDurableState} */ (value);
+    }
     // Initial Sync and Listener
     chrome.storage.local.get(
         ['messages', 'sequences', 'selectedSequence', 'isRunning', 'showReviewBanner', 'automationState', 'automationUserStop'],
@@ -412,6 +438,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const names = Object.keys(savedSequences)
                 .filter(name => validSavedSequence(name) !== null);
             const selected =
+                typeof data.selectedSequence === 'string' &&
                 validSavedSequence(data.selectedSequence) !== null
                     ? data.selectedSequence
                     : (names.length > 0 ? names[0] : null);
@@ -578,9 +605,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 // A selected sequence is a reference, not permission to erase
                 // an edited draft whenever the popup reopens. Only initialize
                 // from the saved template if no editable message cache exists.
-                const hasEditableDraft = isSafePromptArray(data.messages);
-                messages = hasEditableDraft
-                    ? [...data.messages] : [...(validSavedSequence(selected) || [])];
+                const editableDraft = isSafePromptArray(data.messages)
+                    ? [...data.messages] : null;
+                const hasEditableDraft = editableDraft !== null;
+                messages = editableDraft !== null
+                    ? editableDraft : [...(validSavedSequence(selected) || [])];
                 updateSequenceDropdown(selected, false);
                 if (!hasEditableDraft) saveMessages();
                 updateMessagesList();
@@ -766,9 +795,9 @@ document.addEventListener('DOMContentLoaded', function () {
             statusIndicator.style.background = '#fff8e1';
             statusIndicator.style.color = '#6d4c00';
             chrome.storage.local.get('automationState').then((data) => {
-                if (data.automationState &&
-                    Array.isArray(data.automationState.queue)) {
-                    messages = originalSequence(data.automationState, messages);
+                const durableState = parsePopupState(data.automationState);
+                if (durableState && Array.isArray(durableState.queue)) {
+                    messages = originalSequence(durableState, messages);
                     updateMessagesList();
                 }
             }).catch(() => {});
@@ -997,9 +1026,9 @@ document.addEventListener('DOMContentLoaded', function () {
             attentionReviewPending = false;
             if (response.resumed || response.replaced || response.recovered) {
                 const saved = await chrome.storage.local.get('automationState');
-                if (saved.automationState &&
-                    Array.isArray(saved.automationState.queue)) {
-                    messages = originalSequence(saved.automationState, messages);
+                const durableState = parsePopupState(saved.automationState);
+                if (durableState && Array.isArray(durableState.queue)) {
+                    messages = originalSequence(durableState, messages);
                     updateMessagesList();
                 }
                 statusIndicator.textContent = response.resumed
@@ -1020,13 +1049,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 const latest = await chrome.storage.local.get([
                     'automationState', 'automationUserStop'
                 ]);
+                const latestState = parsePopupState(latest.automationState);
                 const stillRunning =
                     latest.automationUserStop !== true &&
-                    latest.automationState &&
-                    latest.automationState.status === 'RUNNING';
+                    latestState?.status === 'RUNNING';
                 toggleUI(Boolean(stillRunning));
-                const state = /** @type {PopupInitialDurableState|null} */
-                    (latest.automationState);
+                const state = latestState;
                 if (latest.automationUserStop === true && state &&
                     state.status === 'STOPPED' &&
                     state.acknowledgementReviewHold === true) {
@@ -1144,7 +1172,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         'isRunning', 'automationState', 'messages'
                     ]);
                     if (saved.isRunning === true ||
-                        saved.automationState?.status === 'RUNNING') {
+                        parsePopupState(saved.automationState)?.status === 'RUNNING') {
                         result = 'ACTIVE_RUN';
                         return;
                     }
@@ -1219,7 +1247,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (queueEditorLocked) return;
         try {
             const state = await chrome.storage.local.get(['isRunning','automationState']);
-            if (state.isRunning === true || state.automationState?.status === 'RUNNING')
+            if (state.isRunning === true || parsePopupState(state.automationState)?.status === 'RUNNING')
                 return;
         } catch { return; }
         const input = document.createElement('textarea');
@@ -1283,6 +1311,7 @@ document.addEventListener('DOMContentLoaded', function () {
         messageList.replaceChildren(...items);
     }
 
+    /** @param {unknown} [selectedName] @param {boolean} [loadSequence] */
     function updateSequenceDropdown(selectedName, loadSequence = true) {
         const names = Object.keys(savedSequences)
             .filter(name => validSavedSequence(name) !== null);
@@ -1303,6 +1332,7 @@ document.addEventListener('DOMContentLoaded', function () {
         sequenceDropdown.replaceChildren(...options);
 
         const selected =
+            typeof selectedName === 'string' &&
             validSavedSequence(selectedName) !== null
                 ? selectedName
                 : (names.length > 0 ? names[0] : null);
@@ -1332,12 +1362,13 @@ document.addEventListener('DOMContentLoaded', function () {
             const stored = await chrome.storage.local.get([
                 'automationState', 'isRunning'
             ]);
-            const state = stored.automationState;
+            const state = parsePopupState(stored.automationState);
             if (stored.isRunning || (state && state.status === 'RUNNING')) {
                 throw new Error('Stop the active queue before clearing it.');
             }
             if (
                 state &&
+                typeof state.status === 'string' &&
                 ['STOPPED', 'ATTENTION_REQUIRED'].includes(state.status) &&
                 Array.isArray(state.queue) && state.queue.length > 0
             ) {
