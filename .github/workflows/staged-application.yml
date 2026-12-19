@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qualification/qa1797-typed-diagnostic-ack-owner-nonrelease-20261219]
+    branches: [main, qualification/qa1806-typed-health-ack-record-nonrelease-20261219]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"

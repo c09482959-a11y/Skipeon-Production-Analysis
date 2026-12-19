@@ -4833,7 +4833,7 @@ function ackPathSenderMatches(scope,sender,extensionId) {
         typeof sender.documentId==='string' && sender.documentId.length>0 && sender.documentId.length<=128 &&
         (!sender.documentLifecycle || sender.documentLifecycle==='active'));
 }
-/** @param {string} code @param {number} now */
+/** @param {Record<string, string | number | null | undefined>} scope @param {string} code @param {number} now */
 function ackPathNextRecord(prior,scope,code,now) {
     const same=prior && ['epoch','tabId','target','token','intentAt'].every(k=>prior[k]===scope[k]);
     const events=same && Array.isArray(prior.events)?prior.events.filter(
@@ -10870,7 +10870,7 @@ var productionHealthMonitor=null;
 function productionHeapRatio(m) {
     return m && Number.isFinite(m.usedBytes) && m.usedBytes>0 && Number.isFinite(m.limitBytes) && m.limitBytes>=m.usedBytes ? m.usedBytes/m.limitBytes:null;
 }
-/** @param {string | null | undefined} href */
+/** @param {{targetUrl?: string | null}} state @param {string | null | undefined} href */
 function productionHealthSourceMatches(state,href) {
     const a=normalizeChatTargetUrl(state.targetUrl),b=normalizeChatTargetUrl(href);
     return Boolean(a&&b&&(a===b||(a==='https://chatgpt.com/'&&/^https:\/\/chatgpt\.com\/(?:c\/[^/]+|uc\/[0-9a-fA-F-]{36})$/.test(b))));
