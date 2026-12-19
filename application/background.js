@@ -11366,7 +11366,9 @@ function productionOriginalHandoffPreflightIssue(state) {
     if (!intent) return 'PROD_HANDOFF_INTENT_ABSENT';
     if (!rolloverSafeReady(state)) return 'PROD_HANDOFF_NOT_READY';
     if (!state.queue.length ||
-        state.queue.some(m => typeof m !== 'string' || !m.trim()))
+        state.queue.some(
+            /** @param {unknown} m */
+            m => typeof m !== 'string' || !m.trim()))
         return 'PROD_HANDOFF_QUEUE_INVALID';
     if (intent.runEpoch !== state.runEpoch)
         return 'PROD_HANDOFF_STALE_INTENT_EPOCH';
@@ -11434,6 +11436,7 @@ async function reconcileProductionMalformedOriginalHandoff(state, issue) {
         t.status === 'complete' && t.incognito !== true &&
         !t.pendingUrl &&
         normalizeChatTargetUrl(t.url) === state.targetUrl);
+    /** @param {{href?: string, composerExists?: boolean, composerText?: string, busy?: boolean, conversationLengthLimit?: boolean, foreignUserTurn?: boolean} | null | undefined} v */
     const viewValid = v => Boolean(v &&
         normalizeChatTargetUrl(v.href) === state.targetUrl &&
         v.composerExists === true && !normalizeText(v.composerText) &&
@@ -12887,6 +12890,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                         prior.possibleSubmission === true &&
                         prior.replayAllowed === false &&
                         normalizeText(prior.message);
+                    /** @param {{composerExists?: boolean, composerText?: string}} view */
                     const idleEmptyComposer = (view) => Boolean(
                         view.composerExists === true &&
                         !normalizeText(view.composerText)
@@ -13475,6 +13479,7 @@ function readyBusyTurnFingerprint(snapshot) {
             bytes.push((upper>>>step)&255);
         for (let step=24;step>=0;step-=8)
             bytes.push((lower>>>step)&255);
+        /** @param {number} x @param {number} n */
         const rr=(x,n)=>(x>>>n)|(x<<(32-n));
         for (let offset=0;offset<bytes.length;offset+=64) {
             const w=new Array(64);
