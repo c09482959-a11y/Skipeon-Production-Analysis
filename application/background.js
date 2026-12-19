@@ -8515,7 +8515,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                 const nodes = specific.map(selector => {
                     try { return turn.querySelector(selector); }
                     catch { return null; }
-                }).filter(Boolean);
+                }).filter((node) => node !== null);
                 nodes.push(turn);
                 /** @type {string[]} */
                 const exact = [];
@@ -8752,7 +8752,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                         code: match[0], text: match[1],
                         category: match[2], blocksSend: match[3] === true
                     } : null;
-                }).filter(Boolean)
+                }).filter((entry) => entry !== null)
                 // A transient ancillary toast must not hide an independent
                 // session, submission, or rate-limit fence behind it.
                 .sort((a, b) => Number(b.blocksSend) -
@@ -14480,7 +14480,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                 const nodes = selectors.map(selector => {
                     try { return turn.querySelector(selector); }
                     catch { return null; }
-                }).filter(Boolean);
+                }).filter((node) => node !== null);
                 nodes.push(turn);
                 /** @type {string[]} */
                 const values = [];
@@ -14614,6 +14614,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         const selection = window.getSelection();
                         const range = document.createRange();
                         range.selectNodeContents(input);
+                        if (!selection) return false;
                         selection.removeAllRanges();
                         selection.addRange(range);
                         const chunks = value.match(/[\s\S]{1,2048}/g) || [''];
@@ -14732,7 +14733,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         code: match[0], text: match[1],
                         category: match[2], blocksSend: match[3] === true
                     } : null;
-                }).filter(Boolean)
+                }).filter((entry) => entry !== null)
                 // A transient ancillary toast must not hide an independent
                 // session, submission, or rate-limit fence behind it.
                 .sort((a, b) => Number(b.blocksSend) -
@@ -14877,6 +14878,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                 if (keys.length && identity.key &&
                     keys.includes(identity.key)) return null;
                 if (Number.isSafeInteger(baselineMaxUserTurnOrdinal) &&
+                    typeof identity.ordinal === 'number' &&
                     Number.isSafeInteger(identity.ordinal) &&
                     identity.ordinal<=baselineMaxUserTurnOrdinal)
                     return null;
@@ -18621,6 +18623,7 @@ async function prepareHeldIdleDistinctSuccessorOwner(state,sourceDocumentId) {
                         windowId:original.windowId
                     });
                     if (!owns() || !created ||
+                        typeof created.id !== 'number' ||
                         !Number.isInteger(created.id) || created.id<1 ||
                         created.id===state.tabId ||
                         !Number.isInteger(created.windowId) ||
@@ -19426,7 +19429,8 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                                     typeof selection.addRange!=='function')
                                     return fail('PREPARE_SELECTION_UNAVAILABLE');
                                 range.selectNodeContents(draft);
-                                selection.removeAllRanges();
+                                if (!selection) return false;
+                        selection.removeAllRanges();
                                 selection.addRange(range);
                                 const chunks=payload.prompt.match(
                                     /[\s\S]{1,2048}/g)||[];
@@ -19622,7 +19626,14 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                     // QA641 isolated diagnostic only: still deny, but
                     // surface a renderer-generated fail-closed code so
                     // independent native Chrome tests find the reason.
-                    const reason=response?.[0]?.result?.reason;
+                    // An explicitly false renderer receipt is not an
+                    // object with failure details. Fail closed without
+                    // probing a property on a boolean or unknown result.
+                    const rendererResult=response?.[0]?.result;
+                    const reason=rendererResult &&
+                        typeof rendererResult==='object' &&
+                        'reason' in rendererResult
+                        ? rendererResult.reason : null;
                     if (typeof reason==='string' &&
                         /^[A-Z_]{1,80}$/.test(reason))
                         return deny('RENDERER_'+reason);
@@ -21773,7 +21784,7 @@ async function observeResponse(state) {
                         return role
                             ? {role, turn: heading.parentElement || heading}
                             : null;
-                    }).filter(Boolean)
+                    }).filter((entry) => entry !== null)
                 : [];
             const lastAccessibilityUserIndex = accessibilityTurns
                 .map((entry) => entry.role).lastIndexOf('user');
@@ -22029,7 +22040,7 @@ async function observeResponse(state) {
                         code: match[0], text: match[1],
                         category: match[2], blocksSend: match[3] === true
                     } : null;
-                }).filter(Boolean)
+                }).filter((entry) => entry !== null)
                 // A transient ancillary toast must not hide an independent
                 // session, submission, or rate-limit fence behind it.
                 .sort((a, b) => Number(b.blocksSend) -
