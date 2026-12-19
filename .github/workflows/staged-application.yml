@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qualification/qa1829-durable-owner-property-mutation-nonrelease-20261219]
+    branches: [main, qualification/qa1835-session-tab-proof-typed-nonrelease-20261219]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"

@@ -5,7 +5,7 @@ const source=path.join(root,'application','background.js');
 const fixture=path.join(__dirname,'qa1751_source_exact_postwrite38.cjs');
 const historicalFixture=path.join(__dirname,'qa1134_exact38.cjs');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const SOURCE='77D1B625741303C1E13A328170427948972029D635AB8FFA3E876D56E016E877';
+const SOURCE='00957CDEFC443E54BC92B0DE67C2DF34DB389DDB4206D16AD5AFE3CFDB140A16';
 const FIXTURE='21303F3F40C9D5BF3C6F9085DA86FC414DFEC8D25CC77EE0CC607B6AC6D9A61F';
 const HISTORICAL_FIXTURE='FA059C8DDD64CB44DAC4BB99132CC923FF5E89040D2AEFA8481B75EC94AADCD3';
 assert.equal(sha(source),SOURCE);assert.equal(sha(fixture),FIXTURE);

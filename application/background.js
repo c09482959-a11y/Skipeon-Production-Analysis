@@ -4369,6 +4369,7 @@ function selfRepairMatchingSessionTabProof(task, receipt) {
         evidence.windowId === task.windowId &&
         evidence.createdAt === task.tabCreatedAt;
 }
+/** @param {Record<string, unknown> | null | undefined} task */
 async function selfRepairReadSessionTabProof(task) {
     // Any missing, failed or untrusted session read is a permanent
     // non-submitting hold until independently verified same-session proof.
