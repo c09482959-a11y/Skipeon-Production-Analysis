@@ -4260,6 +4260,7 @@ function selfRepairValidatedPacket(packet) {
         return null;
     return packet;
 }
+/** @param {Record<string, unknown> | null | undefined} packet */
 function selfRepairChatPrompt(packet) {
     packet = selfRepairValidatedPacket(packet);
     if (!packet) throw new Error('INVALID_SELF_REPAIR_PACKET');
@@ -4824,7 +4825,7 @@ function ackPathScope(s) {
     return {epoch:s.runEpoch,tabId:s.tabId,target:s.targetUrl,token:s.dispatchObservationToken,
         intentAt:s.dispatchObservationIntentAt};
 }
-/** @param {{target: string,tabId:number}} scope @param {string} extensionId */
+/** @param {{target: string,tabId:number}} scope @param {{id?:string,frameId?:number,origin?:string,url?:string,documentUrl?:string,tab?:{id?:number,incognito?:boolean,url?:string},documentId?:string,documentLifecycle?:string}|null|undefined} sender @param {string} extensionId */
 function ackPathSenderMatches(scope,sender,extensionId) {
     return Boolean(scope && sender && sender.id===extensionId && sender.frameId===0 &&
         sender.origin==='https://chatgpt.com' && sender.url===scope.target &&

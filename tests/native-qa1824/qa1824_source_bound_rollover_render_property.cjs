@@ -2,7 +2,7 @@
 const fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),assert=require('node:assert/strict');
 const src=process.argv[2],out=process.argv[3],bytes=fs.readFileSync(src);
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-assert.equal(sha(bytes),'00957CDEFC443E54BC92B0DE67C2DF34DB389DDB4206D16AD5AFE3CFDB140A16');
+assert.equal(sha(bytes),'E672B93511DB25800807A8C7233DCA7259235125F167B003B7550DF8C4817910');
 const text=bytes.toString('utf8').replace(/\r\n/g,'\n');
 function slice(a,b){const i=text.indexOf(a),j=text.indexOf(b,i+a.length);
  assert(i>=0&&j>i,'MISSING_SOURCE_ANCHOR '+a);return text.slice(i,j);}

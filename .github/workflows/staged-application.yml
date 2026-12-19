@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qualification/qa1842-postwrite-owner-fault-tests-nonrelease-20261219]
+    branches: [main, qualification/qa1848-repair-prompt-ack-sender-types-nonrelease-20261219]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
