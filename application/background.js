@@ -9565,7 +9565,7 @@ function deferredIdleContinuationCandidate(state, snapshot, allowRepeated = fals
 // whitespace-normalized userTexts cannot establish original prompt bytes.
 // This pure verifier admits only an exact original string observed on that
 // turn; no normalized-equivalent text is promoted to positive evidence.
-/** @param {number} index @param {string} expected */
+/** @param {{userExactTextVariants?:string[][],href?:string,userTurnStableKeys?:string[],latestUserTurnKey?:string,userStrictRenderText?:string[],userTexts?:string[]}|null} snapshot @param {number} index @param {string} expected */
 function exactRenderedUserTextMatches(snapshot, index, expected, receipt=null) {
     if (!snapshot || !Number.isSafeInteger(index) || index < 0 ||
         typeof expected !== 'string' || !expected) return false;
@@ -9606,6 +9606,7 @@ function latchedSendNegativeObservationBudgetMs(message) {
         120000 + Math.ceil(size / 2048) * 30000);
 }
 
+/** @param {{status?:string,phase?:string,queue?:string[],currentMessage?:string|null,submissionClickLatchedAt?:number|null,submittedUserTurnCommitted?:boolean,submittedUserTurnKey?:string|null}|null} state */
 function rolloverSafeReady(state) {
     return Boolean(state && state.status === 'RUNNING' &&
         state.phase === 'READY' && Array.isArray(state.queue) &&
