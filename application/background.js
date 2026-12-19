@@ -5036,15 +5036,18 @@ const LIVE_JOURNAL_KEY='skipeonProductionDiagnosticJournalV1';
 const LIVE_JOURNAL_LIMIT=512;
 const LIVE_DIAGNOSTIC_STATUS_KEY='skipeonProductionDiagnosticPublisherV1';
 const LIVE_DIAGNOSTIC_STATUSES=['NOT_RUN','WRITTEN','DIAGNOSTICS_OFF','FILE_SETUP_REQUIRED','INVALID_HANDLE','PERMISSION_REQUIRED','INVALID_REPORT','REPORT_TOO_LARGE','WRITE_FAILED','FILE_ACCESS_UNAVAILABLE','BUSY'];
+/** @param {unknown} r */
 function diagnosticPublisherProjection(r) {
-    return {status:diagnosticEnum(r?.status,LIVE_DIAGNOSTIC_STATUSES)||'NOT_RUN',
-        attemptedAt:diagnosticInt(r?.attemptedAt),lastSuccessfulWriteAt:diagnosticInt(r?.lastSuccessfulWriteAt)};
+    const data=r && typeof r==='object' && !Array.isArray(r)
+        ? /** @type {Record<string, unknown>} */ (r) : null;
+    return {status:diagnosticEnum(data?.status,LIVE_DIAGNOSTIC_STATUSES)||'NOT_RUN',
+        attemptedAt:diagnosticInt(data?.attemptedAt),lastSuccessfulWriteAt:diagnosticInt(data?.lastSuccessfulWriteAt)};
 }
 let liveJournalChain=Promise.resolve(),liveJournalFailure=false;
 /** @param {unknown} x @returns {number | null} */
 const diagnosticInt=x=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0?x:null;
-/** @param {readonly string[]} values */
-const diagnosticEnum=(x,values)=>values.includes(x)?x:null;
+/** @param {unknown} x @param {readonly string[]} values @returns {string | null} */
+const diagnosticEnum=(x,values)=>typeof x==='string'&&values.includes(x)?x:null;
 function diagnosticStateProjection(s) {
     if(!s || typeof s!=='object') return null;
     return {
