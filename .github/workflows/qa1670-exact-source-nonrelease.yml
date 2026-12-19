@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - qa1670-g16-source-api-qualification-nonrelease-20261218
+      - qa1670-windows-fixture-identity-nonrelease-20261218
   workflow_dispatch:
 permissions:
   contents: read
@@ -354,8 +355,24 @@ jobs:
           git show eced6b9a508a77f50ef236c2e22ab62535804da8:application/background.js > tests/qa1670-parent-background.js
           if($LASTEXITCODE -ne 0){throw 'Immutable parent unavailable'}
           if((Get-FileHash tests/qa1670-parent-background.js -Algorithm SHA256).Hash -ne 'F29B2E0D28F5A462CD71F85FE5FFFC115B5223284E5E33986775DCA87649B5D4'){throw 'Wrong baseline'}
+          # Fail closed on immutable parent checkout bytes and surface original
+          # negative fixture output before attributing any failure to source.
+          $parentSHA=(Get-FileHash -LiteralPath 'tests/qa1670-parent-background.js' -Algorithm SHA256).Hash
+          if($parentSHA -ne 'F29B2E0D28F5A462CD71F85FE5FFFC115B5223284E5E33986775DCA87649B5D4'){throw "Frozen parent checkout SHA mismatch: $parentSHA"}
           $red=@(node tests/native-qa132/qa1670_red_parent_only.cjs 2>&1)
-          if($LASTEXITCODE -ne 1 -or ($red | Out-String) -notmatch '"cases":25,"passed":23'){throw 'Red source did not reproduce 23/25'}
+          $redExit=$LASTEXITCODE
+          $reportLine=@($red | ForEach-Object { [string]$_ } | Where-Object { $_.StartsWith('QA1670_ACTUAL_BUSY_READY_REPLACEMENT_OWNER ') } | Select-Object -Last 1)
+          if($reportLine.Count -ne 1){$red | Out-String | Write-Output; throw 'Red parent produced no structured source-bound proof'}
+          $report=($reportLine[0].Substring('QA1670_ACTUAL_BUSY_READY_REPLACEMENT_OWNER '.Length) | ConvertFrom-Json)
+          $failureNames=@($report.failures | ForEach-Object { $_.name })
+          if($redExit -ne 1 -or $report.cases -ne 25 -or $report.passed -ne 23 -or
+             $failureNames.Count -ne 2 -or
+             -not($failureNames -contains 'queue tail changes during physical tab read') -or
+             -not($failureNames -contains 'queue tail changes during observation sleep')){
+            $red | Out-String | Write-Output
+            throw 'Frozen parent must independently reproduce exact two queue-tail races'
+          }
+          Write-Output ('QA1670_FROZEN_PARENT_EXPECTED_RED '+$report.cases+' cases, '+$report.passed+' passed, exact two queue-tail races reproduced')
       - name: Prove all 25 cases using actual corrected busy READY and both real durable Stop-store guards
         shell: pwsh
         run: |
