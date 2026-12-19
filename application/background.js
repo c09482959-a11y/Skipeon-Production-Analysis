@@ -173,13 +173,33 @@ async function currentOccurrence(s){
 }
 /** @param {QA132OccurrenceState} s @param {QA132NativeProof} p */
 async function prepare(s,p){
+ // Preserve the owner and pending head across the asynchronous source proof.
+ // An ABA owner replacement or in-place mutation must fail closed.
+ const sourceBefore=s?.archiveSourceGuard;
+ const before=s&&{
+  epoch:s.runEpoch,cycle:s.cyclesCompleted,queue:s.queue,
+  head:s.queue?.[0],length:s.queue?.length,
+  sourceTabId:sourceBefore?.sourceTabId,sourceUrl:sourceBefore?.sourceUrl,
+  clickAt:sourceBefore?.clickLatchedAt,documentId:sourceBefore?.documentId,
+  sourceMessage:sourceBefore?.sourceMessage
+ };
  const x=await currentOccurrence(s);
  // A Stop or changed archive owner after the awaited read cannot mint
  // even a non-dispatchable prepared successor for a stale run.
  const sourceGuard=s?.archiveSourceGuard;
- if(!x||!s||s.status!=='RUNNING'||s.phase!=='READY'||
-  s.runEpoch!==x.runEpoch||!sourceGuard||
+ if(!x||!s||!before||s.status!=='RUNNING'||s.phase!=='READY'||
+  s.runEpoch!==x.runEpoch||s.runEpoch!==before.epoch||
+  s.cyclesCompleted!==before.cycle||
+  !Array.isArray(s.queue)||
+  s.queue!==before.queue||s.queue.length!==before.length||
+  s.queue[0]!==before.head||
+  !sourceGuard||sourceGuard!==sourceBefore||
   sourceGuard.runEpoch!==x.runEpoch||
+  sourceGuard.sourceTabId!==before.sourceTabId||
+  sourceGuard.sourceUrl!==before.sourceUrl||
+  sourceGuard.clickLatchedAt!==before.clickAt||
+  sourceGuard.documentId!==before.documentId||
+  sourceGuard.sourceMessage!==before.sourceMessage||
   !p||p.stop!==false||p.priorityStop!==null||
   p.runEpoch!==x.runEpoch||p.isRunning!==true||
   !Number.isSafeInteger(p.tabId)||p.tabId<1||
