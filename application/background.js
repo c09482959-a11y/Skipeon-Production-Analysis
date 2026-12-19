@@ -179,6 +179,7 @@ async function prepare(s,p){
  const before=s&&{
   epoch:s.runEpoch,cycle:s.cyclesCompleted,queue:s.queue,
   head:s.queue?.[0],length:s.queue?.length,
+  queuedMessages:Array.isArray(s.queue)?s.queue.slice():null,
   sourceTabId:sourceBefore?.sourceTabId,sourceUrl:sourceBefore?.sourceUrl,
   clickAt:sourceBefore?.clickLatchedAt,documentId:sourceBefore?.documentId,
   sourceMessage:sourceBefore?.sourceMessage
@@ -190,7 +191,7 @@ async function prepare(s,p){
  if(!x||!s||!before||s.status!=='RUNNING'||s.phase!=='READY'||
   s.runEpoch!==x.runEpoch||s.runEpoch!==before.epoch||
   s.cyclesCompleted!==before.cycle||
-  !Array.isArray(s.queue)||
+  !Array.isArray(s.queue)||!before.queuedMessages||
   s.queue!==before.queue||s.queue.length!==before.length||
   s.queue[0]!==before.head||
   !sourceGuard||sourceGuard!==sourceBefore||
@@ -217,6 +218,12 @@ async function prepare(s,p){
   p.clickLatched||p.duplicateAttemptExists||p.manualStopPending||
   !Number.isSafeInteger(p.now)||p.now<1)
   return null;
+ // A tail or middle prompt changed while currentOccurrence awaited is
+ // a changed owner, even when its array identity and first prompt match.
+ for(let index=0;index<before.queuedMessages.length;index++){
+  if(!Object.hasOwn(s.queue,index)||
+     s.queue[index]!==before.queuedMessages[index])return null;
+ }
  return {schema:'QA1061_MULTI_OCCURRENCE_NONDISPATCHABLE_V1',...x,
   tabId:p.tabId,windowId:p.windowId,documentId:p.documentId,
   creationNonce:p.creationNonce,occurrenceNonce:p.occurrenceNonce,accountDigest:p.accountDigest,
@@ -227,7 +234,7 @@ async function prepare(s,p){
 async function ownerIntact(s,p,owner){
  const expected=await prepare(s,p);
  return Boolean(expected&&owner&&Object.keys(expected).length===Object.keys(owner).length&&
-  Object.keys(expected).every(k=>Object.hasOwn(owner,k)&&
+  (/** @type {(keyof QA132PreparedOwner)[]} */ (Object.keys(expected))).every(k=>Object.hasOwn(owner,k)&&
    (k==='preparedAt'?Number.isSafeInteger(owner[k])&&owner[k]>0&&owner[k]<=p.now:
     owner[k]===expected[k])));
 }

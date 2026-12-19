@@ -1,0 +1,323 @@
+name: QA1646 exact source Windows Chrome queued payload fence mutation and CodeQL G16 (nonrelease)
+on:
+  push:
+    branches:
+      - qa1646-postawait-pending-queue-integrity-nonrelease-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qa132-postawait:
+    name: QA1646 and QA1644 post-await owner safety with original assertions (18 source-bound cases)
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Check exact QA1646 source inventory (fail closed)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected='2FF76B9642B5AE92B62D2933155FFA2AA95C053BDCBF29981DCDE3BC4B0B89AD'
+          $inventory=Get-Content application/SHA256.json -Raw | ConvertFrom-Json
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $expected){throw 'QA1646 background mismatch'}
+          if($inventory.applicationBackgroundSHA256 -ne $expected -or $inventory.files.'background.js' -ne $expected){throw 'QA1646 inventory mismatch'}
+      - name: Ten stale-owner rejects and one positive non-dispatchable prepared owner
+        shell: pwsh
+        run: node tests/native-qa132/qa1646_stale_owner_source_bound.cjs application/background.js green
+      - name: Five pending middle and tail mutations rejected after asynchronous owner read
+        shell: pwsh
+        run: node tests/native-qa132/qa1646_queue_tail_postawait_source_bound.cjs application/background.js green
+      - name: Original seven post-await assertions with safely completed test-owned queue state
+        shell: pwsh
+        run: node tests/native-qa132/qa1646_postawait_complete_fixture.cjs application/background.js green
+
+  qa132-mutation:
+    name: Six behavioral owner-fence mutants independently rejected
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Enforce exact source before generating temporary mutants
+        shell: pwsh
+        run: |
+          $s=(Get-FileHash application/background.js -Algorithm SHA256).Hash
+          if($s -ne '2FF76B9642B5AE92B62D2933155FFA2AA95C053BDCBF29981DCDE3BC4B0B89AD'){throw 'QA1646 source mismatch'}
+      - name: Verify six unsafe mutations fail behavioral assertions without modifying source
+        shell: pwsh
+        run: node tests/native-qa132/qa1646_mutation_sensitivity.cjs
+
+  qa132-queue-tail-mutation:
+    name: Mandatory pending middle and tail guard behavioral mutation killed
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify exact staged QA1646 source
+        shell: pwsh
+        run: |
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne '2FF76B9642B5AE92B62D2933155FFA2AA95C053BDCBF29981DCDE3BC4B0B89AD'){throw 'Wrong source'}
+      - name: Require removed pending-queue owner guard to fail original behavioral assertions
+        shell: pwsh
+        run: node tests/native-qa132/qa1646_queue_guard_mutation.cjs
+
+  qa132-webcrypto:
+    name: QA1385 WebCrypto 114 original source-bound cases (unweakened)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Check exact QA1646 source inventory (fail closed)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected='2FF76B9642B5AE92B62D2933155FFA2AA95C053BDCBF29981DCDE3BC4B0B89AD'
+          $inventory=Get-Content application/SHA256.json -Raw | ConvertFrom-Json
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $expected){throw 'QA1646 background mismatch'}
+          if($inventory.applicationBackgroundSHA256 -ne $expected -or $inventory.files.'background.js' -ne $expected){throw 'QA1646 inventory mismatch'}
+      - name: Run immutable original QA132 assertions with exact source SHA rebound only
+        shell: pwsh
+        run: node tests/native-qa132/qa1646_exact_source_pin_rebind.cjs qa1385-hosted.cjs
+
+  qa132-cas:
+    name: QA1409 durable one-use CAS 122 original source-bound cases (unweakened)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Check exact QA1646 source inventory (fail closed)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected='2FF76B9642B5AE92B62D2933155FFA2AA95C053BDCBF29981DCDE3BC4B0B89AD'
+          $inventory=Get-Content application/SHA256.json -Raw | ConvertFrom-Json
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $expected){throw 'QA1646 background mismatch'}
+          if($inventory.applicationBackgroundSHA256 -ne $expected -or $inventory.files.'background.js' -ne $expected){throw 'QA1646 inventory mismatch'}
+      - name: Run immutable original QA132 assertions with exact source SHA rebound only
+        shell: pwsh
+        run: node tests/native-qa132/qa1646_exact_source_pin_rebind.cjs qa1409-native-cas-hosted.cjs
+
+  qa132-terminal:
+    name: QA1429 independent terminal proof 142 original source-bound cases (unweakened)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Check exact QA1646 source inventory (fail closed)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected='2FF76B9642B5AE92B62D2933155FFA2AA95C053BDCBF29981DCDE3BC4B0B89AD'
+          $inventory=Get-Content application/SHA256.json -Raw | ConvertFrom-Json
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $expected){throw 'QA1646 background mismatch'}
+          if($inventory.applicationBackgroundSHA256 -ne $expected -or $inventory.files.'background.js' -ne $expected){throw 'QA1646 inventory mismatch'}
+      - name: Run immutable original QA132 assertions with exact source SHA rebound only
+        shell: pwsh
+        run: node tests/native-qa132/qa1646_exact_source_pin_rebind.cjs qa1429-native-terminal-hosted.cjs
+
+  qa132-boundary:
+    name: QA1442 preserved native boundary 96 original source-bound cases (unweakened)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Check exact QA1646 source inventory (fail closed)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected='2FF76B9642B5AE92B62D2933155FFA2AA95C053BDCBF29981DCDE3BC4B0B89AD'
+          $inventory=Get-Content application/SHA256.json -Raw | ConvertFrom-Json
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $expected){throw 'QA1646 background mismatch'}
+          if($inventory.applicationBackgroundSHA256 -ne $expected -or $inventory.files.'background.js' -ne $expected){throw 'QA1646 inventory mismatch'}
+      - name: Run immutable original QA132 assertions with exact source SHA rebound only
+        shell: pwsh
+        run: node tests/native-qa132/qa1646_exact_source_pin_rebind.cjs qa1442-native-boundary-hosted.cjs
+
+  real-chrome:
+    name: QA1646 clean Windows Chrome worker, popup, durable toolbar Stop and no replay
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Check exact QA1646 source inventory (fail closed)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected='2FF76B9642B5AE92B62D2933155FFA2AA95C053BDCBF29981DCDE3BC4B0B89AD'
+          $inventory=Get-Content application/SHA256.json -Raw | ConvertFrom-Json
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $expected){throw 'QA1646 background mismatch'}
+          if($inventory.applicationBackgroundSHA256 -ne $expected -or $inventory.files.'background.js' -ne $expected){throw 'QA1646 inventory mismatch'}
+      - name: Install locked Puppeteer dependencies
+        shell: pwsh
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install version-pinned Chrome for Testing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $version='159.0.8154.107'
+          Invoke-WebRequest "https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-win64.zip" -OutFile "$env:RUNNER_TEMP/chrome-win64.zip"
+          Expand-Archive "$env:RUNNER_TEMP/chrome-win64.zip" "$env:RUNNER_TEMP/chrome-cft"
+          $chrome=Join-Path $env:RUNNER_TEMP 'chrome-cft/chrome-win64/chrome.exe'
+          if(!(Test-Path $chrome)){throw 'Pinned Chrome missing'}
+          "CHROME_BIN=$chrome" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Exercise exact candidate MV3 service worker, popup and health with test-owned profile
+        shell: pwsh
+        run: node tests/qa1646-application-hosted.mjs
+      - name: Verify genuine toolbar Stop and immutable no-replay evidence
+        shell: pwsh
+        run: node tests/qa1646-stop-hosted.mjs
+      - name: Verify exact popup status value own-key regression on the merged candidate
+        shell: pwsh
+        run: node tests/native-popup/qa1643_exact_source_stage_allowlist.cjs application/popup.js
+
+  eslint:
+    name: Mandatory ESLint 10 actual source (fail closed)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Install pinned quality analyzer dependencies
+        shell: pwsh
+        run: npm ci --prefix quality --ignore-scripts --no-audit --no-fund
+      - name: Check exact QA1646 source inventory (fail closed)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected='2FF76B9642B5AE92B62D2933155FFA2AA95C053BDCBF29981DCDE3BC4B0B89AD'
+          $inventory=Get-Content application/SHA256.json -Raw | ConvertFrom-Json
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $expected){throw 'QA1646 background mismatch'}
+          if($inventory.applicationBackgroundSHA256 -ne $expected -or $inventory.files.'background.js' -ne $expected){throw 'QA1646 inventory mismatch'}
+      - name: Run unwaived static gate
+        shell: pwsh
+        run: node quality/node_modules/eslint/bin/eslint.js --config quality/eslint.config.cjs application
+
+  typescript:
+    name: Mandatory TypeScript 7 strict checkJs source (fail closed)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Install pinned quality analyzer dependencies
+        shell: pwsh
+        run: npm ci --prefix quality --ignore-scripts --no-audit --no-fund
+      - name: Check exact QA1646 source inventory (fail closed)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected='2FF76B9642B5AE92B62D2933155FFA2AA95C053BDCBF29981DCDE3BC4B0B89AD'
+          $inventory=Get-Content application/SHA256.json -Raw | ConvertFrom-Json
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $expected){throw 'QA1646 background mismatch'}
+          if($inventory.applicationBackgroundSHA256 -ne $expected -or $inventory.files.'background.js' -ne $expected){throw 'QA1646 inventory mismatch'}
+      - name: Run unwaived static gate
+        shell: pwsh
+        run: node quality/node_modules/typescript/bin/tsc -p quality/tsconfig.json --pretty false
+
+  g16-original:
+    name: Mandatory immutable G16 ORIGINAL full 324 cases (unwaived)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Check exact QA1646 source inventory (fail closed)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected='2FF76B9642B5AE92B62D2933155FFA2AA95C053BDCBF29981DCDE3BC4B0B89AD'
+          $inventory=Get-Content application/SHA256.json -Raw | ConvertFrom-Json
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $expected){throw 'QA1646 background mismatch'}
+          if($inventory.applicationBackgroundSHA256 -ne $expected -or $inventory.files.'background.js' -ne $expected){throw 'QA1646 inventory mismatch'}
+      - name: Verify original frozen regression fixture SHA without alteration
+        shell: pwsh
+        run: |
+          $m=Get-Content tests/g16/G16_SOURCE_MANIFEST.json -Raw | ConvertFrom-Json
+          $actual=(Get-FileHash tests/g16/ORIGINAL/queue_regression_tests.js -Algorithm SHA256).Hash
+          if($actual -ne $m.exactFixtureSHA256.ORIGINAL){throw 'Frozen original fixture was modified'}
+          Copy-Item application/background.js tests/g16/background.js
+      - name: Enforce complete original historical G16 regression suite
+        shell: pwsh
+        run: node tests/g16/ORIGINAL/queue_regression_tests.js
+
+  g16-adapted:
+    name: Mandatory immutable G16 ADAPTED full 324 cases (unwaived)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Check exact QA1646 source inventory (fail closed)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected='2FF76B9642B5AE92B62D2933155FFA2AA95C053BDCBF29981DCDE3BC4B0B89AD'
+          $inventory=Get-Content application/SHA256.json -Raw | ConvertFrom-Json
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $expected){throw 'QA1646 background mismatch'}
+          if($inventory.applicationBackgroundSHA256 -ne $expected -or $inventory.files.'background.js' -ne $expected){throw 'QA1646 inventory mismatch'}
+      - name: Verify original frozen regression fixture SHA without alteration
+        shell: pwsh
+        run: |
+          $m=Get-Content tests/g16/G16_SOURCE_MANIFEST.json -Raw | ConvertFrom-Json
+          $actual=(Get-FileHash tests/g16/ADAPTED/queue_regression_tests.js -Algorithm SHA256).Hash
+          if($actual -ne $m.exactFixtureSHA256.ADAPTED){throw 'Frozen original fixture was modified'}
+          Copy-Item application/background.js tests/g16/background.js
+      - name: Enforce complete original historical G16 regression suite
+        shell: pwsh
+        run: node tests/g16/ADAPTED/queue_regression_tests.js
+
+  codeql:
+    name: Mandatory hosted CodeQL actual QA1646 JavaScript source
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check exact QA1646 source inventory (fail closed)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected='2FF76B9642B5AE92B62D2933155FFA2AA95C053BDCBF29981DCDE3BC4B0B89AD'
+          $inventory=Get-Content application/SHA256.json -Raw | ConvertFrom-Json
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $expected){throw 'QA1646 background mismatch'}
+          if($inventory.applicationBackgroundSHA256 -ne $expected -or $inventory.files.'background.js' -ne $expected){throw 'QA1646 inventory mismatch'}
+      - name: Initialize JavaScript TypeScript security queries
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: javascript-typescript
+      - name: Analyze actual checked-out QA1646 source
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
