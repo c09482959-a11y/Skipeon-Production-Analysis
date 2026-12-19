@@ -1,0 +1,170 @@
+name: QA1675 exact canonical pre-click typed source Windows G16 native CodeQL (NONRELEASE)
+on:
+  push:
+    branches:
+      - qa1675-canonical-preclick-owner-strict-js-nonrelease-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CANDIDATE_SHA256: 38788FA0A9CEB96E3D69A61040D273B17DFC2EF5C76949795A7F835D68950740
+jobs:
+  exact-ast:
+    name: Exact 14-file staged provenance and reversible owner-source parity
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Install pinned semantic parser and verify original immutable application
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          npm ci --prefix quality --ignore-scripts --no-audit --no-fund
+          if($LASTEXITCODE -ne 0){throw 'Pinned quality parser install failed'}
+          node --check application/background.js
+          if($LASTEXITCODE -ne 0){throw 'Candidate syntax failed'}
+          node tests/native-qa132/qa1675_source_exact_preclick_owner.cjs
+          if($LASTEXITCODE -ne 0){throw 'Exact owner source, provenance or frozen G16 binding failed'}
+  original-g16:
+    name: Mandatory ORIGINAL unchanged 324 G16 cases zero waivers
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Execute untouched original G16 on exact staged candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA256){throw 'Candidate source mismatch'}
+          $m=Get-Content tests/g16/G16_SOURCE_MANIFEST.json -Raw | ConvertFrom-Json
+          if((Get-FileHash tests/g16/ORIGINAL/queue_regression_tests.js -Algorithm SHA256).Hash -ne $m.exactFixtureSHA256.ORIGINAL){throw 'Frozen original assertions changed'}
+          Copy-Item application/background.js tests/g16/background.js -Force
+          node tests/g16/ORIGINAL/queue_regression_tests.js
+          if($LASTEXITCODE -ne 0){throw 'Mandatory original G16 failures remain unwaived'}
+  adapted-g16:
+    name: Mandatory ADAPTED unchanged 324 G16 cases zero waivers
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Execute untouched adapted G16 on exact staged candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA256){throw 'Candidate source mismatch'}
+          $m=Get-Content tests/g16/G16_SOURCE_MANIFEST.json -Raw | ConvertFrom-Json
+          if((Get-FileHash tests/g16/ADAPTED/queue_regression_tests.js -Algorithm SHA256).Hash -ne $m.exactFixtureSHA256.ADAPTED){throw 'Frozen adapted assertions changed'}
+          Copy-Item application/background.js tests/g16/background.js -Force
+          node tests/g16/ADAPTED/queue_regression_tests.js
+          if($LASTEXITCODE -ne 0){throw 'Mandatory adapted G16 failures remain unwaived'}
+  typescript:
+    name: Mandatory TypeScript strict checkJs no suppressions
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Run pinned unwaived full strict semantic verification
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          npm ci --prefix quality --ignore-scripts --no-audit --no-fund
+          if($LASTEXITCODE -ne 0){throw 'Pinned TypeScript dependencies unavailable'}
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA256){throw 'Wrong candidate'}
+          node quality/node_modules/typescript/bin/tsc -p quality/tsconfig.json --pretty false
+          if($LASTEXITCODE -ne 0){throw 'Mandatory TypeScript static errors remain'}
+  eslint:
+    name: Mandatory comprehensive ESLint zero exclusions
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Run pinned unwaived full JavaScript lint
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          npm ci --prefix quality --ignore-scripts --no-audit --no-fund
+          if($LASTEXITCODE -ne 0){throw 'Pinned ESLint dependencies unavailable'}
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA256){throw 'Wrong candidate'}
+          node quality/node_modules/eslint/bin/eslint.js --config quality/eslint.config.cjs application
+          if($LASTEXITCODE -ne 0){throw 'Mandatory ESLint findings remain'}
+  codeql:
+    name: Mandatory hosted CodeQL JavaScript exact source
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify exact immutable candidate before CodeQL
+        shell: pwsh
+        run: |
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA256){throw 'Source mismatch'}
+      - name: Initialize JavaScript security queries
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: javascript-typescript
+      - name: Analyze actual QA1675 source
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+
+  native-qa132:
+    name: Unchanged native QA132 PRIMARY and IDENTICAL 474 and READY owner 25
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify current owner safety 25 cases on actual QA1675 source
+        shell: pwsh
+        env:
+          QA1670_EXPECTED_SHA: 38788FA0A9CEB96E3D69A61040D273B17DFC2EF5C76949795A7F835D68950740
+        run: |
+          node tests/native-qa132/qa1670_actual_busy_ready_rollover_owner.cjs
+          if($LASTEXITCODE -ne 0){throw 'Actual busy READY source owner fault failures'}
+      - name: Verify 27 unstable READY original-owner race cases on exact QA1675 source
+        shell: pwsh
+        env:
+          QA1671_EXPECTED_SHA: 38788FA0A9CEB96E3D69A61040D273B17DFC2EF5C76949795A7F835D68950740
+        run: |
+          node tests/native-qa132/qa1671_actual_unstable_assistant_prewrite_owner.cjs
+          if($LASTEXITCODE -ne 0){throw 'Unstable READY prewrite owner source failed'}
+      - name: Verify original 114 WebCrypto cases without assertion edits
+        shell: pwsh
+        run: |
+          node tests/native-qa132/qa1675_native_selector_rebind.cjs qa1385-hosted.cjs
+          if($LASTEXITCODE -ne 0){throw 'Native WebCrypto 114-case gate failed'}
+      - name: Verify original 122 Chrome CAS cases without assertion edits
+        shell: pwsh
+        run: |
+          node tests/native-qa132/qa1675_native_selector_rebind.cjs qa1409-native-cas-hosted.cjs
+          if($LASTEXITCODE -ne 0){throw 'Native storage CAS 122-case gate failed'}
+      - name: Verify original 142 terminal receipt cases without assertion edits
+        shell: pwsh
+        run: |
+          node tests/native-qa132/qa1675_native_selector_rebind.cjs qa1429-native-terminal-hosted.cjs
+          if($LASTEXITCODE -ne 0){throw 'Native terminal receipt 142-case gate failed'}
+      - name: Verify original 96 native boundary cases without assertion edits
+        shell: pwsh
+        run: |
+          node tests/native-qa132/qa1675_native_selector_rebind.cjs qa1442-native-boundary-hosted.cjs
+          if($LASTEXITCODE -ne 0){throw 'Native physical boundary 96-case gate failed'}
