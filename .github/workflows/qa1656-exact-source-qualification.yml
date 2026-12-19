@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - qa1656-precise-safety-helper-type-contracts-nonrelease-20261218
+      - qa1656-public-parent-proof-reconciliation-nonrelease-20261218
   workflow_dispatch:
 permissions:
   contents: read
