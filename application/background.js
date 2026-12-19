@@ -174,10 +174,16 @@ async function currentOccurrence(s){
 /** @param {QA132OccurrenceState} s @param {QA132NativeProof} p */
 async function prepare(s,p){
  const x=await currentOccurrence(s);
- if(!x||!p||p.stop!==false||p.priorityStop!==null||
+ // A Stop or changed archive owner after the awaited read cannot mint
+ // even a non-dispatchable prepared successor for a stale run.
+ const sourceGuard=s?.archiveSourceGuard;
+ if(!x||!s||s.status!=='RUNNING'||s.phase!=='READY'||
+  s.runEpoch!==x.runEpoch||!sourceGuard||
+  sourceGuard.runEpoch!==x.runEpoch||
+  !p||p.stop!==false||p.priorityStop!==null||
   p.runEpoch!==x.runEpoch||p.isRunning!==true||
   !Number.isSafeInteger(p.tabId)||p.tabId<1||
-  p.tabId===s.archiveSourceGuard.sourceTabId||
+  p.tabId===sourceGuard.sourceTabId||
   !Number.isSafeInteger(p.windowId)||p.windowId<0||
   typeof p.documentId!=='string'||!p.documentId||
   typeof p.accountDigest!=='string'||!p.accountDigest||
