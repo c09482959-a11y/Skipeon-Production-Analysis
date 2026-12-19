@@ -11,6 +11,7 @@ on:
       - "tests/native-qa988/**"
       - "tests/native-archive/**"
       - "tests/native-ledger/**"
+      - "tests/native-ack-trace/**"
       - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
@@ -128,3 +129,17 @@ jobs:
           languages: javascript-typescript
       - name: Analyze full staged source
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+  qa1753-source-exact-ack-security:
+    name: Source-exact ACK owner and sender security, 2085 checks (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout frozen current ACK source and independent security tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js for source-exact negative and seeded property checks
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Reject cross-extension and stale-tab acknowledgement evidence in 2085 cases
+        shell: pwsh
+        run: node tests/native-ack-trace/qa1753_source_exact_ack_scope_sender_fuzz.cjs
