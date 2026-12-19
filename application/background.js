@@ -1078,16 +1078,23 @@ const POST_REBOOT_MAX_MS = 120 * 1000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** @param {unknown} value */
+/** @param {unknown} value @returns {string} */
 function normalizeText(value) {
     return String(value || '').replace(/\s+/g, ' ').trim();
 }
 
 // Variable resolution is owned by the durable controller, never popup
 // prompt() dialogs. Missing bindings defer only their affected occurrence.
+/**
+ * @param {unknown} message
+ * @param {unknown} bindings
+ * @returns {{text: string, missing: string[]}}
+ */
 function resolveQueuedPromptVariables(message, bindings) {
+    /** @type {string[]} */
     const missing = [];
     const values = bindings && typeof bindings === 'object'
-        ? bindings : {};
+        ? /** @type {Record<string, unknown>} */ (bindings) : {};
     const text = String(message).replace(/\{\{([^{}]+)\}\}/g, (token, name) => {
         const key = String(name).trim();
         if (
@@ -1106,10 +1113,17 @@ function resolveQueuedPromptVariables(message, bindings) {
 // A positional historical count alone cannot suppress a current epoch's debt
 // after truncation. Legacy records without an authenticated Start stamp
 // remain unresolved instead of being silently classified as old.
+/**
+ * @param {{unresolvedSubmissions?: Array<{runEpoch?: string, inheritedByRunEpoch?: string}>,runUnresolvedStartCount?: number,runEpoch?: string} | null | undefined} state
+ * @param {{runEpoch?: string, inheritedByRunEpoch?: string} | null | undefined} item
+ * @param {number} index
+ * @returns {boolean}
+ */
 function unresolvedLedgerItemIsCurrent(state, item, index) {
     if (!state || !Array.isArray(state.unresolvedSubmissions)) return false;
     const total = state.unresolvedSubmissions.length;
-    const inherited = Number.isInteger(state.runUnresolvedStartCount)
+    const inherited = typeof state.runUnresolvedStartCount === 'number' &&
+        Number.isInteger(state.runUnresolvedStartCount)
         ? Math.max(0, Math.min(total, state.runUnresolvedStartCount)) : 0;
     if (typeof state.runEpoch !== 'string' || !state.runEpoch)
         return index >= inherited;
@@ -1123,6 +1137,10 @@ function unresolvedLedgerItemIsCurrent(state, item, index) {
     return true;
 }
 
+/**
+ * @param {{unresolvedSubmissions?: Array<{runEpoch?: string, inheritedByRunEpoch?: string}>,runUnresolvedStartCount?: number,runEpoch?: string} | null | undefined} state
+ * @returns {number}
+ */
 function currentRunUnresolvedCount(state) {
     const ledger = state && state.unresolvedSubmissions;
     if (!Array.isArray(ledger)) return 0;
@@ -1130,10 +1148,11 @@ function currentRunUnresolvedCount(state) {
         count + (unresolvedLedgerItemIsCurrent(state, item, i) ? 1 : 0), 0);
 }
 
+/** @param {unknown} attempt @returns {number} */
 function recoveryDelay(attempt) {
     // Persisted metadata can be malformed after an interrupted write.
     // Fail to a bounded positive delay, never a NaN/zero busy loop.
-    const validAttempt = Number.isSafeInteger(attempt) && attempt >= 0
+    const validAttempt = typeof attempt === 'number' && Number.isSafeInteger(attempt) && attempt >= 0
         ? attempt : 1;
     const exponent = Math.min(validAttempt, 5);
     return Math.min(RECOVERY_MIN_MS * Math.pow(2, exponent), RECOVERY_MAX_MS);
@@ -1165,14 +1184,29 @@ function serializedStorageMutation(operation) {
 }
 
 // All controller admission and park decisions share canonical storage ownership.
+/**
+ * @param {unknown} record
+ * @returns {string}
+ */
 function updateFencePhase(record) {
     if(record===undefined) return 'IDLE';
-    if(!record||record.schema!=='skipeon-local-update-fence-v1'||
-        !Number.isSafeInteger(record.generation)||record.generation<=0||
-        typeof record.bindingHash!=='string'||!/^[a-f0-9]{64}$/.test(record.bindingHash))
+    if(!record||typeof record!=='object'||Array.isArray(record))
         return 'HOLD';
-    if(['DRAINING','PARKED'].includes(record.phase)) return record.phase;
-    if(['VERIFIED','ABORTED'].includes(record.phase)&&typeof record.checkpointHash==='string'&&/^[a-f0-9]{64}$/.test(record.checkpointHash)&&Number.isSafeInteger(record.verifiedAt)) return record.phase;
+    const value = /** @type {Record<string, unknown>} */ (record);
+    if(value.schema!=='skipeon-local-update-fence-v1'||
+        typeof value.generation!=='number'||
+        !Number.isSafeInteger(value.generation)||value.generation<=0||
+        typeof value.bindingHash!=='string'||
+        !/^[a-f0-9]{64}$/.test(value.bindingHash))
+        return 'HOLD';
+    if(typeof value.phase==='string'&&
+       ['DRAINING','PARKED'].includes(value.phase)) return value.phase;
+    if(typeof value.phase==='string'&&
+       ['VERIFIED','ABORTED'].includes(value.phase)&&
+       typeof value.checkpointHash==='string'&&
+       /^[a-f0-9]{64}$/.test(value.checkpointHash)&&
+       typeof value.verifiedAt==='number'&&
+       Number.isSafeInteger(value.verifiedAt)) return value.phase;
     return 'HOLD';
 }
 /** @param {unknown} record @returns {boolean} */
