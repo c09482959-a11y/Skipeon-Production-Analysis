@@ -562,15 +562,15 @@ async function reserveNativeCAS(state,p) {
       // Chrome may reorder serialized JSON object keys. Sort object keys
       // recursively for the storage readback ONLY. Never weaken the
       // QA132 original-Send provenance hashes that bind exact source data.
-      await hash((function canonical(x){
+      await hash((/** @param {unknown} x @returns {unknown} */ function canonical(x){
        return Array.isArray(x)?x.map(canonical):
         x&&typeof x==='object'?
-         Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+         Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical((/** @type {Record<string, unknown>} */ (x))[k])])):x;
       })(check[key].attempts))!==
-      await hash((function canonical(x){
+      await hash((/** @param {unknown} x @returns {unknown} */ function canonical(x){
        return Array.isArray(x)?x.map(canonical):
         x&&typeof x==='object'?
-         Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+         Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical((/** @type {Record<string, unknown>} */ (x))[k])])):x;
       })(updated.attempts))||
       !await ownerIntact(state,p,owner))return null;
    return {schema:'QA1400_NATIVE_CAS_RESERVED_UNCERTAIN_V1',
@@ -800,15 +800,15 @@ async function creditNativeCAS(state,p) {
       !check[key]?.terminalCredits||
       // Key order in Chrome JSON may differ; compare every canonical
       // ledger value without changing any original Send provenance hash.
-      await hash((function canonical(x){
+      await hash((/** @param {unknown} x @returns {unknown} */ function canonical(x){
        return Array.isArray(x)?x.map(canonical):
         x&&typeof x==='object'?
-        Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+        Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical((/** @type {Record<string, unknown>} */ (x))[k])])):x;
       })(check[key]))!==
-      await hash((function canonical(x){
+      await hash((/** @param {unknown} x @returns {unknown} */ function canonical(x){
        return Array.isArray(x)?x.map(canonical):
         x&&typeof x==='object'?
-        Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+        Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical((/** @type {Record<string, unknown>} */ (x))[k])])):x;
       })(nextLedger))||!fence())return null;
    return {schema:'QA1422_NATIVE_TERMINAL_CREDIT_COMMITTED_V1',
     occurrenceId:owner.occurrenceId,durableVersion:nextLedger.version,
@@ -6757,12 +6757,14 @@ async function recoverStalePreclickController() {
                     AUTOMATION_EPOCH_KEY,'isRunning'
                 ]);
                 // Real Chrome storage may reorder recursive JSON keys.
+                /** @param {unknown} value @returns {string | undefined} */
                 const canonicalJSON = value => {
+                    /** @param {unknown} item @returns {unknown} */
                     const sorted = item => Array.isArray(item)
                         ? item.map(sorted)
                         : item && typeof item === 'object'
                             ? Object.fromEntries(Object.keys(item).sort()
-                                .map(key=>[key,sorted(item[key])]))
+                                .map(key=>[key,sorted((/** @type {Record<string, unknown>} */ (item))[key])]))
                             : item;
                     return JSON.stringify(sorted(value));
                 };
@@ -6867,11 +6869,13 @@ function ensureExecution() {
                     ? controllerGeneration : null;
                 const resumeStopRevision = typeof stopRequestRevision === 'number'
                     ? stopRequestRevision : null;
+                /** @param {unknown} value @returns {string | undefined} */
                 const stablePausedJSON = value => {
+                    /** @param {unknown} item @returns {unknown} */
                     const sorted = item => Array.isArray(item) ? item.map(sorted)
                         : item && typeof item==='object'
                             ? Object.fromEntries(Object.keys(item).sort()
-                                .map(key=>[key,sorted(item[key])]))
+                                .map(key=>[key,sorted((/** @type {Record<string, unknown>} */ (item))[key])]))
                             : item;
                     return JSON.stringify(sorted(value));
                 };
@@ -7063,11 +7067,13 @@ function ensureExecution() {
                 const mirrorStopRevision =
                     typeof stopRequestRevision === 'number'
                         ? stopRequestRevision : null;
+                /** @param {unknown} value @returns {string | undefined} */
                 const stableMirrorJSON = value => {
+                    /** @param {unknown} item @returns {unknown} */
                     const sorted = item => Array.isArray(item) ? item.map(sorted)
                         : item && typeof item === 'object'
                             ? Object.fromEntries(Object.keys(item).sort()
-                                .map(key=>[key,sorted(item[key])]))
+                                .map(key=>[key,sorted((/** @type {Record<string, unknown>} */ (item))[key])]))
                             : item;
                     return JSON.stringify(sorted(value));
                 };
@@ -7199,11 +7205,13 @@ function ensureExecution() {
                         ? stopRequestRevision : null;
                 // Chrome serialization need not preserve object-key order.
                 // Array order remains meaningful for queue/receipt identity.
+                /** @param {unknown} value @returns {string | undefined} */
                 const stableSchemaJSON = value => {
+                    /** @param {unknown} item @returns {unknown} */
                     const sorted = item => Array.isArray(item) ? item.map(sorted)
                         : item && typeof item==='object'
                             ? Object.fromEntries(Object.keys(item).sort()
-                                .map(key=>[key,sorted(item[key])]))
+                                .map(key=>[key,sorted((/** @type {Record<string, unknown>} */ (item))[key])]))
                             : item;
                     return JSON.stringify(sorted(value));
                 };
