@@ -180,6 +180,7 @@ async function prepare(s,p){
  try{
   before=s&&{
    epoch:s.runEpoch,cycle:s.cyclesCompleted,queue:s.queue,
+   nativeProof:JSON.stringify(p),
    head:s.queue?.[0],length:s.queue?.length,
    queuedMessages:Array.isArray(s.queue)?s.queue.slice():null,
    repeatSequence:s.repeatSequence,
@@ -256,7 +257,8 @@ async function prepare(s,p){
  // while the awaited source proof is being prepared. Corruption fails closed.
  try{
   if(JSON.stringify(s.unresolvedSubmissions)!==before.unresolvedProof||
-     JSON.stringify(s.recentOccurrenceReceipts)!==before.recentProof)
+     JSON.stringify(s.recentOccurrenceReceipts)!==before.recentProof||
+     JSON.stringify(p)!==before.nativeProof)
     return null;
  }catch{return null;}
  return {schema:'QA1061_MULTI_OCCURRENCE_NONDISPATCHABLE_V1',...x,
