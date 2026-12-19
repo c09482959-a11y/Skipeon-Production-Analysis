@@ -12,6 +12,7 @@ on:
       - "tests/native-archive/**"
       - "tests/native-ledger/**"
       - "tests/native-ack-trace/**"
+      - "tests/native-qa1759/**"
       - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
@@ -143,3 +144,21 @@ jobs:
       - name: Reject cross-extension and stale-tab acknowledgement evidence in 2085 cases
         shell: pwsh
         run: node tests/native-ack-trace/qa1753_source_exact_ack_scope_sender_fuzz.cjs
+
+  qa1759-source-exact-mutation-sensitivity:
+    name: Actual-source anti-replay and Send acknowledgment critical mutants (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout immutable QA1758 source and QA1759 mutation contracts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14.0 mutation runtime
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Prove 56 anti-replay guards and kill all 28 critical mutants
+        shell: pwsh
+        run: node tests/native-qa1759/qa1759_source_exact_anti_replay_mutation.cjs
+      - name: Prove 66 pre-ACK gates and kill all 32 critical mutants
+        shell: pwsh
+        run: node tests/native-qa1759/qa1759_source_exact_preack_mutation.cjs
