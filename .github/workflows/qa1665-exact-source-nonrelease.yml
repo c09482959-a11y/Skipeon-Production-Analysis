@@ -2,7 +2,7 @@ name: QA1665 exact source Windows MV3 CodeQL native proof and unwaived G16 (NONR
 on:
   push:
     branches:
-      - qa1665-first-send-tab-binding-stop-owner-nonrelease-20261218
+      - qa1665-g16-causal-oracle-nonrelease-20261218
   workflow_dispatch:
 permissions:
   contents: read
