@@ -321,6 +321,7 @@ document.addEventListener('DOMContentLoaded', function () {
             state.preSendStage.runEpoch === state.runEpoch &&
             state.preSendStage.sourceTabId === state.tabId &&
             state.preSendStage.kind;
+        /** @type {Record<string, string>} */
         const preClickStatus = {
             COMPOSER_VERIFIED:' Text verified in editor; preparing Send; ',
             COMPOSER_NOT_FOUND:' Composer not found; retrying editor discovery; ',
@@ -334,7 +335,9 @@ document.addEventListener('DOMContentLoaded', function () {
             : unknown
                 ? ' Monitoring response progress; '
                 : state.phase === 'SUBMITTING'
-                    ? (preClickStatus[editorStage] ||
+                    ? ((typeof editorStage === 'string' &&
+                        Object.hasOwn(preClickStatus, editorStage)
+                            ? preClickStatus[editorStage] : null) ||
                         ' Preparing text in editor; no Send attempted; ')
                 : ' Preparing a safe submission; ';
         return 'Continuous loop running: ' + cycles +

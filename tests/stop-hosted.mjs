@@ -6,7 +6,7 @@ import puppeteer from 'puppeteer-core';
 
 const application=resolve('application');
 const inventory=JSON.parse(readFileSync(resolve(application,'SHA256.json'),'utf8'));
-const repairedPopup='29246841FDC3A637AD61EF559D791AC94AA79714AEEBCEE819E72B4EDD7AEA21';
+const repairedPopup='DF703FCADF8C57ACC4065BADC8A5E5CE3F113971C8121C3E87FB04BAC2EC2501';
 assert.equal(inventory.files['popup.js'],repairedPopup);
 assert.equal(inventory.applicationBackgroundSHA256,
  'AD7F8B3E8E575479DB446E79AEB38E215A9FF98DFAA0368214075A0F2D579460');
