@@ -13,7 +13,7 @@ const parentSHA='F279C3022C436CCC6EAC3B14F9E1360EF68A57DA1C06F86B8A58B7EE1FF2E7C
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 const original=process.argv[2]
   ? fs.readFileSync(process.argv[2],'utf8')
-  : cp.execFileSync('git',['show','dac0fbf5765038258293a01d6e7f553b459110cd:application/background.js'],
+  : cp.execFileSync('git',['show','d9b884608fb5cbc89e9dc916ce5a517d285a38a5:application/background.js'],
     {cwd:root,encoding:'utf8',windowsHide:true,maxBuffer:8*1024*1024});
 const candidate=fs.readFileSync(path.join(root,'application/background.js'),'utf8');
 assert.equal(sha(original),parentSHA,'Immutable QA1655 parent not available');
