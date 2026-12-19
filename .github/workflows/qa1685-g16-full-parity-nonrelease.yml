@@ -1,0 +1,58 @@
+name: QA1685 full original G16 324-case owner-context parity (NONRELEASE)
+on:
+  push:
+    branches:
+      - qa1685-full-g16-narrow-context-correction-nonrelease-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  entire-original-g16:
+    name: ORIGINAL and ADAPTED full 324-case identity parity, 231 to 233 each, mandatory gate still blocked
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Exact source and 324 original cases per lane with only two isolated context changes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          Copy-Item -LiteralPath application/background.js -Destination tests/g16/background.js -Force
+          node --check tests/native-qa132/qa1685_narrow_only_original_legacy_vm_context.cjs
+          if($LASTEXITCODE -ne 0){throw 'QA1685 original test context adapter syntax failed'}
+          node tests/native-qa132/qa1685_full_g16_original_identity_reconciler.cjs
+          if($LASTEXITCODE -ne 0){throw 'QA1685 complete original case count, exact two fixes, or 322 unchanged outcomes failed'}
+  independent-source-owner:
+    name: 26 independent PRIMARY and IDENTICAL current-source Stop owner and queue-tail negatives
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Protect exact source owner and Stop negative controls
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          node tests/native-qa132/qa1683_g16_vm_dependency_root_proof.cjs application/background.js tests/g16/ORIGINAL/queue_regression_tests.js tests/g16/ADAPTED/queue_regression_tests.js
+          if($LASTEXITCODE -ne 0){throw 'Owner or Stop negative proof failed'}
+  frozen-ordinary-red:
+    name: Ordinary original mandatory G16 remains unwaived, reproduce eight exact baseline red cases
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Reproduce original unchanged G16 failures and block any release substitution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          Copy-Item -LiteralPath application/background.js -Destination tests/g16/background.js -Force
+          node tests/native-qa132/qa1683_frozen_g16_red_reproducer.cjs
+          if($LASTEXITCODE -ne 0){throw 'Original mandatory G16 case identity drifted'}
