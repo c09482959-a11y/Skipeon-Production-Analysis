@@ -1,0 +1,45 @@
+name: QA1705 exact QA1702 original G16 unreceipted tab and retired source API contract proof (NONRELEASE)
+on:
+  push:
+    branches:
+      - qa1705-qa1702-frozen-tab-retired-api-contract-nonrelease-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CANDIDATE_SHA: 50787CC395296D5591E3E638A0207FFD20E433C293EB50DEADE7002B5E1C602E
+jobs:
+  original-frozen-tab-receipt-safety:
+    name: Eight immutable G16 red cases prove zero unreceipted Chrome tab creates and source exact owner denial
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Confirm current source and intentional original G16 red due missing durable tab owner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Wrong exact source'}
+          Copy-Item application/background.js tests/g16/background.js -Force
+          node tests/native-qa132/qa1705_8_original_unreceipted_tab_contract_negative.cjs
+          if($LASTEXITCODE -ne 0){throw 'Unreceipted Chrome tab create was not safely denied by exact current resolver'}
+  retired-API-original-frozen-adjudication:
+    name: Eight original G16 retired rollover API historical mismatch cases verified red, current source owner-safe APIs present
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Confirm historical test contract requires removed APIs, neither revived nor waived
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Wrong exact source'}
+          Copy-Item application/background.js tests/g16/background.js -Force
+          node tests/native-qa132/qa1705_retired_four_g16_interface_contracts.cjs
+          if($LASTEXITCODE -ne 0){throw 'Original source retirement, historic case classification or frozen assertion identity drifted'}
