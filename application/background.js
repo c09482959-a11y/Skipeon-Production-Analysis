@@ -5686,7 +5686,7 @@ async function startSequence(request) {
     // on future diagnostic error-message wording.
     /** @param {string} reason */
     const stopAdmissionCancellation = (reason) => {
-        const failure = new Error(reason);
+        const failure = /** @type {Error & {skipeonStopAdmissionCancelled?: boolean}} */ (new Error(reason));
         failure.skipeonStopAdmissionCancelled = true;
         return failure;
     };
@@ -5718,13 +5718,13 @@ async function startSequence(request) {
         // distinguish old history from a new in-flight Stop request.
         const priority=await chrome.storage.local.get(
             'skipeonStopPriorityIntentV1');
-        const marker=priority?.skipeonStopPriorityIntentV1;
+        const marker=/** @type {Record<string, unknown> | null} */ (priority?.skipeonStopPriorityIntentV1 ?? null);
         if (marker !== null && marker !== undefined &&
             (!marker || marker.schema!=='skipeon-stop-priority-intent-v1' ||
              !Number.isSafeInteger(marker.recordedAt) ||
              typeof marker.nonce!=='string' || !marker.nonce))
             throw new Error('START_STOP_PRIORITY_MALFORMED');
-        const observedNonce=marker?.nonce ?? null;
+        const observedNonce=typeof marker?.nonce==='string' ? marker.nonce : null;
         if (!preflightPriorityEstablished) {
             preflightPriorityEstablished=true;
             preflightPriorityNonce=observedNonce;
@@ -5751,7 +5751,7 @@ async function startSequence(request) {
             {mode:'exclusive'},async()=>{
                 const priorityBefore=await chrome.storage.local.get(
                     'skipeonStopPriorityIntentV1');
-                const beforeMarker=priorityBefore?.skipeonStopPriorityIntentV1;
+                const beforeMarker=/** @type {Record<string, unknown> | null} */ (priorityBefore?.skipeonStopPriorityIntentV1 ?? null);
                 if (beforeMarker!==null && beforeMarker!==undefined &&
                     (!beforeMarker ||
                      beforeMarker.schema!=='skipeon-stop-priority-intent-v1' ||
