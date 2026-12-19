@@ -13,7 +13,7 @@ const sourceRoot=path.resolve(__dirname,'../../');
 const sourceFile=path.join(sourceRoot,'application/background.js');
 const previousFile=process.argv[2];
 const a=previousFile?fs.readFileSync(previousFile,'utf8'):
- child.execFileSync('git',['show','HEAD^:application/background.js'],{cwd:sourceRoot,encoding:'utf8',windowsHide:true,maxBuffer:8*1024*1024});
+ child.execFileSync('git',['show','05c911ecac2904e8f291bc9ef0242c2ca5a44e21:application/background.js'],{cwd:sourceRoot,encoding:'utf8',windowsHide:true,maxBuffer:8*1024*1024});
 const b=fs.readFileSync(sourceFile,'utf8');
 const digest=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 assert.equal(digest(a),'885BD11F768AC795F871F0E7C063A32AA96FADFE97506BB62DD4004711D66CA4');

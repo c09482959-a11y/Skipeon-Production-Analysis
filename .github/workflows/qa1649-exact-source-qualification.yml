@@ -116,7 +116,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24.14.0'
@@ -125,7 +125,7 @@ jobs:
         run: |
           $expected='05A366014F40B5F60AFB2849CACE5A9A7BD1F118F17D9E4B31D15A1377357159'
           if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $expected){throw 'QA1649 source mismatch'}
-          git cat-file -e 'HEAD^:application/background.js'
+          git cat-file -e '05c911ecac2904e8f291bc9ef0242c2ca5a44e21:application/background.js'
           if($LASTEXITCODE -ne 0){throw 'Missing immutable parent'}
       - name: Require 511 behaviorally identical original-source edge cases
         shell: pwsh
