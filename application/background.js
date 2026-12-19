@@ -4747,7 +4747,8 @@ function diagnosticPublisherProjection(r) {
         attemptedAt:diagnosticInt(r?.attemptedAt),lastSuccessfulWriteAt:diagnosticInt(r?.lastSuccessfulWriteAt)};
 }
 let liveJournalChain=Promise.resolve(),liveJournalFailure=false;
-const diagnosticInt=x=>Number.isSafeInteger(x)&&x>=0?x:null;
+/** @param {unknown} x @returns {number | null} */
+const diagnosticInt=x=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0?x:null;
 const diagnosticEnum=(x,values)=>values.includes(x)?x:null;
 function diagnosticStateProjection(s) {
     if(!s || typeof s!=='object') return null;
@@ -4788,7 +4789,9 @@ function diagnosticReceiptRows(s) {
     return rows;
 }
 function projectLiveDiagnosticChanges(changes,at=Date.now()) {
-    const rows=[],state=changes[AUTOMATION_STATE_KEY];
+    /** @type {Array<Record<string, unknown>>} */
+    const rows=[];
+    const state=changes[AUTOMATION_STATE_KEY];
     if(state) {
         const o=state.oldValue,n=state.newValue,before=diagnosticStateProjection(o),after=diagnosticStateProjection(n);
         const epochChanged=o?.runEpoch!==n?.runEpoch;
