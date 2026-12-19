@@ -7,7 +7,7 @@ const vm=require('node:vm'),assert=require('node:assert/strict');
 const stage=path.resolve(__dirname,'../..');
 const parent=stage;
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex').toUpperCase();
-const expected='7E798ED3C6F42DE6A2DD6C19DE35AEC0D5A0187B26FF82B4302F27E1EB85EFF2';
+const expected='1B34B2CA3E49E3DBE3C62BF9B5220E7EA90C8A9351AC04F46F653FE1E8CB008B';
 const src=fs.readFileSync(path.resolve(parent,'application/background.js'));
 assert.equal(sha(src),expected);
 assert.equal(sha(fs.readFileSync(path.resolve(stage,'application/background.js'))),expected);

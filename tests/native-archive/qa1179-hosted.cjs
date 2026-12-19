@@ -7,7 +7,7 @@ const app=path.join(root,'application/background.js');
 const fixture=path.join(__dirname,'qa1751_crlf_source14.cjs');
 const historicalFixture=path.join(__dirname,'qa1177-exact-source.cjs');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const SOURCE='7E798ED3C6F42DE6A2DD6C19DE35AEC0D5A0187B26FF82B4302F27E1EB85EFF2';
+const SOURCE='1B34B2CA3E49E3DBE3C62BF9B5220E7EA90C8A9351AC04F46F653FE1E8CB008B';
 const FIXTURE='C0B774A321A6FBBEB4105201EB900D5A98D610D7A7EE21249E41E06C922CF76D';
 const HISTORICAL_FIXTURE='0D6B38F769EC822437D32B22135AC7C9A05A5D2BC695D48A72794F1C16F50990';
 assert.equal(sha(app),SOURCE,'EXACT_NATIVE_ARCHIVE_SOURCE_SHA_MISMATCH');

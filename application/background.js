@@ -8132,7 +8132,9 @@ async function resolveTargetTab(state) {
         // Keep the existing shallow JSON representation on the common
         // path. Only a mismatch invokes the slower type-tagged recursive
         // normalization. This preserves native worker throughput.
-        const shallowSignature = candidate => JSON.stringify(
+        const shallowSignature =
+            /** @param {Record<string, unknown>} candidate */
+            candidate => JSON.stringify(
             Object.keys(candidate).filter(key => !ignored.has(key)).sort()
                 .map(key => [key, candidate[key]])
         );
@@ -8454,7 +8456,9 @@ async function resolveTargetTab(state) {
             const stopFenceKey = 'skipeonStopRecoveryFenceV1';
             if (!stopSession || typeof stopSession.get !== 'function')
                 return false;
-            const exactNullStopFence = record => Boolean(
+            const exactNullStopFence =
+                /** @param {Record<string, unknown> | null | undefined} record */
+                record => Boolean(
                 record && typeof record === 'object' &&
                 !Array.isArray(record) &&
                 Object.hasOwn(record, stopFenceKey) &&
