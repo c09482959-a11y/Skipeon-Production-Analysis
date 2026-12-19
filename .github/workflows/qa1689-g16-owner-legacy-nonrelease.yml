@@ -1,0 +1,60 @@
+name: QA1689 exact frozen G16 original VM owner source parity and 24 Stop faults (NONRELEASE)
+on:
+  push:
+    branches:
+      - qa1689-g16-owned-legacy-vm-faults-nonrelease-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  full-original-frozen-differential:
+    name: Both unchanged original/adapted full 324 cases, exactly four source-bound context red-to-green each, rest unchanged
+    runs-on: windows-2025
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify identical exact source G16 fixtures and run unchanged 324-case differential
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          Copy-Item -LiteralPath application/background.js -Destination tests/g16/background.js -Force
+          node --check tests/native-qa132/qa1689_full_frozen_g16_differential.cjs
+          if($LASTEXITCODE -ne 0){throw 'QA1689 frozen-runner syntax invalid'}
+          node tests/native-qa132/qa1689_full_frozen_g16_differential.cjs
+          if($LASTEXITCODE -ne 0){throw 'QA1689 exact four owner contexts or 320 unchanged mandatory cases did not qualify'}
+  stopped-and-stale-owner-negative-faults:
+    name: 24 original unchanged G16 safety-negative stop and stale ownership fault injections
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Require six different denied durable ownership faults in two G16 cases per lane
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          Copy-Item -LiteralPath application/background.js -Destination tests/g16/background.js -Force
+          node --check tests/native-qa132/qa1689_unknown_phase_negative_fault_context.cjs
+          if($LASTEXITCODE -ne 0){throw 'QA1689 negative-owner context syntax invalid'}
+          node tests/native-qa132/qa1689_24_stop_revocation_faults.cjs
+          if($LASTEXITCODE -ne 0){throw 'QA1689 Stop/priority/session/new-epoch/changed-tail 24 negative fault controls failed'}
+  independent-current-owner-source-26:
+    name: 26 exact current application source PRIMARY and IDENTICAL Stop and owner negative controls
+    runs-on: windows-2025
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Retain actual production postwrite positive and negative source cases with zero waivers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          node tests/native-qa132/qa1687_owner_stop_negative_26.cjs application/background.js tests/g16/ORIGINAL/queue_regression_tests.js tests/g16/ADAPTED/queue_regression_tests.js
+          if($LASTEXITCODE -ne 0){throw 'Independent original 26 Stop and owner negatives regressed'}
