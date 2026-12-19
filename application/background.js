@@ -10851,6 +10851,7 @@ async function independentlyConfirmClosedTab(tabId) {
 
 var PRODUCTION_HEALTH_DEFAULTS=Object.freeze({sampleMs:5000,high:0.8,critical:0.9,severe:0.95,highMs:60000,criticalMs:30000,inactivityMs:180000,heartbeatFailures:3,recovered:0.7,cooldownMs:120000});
 var productionHealthMonitor=null;
+/** @param {{usedBytes: number, limitBytes: number} | null | undefined} m */
 function productionHeapRatio(m) {
     return m && Number.isFinite(m.usedBytes) && m.usedBytes>0 && Number.isFinite(m.limitBytes) && m.limitBytes>=m.usedBytes ? m.usedBytes/m.limitBytes:null;
 }
@@ -10874,7 +10875,9 @@ function productionRendererHeartbeat() {
     const text=content?.textContent||'',sample=text.slice(0,256)+text.slice(-1024);
     let hash=2166136261;
     for(let i=0;i<sample.length;i++)hash=Math.imul(hash^sample.charCodeAt(i),16777619);
-    const visible=n=>Boolean(n&&n.getClientRects().length&&getComputedStyle(n).visibility!=='hidden');
+    const visible=
+        /** @param {Element | null | undefined} n */
+        n=>Boolean(n&&n.getClientRects().length&&getComputedStyle(n).visibility!=='hidden');
     const busy=Array.from(document.querySelectorAll('button[data-testid="stop-button"],button[aria-label="Stop generating"],.result-streaming,[class*="AdaptiveStreaming"]')).some(visible);
         const m=globalThis.performance?.memory;
     const editor=document.querySelector('#prompt-textarea,[data-testid="prompt-textarea"],form textarea,form [contenteditable="true"]');
