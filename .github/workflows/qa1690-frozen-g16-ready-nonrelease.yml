@@ -1,0 +1,71 @@
+name: QA1690 exact READY postwrite source-owner frozen G16 differential and Stop faults (NONRELEASE)
+on:
+  push:
+    branches:
+      - qa1690-ready-postwrite-owner-g16-nonrelease-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  EXACT_BACKGROUND_SHA256: E301F48F3B5CCCCE6AD618818182767887DA0FE7551DA9FD946A5C9A73AABE28
+jobs:
+  full-g16-five-case-differential:
+    name: Mandatory original 324 G16 cases plus original 324 adapted, exactly five context-root outcomes each, other 319 unchanged
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Prove exact current source SHA and run both complete frozen 324-case differential contexts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:EXACT_BACKGROUND_SHA256){throw 'QA1690 current application source drifted'}
+          Copy-Item -LiteralPath application/background.js -Destination tests/g16/background.js -Force
+          node --check tests/native-qa132/qa1690_full_frozen_g16_five_case_differential.cjs
+          if($LASTEXITCODE -ne 0){throw 'QA1690 immutable comparison syntax invalid'}
+          node tests/native-qa132/qa1690_full_frozen_g16_five_case_differential.cjs
+          if($LASTEXITCODE -ne 0){throw 'Five exact source-bound VM preconditions or all other 319 original G16 identities changed'}
+  ready-postwrite-fault-matrix:
+    name: Two positive and twelve original-case emergency Stop, priority, queue-head and epoch negative READY tests
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Prove valid exact original G16 case 8 and all six deliberately revoked durable owner contexts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:EXACT_BACKGROUND_SHA256){throw 'QA1690 source drift'}
+          Copy-Item -LiteralPath application/background.js -Destination tests/g16/background.js -Force
+          node tests/native-qa132/qa1690_ready_14_exact_owner_positive_negative.cjs
+          if($LASTEXITCODE -ne 0){throw 'Original unchanged G16 ready fail-closed matrix has a revoked-owner admission'}
+  inherited-source-stop-fault-matrix:
+    name: Independent source-exact 26 owner Stop, 24 unknown-Send negative cases, 19 read-only popup guards and frozen popup Stop
+    runs-on: windows-2025
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Reassert exact 14-file inventory and original popup Stop/source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          node tests/native-qa132/qa1688_exact_source_inventory.cjs
+          if($LASTEXITCODE -ne 0){throw 'Exact QA1688 immutable 14-file manifest changed'}
+          node tests/native-qa132/qa1688_popup_original_stop_proof.cjs
+          if($LASTEXITCODE -ne 0){throw 'Original immutable popup Stop assertions changed'}
+          node tests/native-qa132/qa1688_untrusted_popup_readonly_safety.cjs application/popup.js
+          if($LASTEXITCODE -ne 0){throw 'Readonly popup source guards regressed'}
+          node tests/native-qa132/qa1687_owner_stop_negative_26.cjs application/background.js tests/g16/ORIGINAL/queue_regression_tests.js tests/g16/ADAPTED/queue_regression_tests.js
+          if($LASTEXITCODE -ne 0){throw '26 source owner Stop negative cases regressed'}
+          Copy-Item -LiteralPath application/background.js -Destination tests/g16/background.js -Force
+          node tests/native-qa132/qa1689_24_stop_revocation_faults.cjs
+          if($LASTEXITCODE -ne 0){throw '24 original G16 unknown-Send Stop negative controls regressed'}
