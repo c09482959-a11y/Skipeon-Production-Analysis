@@ -25,6 +25,8 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'QA1684 source-bound Chrome owner harness syntax failed'}
           node tests/native-qa132/qa1684_frozen_g16_original_red_green.cjs
           if($LASTEXITCODE -ne 0){throw 'Original frozen case assertions or exact durable-owner parity failed'}
+          node tests/native-qa132/qa1684_explicit_chrome_fixture_refusal.cjs
+          if($LASTEXITCODE -ne 0){throw 'Explicit original Chrome fixture was improperly overridden'}
   existing-26-negative:
     name: Reaffirm 26 PRIMARY and IDENTICAL current-source Stop and owner denial tests
     runs-on: windows-2025
