@@ -1,0 +1,42 @@
+name: QA1683 immutable G16 VM roots and owner source proofs (NONRELEASE)
+on:
+  push:
+    branches:
+      - qa1683-g16-vm-owner-root-proof-nonrelease-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-owner-negative:
+    name: PRIMARY and IDENTICAL exact source recovery Stop and queue fences, 26/26
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Source-bound installed API and 26 independent negative/positive proof cases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          node --check application/background.js
+          if($LASTEXITCODE -ne 0){throw 'Exact QA1682 runtime syntax failed'}
+          node tests/native-qa132/qa1683_g16_vm_dependency_root_proof.cjs application/background.js tests/g16/ORIGINAL/queue_regression_tests.js tests/g16/ADAPTED/queue_regression_tests.js
+          if($LASTEXITCODE -ne 0){throw 'Current source owner, Stop, queue-tail negative proofs failed'}
+  frozen-symptom-red:
+    name: Reproduce eight original G16 red failures, no assertions or waivers altered
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Bind exact candidate source to frozen G16 fixture without editing assertions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          Copy-Item -LiteralPath application/background.js -Destination tests/g16/background.js -Force
+          node tests/native-qa132/qa1683_frozen_g16_red_reproducer.cjs
+          if($LASTEXITCODE -ne 0){throw 'One of eight mandatory G16 red-root witnesses changed'}
