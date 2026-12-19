@@ -124,3 +124,40 @@ jobs:
           languages: javascript-typescript
       - name: Analyze actual QA1672 source
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+
+  native-qa132:
+    name: Unchanged native QA132 PRIMARY and IDENTICAL 474 and READY owner 25
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify current owner safety 25 cases on actual QA1672 source
+        shell: pwsh
+        env:
+          QA1670_EXPECTED_SHA: 0BAE918321778451F0F6CA5C0280269CA9062666FDA201916038F2CCFC2FDD5E
+        run: |
+          node tests/native-qa132/qa1670_actual_busy_ready_rollover_owner.cjs
+          if($LASTEXITCODE -ne 0){throw 'Actual busy READY source owner fault failures'}
+      - name: Verify original 114 WebCrypto cases without assertion edits
+        shell: pwsh
+        run: |
+          node tests/native-qa132/qa1672_native_source_selector_rebind.cjs qa1385-hosted.cjs
+          if($LASTEXITCODE -ne 0){throw 'Native WebCrypto 114-case gate failed'}
+      - name: Verify original 122 Chrome CAS cases without assertion edits
+        shell: pwsh
+        run: |
+          node tests/native-qa132/qa1672_native_source_selector_rebind.cjs qa1409-native-cas-hosted.cjs
+          if($LASTEXITCODE -ne 0){throw 'Native storage CAS 122-case gate failed'}
+      - name: Verify original 142 terminal receipt cases without assertion edits
+        shell: pwsh
+        run: |
+          node tests/native-qa132/qa1672_native_source_selector_rebind.cjs qa1429-native-terminal-hosted.cjs
+          if($LASTEXITCODE -ne 0){throw 'Native terminal receipt 142-case gate failed'}
+      - name: Verify original 96 native boundary cases without assertion edits
+        shell: pwsh
+        run: |
+          node tests/native-qa132/qa1672_native_source_selector_rebind.cjs qa1442-native-boundary-hosted.cjs
+          if($LASTEXITCODE -ne 0){throw 'Native physical boundary 96-case gate failed'}
