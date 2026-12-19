@@ -1,0 +1,31 @@
+name: QA1700 exact QA1698B deterministic malformed owner fence source equivalence (NONRELEASE)
+on:
+  push:
+    branches:
+      - qa1700-malformed-durable-owner-guard-fuzz-nonrelease-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  owner-guard-source-fuzz:
+    name: 8278 exact original source vs QA1698B typed owner predicates over malformed and boundary state values
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify exact current source and parent SHA, preserve frozen G16 assertions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne 'DBC5053728B7323CFC8C580349892FB093835D4360C1C527B048D9536CFFDDAC'){throw 'Wrong source'}
+          if((Get-FileHash tests/g16/ORIGINAL/queue_regression_tests.js -Algorithm SHA256).Hash -ne 'D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D'){throw 'Original frozen G16 modified'}
+          if((Get-FileHash tests/g16/ADAPTED/queue_regression_tests.js -Algorithm SHA256).Hash -ne '9372478DC7999E7C6FB0A4E89CE1A02F49DF8EEE1E4EA99E9C99B7AD449A995C'){throw 'Adapted frozen G16 modified'}
+          node -e "const fs=require('node:fs'),cp=require('node:child_process');fs.writeFileSync('qa1695_parent_background.js',cp.execFileSync('git',['show','b56528d21c57f0132325db24e69013b0e00ed672:application/background.js']));"
+          if($LASTEXITCODE -ne 0){throw 'Original immutable source cannot be proven'}
+          node tests/native-qa132/qa1700_exact_owner_typed_guard_equivalence_8278.cjs qa1695_parent_background.js application/background.js
+          if($LASTEXITCODE -ne 0){throw 'Typed strict owner predicates changed original semantics, invalidated frozen source or malformed state safety'}
