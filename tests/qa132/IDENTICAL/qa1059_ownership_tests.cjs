@@ -4,7 +4,7 @@ const P=require('./qa1059_occurrence_owner.cjs');
 const source=process.argv[2],receipt=process.argv[3];
 if(!source||!receipt)throw Error('SOURCE_AND_RECEIPT_REQUIRED');
 const sourceDigest=crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex').toUpperCase();
-assert.equal(sourceDigest,'EF78C7F71E61BDAB230DB76E2AF0AF91C78209E7C8D5C46039E175D07CDC54C7');
+assert.equal(sourceDigest,'1E4E43CC4AD6390064524CFAEA2331FF187FB7B3C8584A026CFFD38BF80A4B22');
 const copy=x=>structuredClone(x),cases=[],test=(name,fn)=>{let err=null;try{fn();}catch(e){err=e.stack||String(e);}cases.push({name,pass:!err,error:err});};
 function fixtures(){
  const original='original',prompt='same';

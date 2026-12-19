@@ -9712,7 +9712,9 @@ function archivedFirstSendReceiptProof(state, item) {
     const count = state.archivedFirstSendCumulativeCount;
     return state.archivedFirstSendAdmissionSchema === 1 &&
         Number.isSafeInteger(count) && count >= 1 &&
-        count === state.unresolvedSubmissions.filter(other =>
+        count === state.unresolvedSubmissions.filter(
+            /** @param {unknown} other */
+            other =>
             isCurrentRunFirstSendUncertainty(state, other)).length &&
         item.sourceReceiptBound === true &&
         item.sourceReceiptId === item.occurrenceId;
@@ -9737,7 +9739,9 @@ function verifiedArchivedFirstSendObservation(state, item) {
         item.sourceUserCountBefore < 0 ||
         !Array.isArray(item.sourceUserTurnKeysBefore) ||
         item.sourceUserTurnKeysBefore.length !== item.sourceUserCountBefore ||
-        item.sourceUserTurnKeysBefore.some(key =>
+        item.sourceUserTurnKeysBefore.some(
+            /** @param {unknown} key */
+            key =>
             typeof key !== 'string' || !key) ||
         // A pre-Send baseline is an immutable set of distinct turns.
         // A duplicate frozen identity cannot prove a newly accepted Send.
@@ -9834,7 +9838,9 @@ function orphanedCurrentRunUnresolvedReceipts(state) {
     if (!state || !state.runEpoch ||
         !Array.isArray(state.unresolvedSubmissions) ||
         !Array.isArray(state.recentOccurrenceReceipts)) return [];
-    const hasKnownFirstSend = state.unresolvedSubmissions.some(item =>
+    const hasKnownFirstSend = state.unresolvedSubmissions.some(
+        /** @param {unknown} item */
+        item =>
         isCurrentRunFirstSendUncertainty(state, item));
     const existingFirstSendHold = Boolean(state.safetyHold &&
         state.safetyHold.kind === 'REPEATED_UNVERIFIED_FIRST_SEND' &&
