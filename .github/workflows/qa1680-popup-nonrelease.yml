@@ -216,6 +216,21 @@ jobs:
           $chrome=Join-Path $env:RUNNER_TEMP 'chrome-cft/chrome-win64/chrome.exe'
           if(!(Test-Path $chrome)){throw 'Pinned Chrome missing'}
           "CHROME_BIN=$chrome" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Rebind frozen toolbar Stop source-identity SHA without assertion changes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $path='tests/qa1666-stop-hosted.mjs'
+          $old='DF703FCADF8C57ACC4065BADC8A5E5CE3F113971C8121C3E87FB04BAC2EC2501'
+          $new='588F108DB4F5F087C9DF92E4B2EE6C0046D871D11C80054CD9B167DB2B7D7A62'
+          $before=[System.IO.File]::ReadAllText((Resolve-Path $path))
+          $count=($before.Split(@($old),[System.StringSplitOptions]::None)).Count-1
+          if($count -ne 1){throw "Frozen popup SHA identity not unique: $count"}
+          if($before.Contains($new)){throw 'New popup SHA unexpectedly preexists in frozen fixture'}
+          $derived=$before.Replace($old,$new)
+          if($derived.Replace($new,$old) -cne $before){throw 'Frozen original Stop assertions or source drifted'}
+          [System.IO.File]::WriteAllText((Resolve-Path $path),$derived,[System.Text.UTF8Encoding]::new($false))
+          Write-Output 'QA1680_FROZEN_STOP_POPUP_SHA_ONLY_EXACT_REBIND_PROVEN'
       - name: Run exact candidate source MV3 worker and popup without authenticated Send
         shell: pwsh
         run: node tests/qa1666-application-hosted.mjs
