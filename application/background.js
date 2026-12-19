@@ -1270,6 +1270,7 @@ async function updateCheckpointHash(control) {
     const digest=await crypto.subtle.digest('SHA-256',bytes);
     return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
 }
+/** @param {number} generation @param {string} bindingHash */
 async function inspectParkedUpdateFenceLocked(d,generation,bindingHash) {
         const r=d.skipeonUpdateAdmissionFenceV1;
         if(updateFencePhase(r)!=='PARKED'||r.generation!==generation||r.bindingHash!==bindingHash||
@@ -1322,6 +1323,7 @@ function createControllerUpdateHandshake(transport,library,workerVersion) {
     if(!transport||typeof transport.readDirectory!=='function'||typeof transport.readAbortProof!=='function'||
         !library||typeof library.createHandshake!=='function'||typeof workerVersion!=='string') throw Error('UPDATE_TRANSPORT_NOT_ENROLLED');
     const receiptKey='skipeonUpdateCoordinatorReceiptV1',authKey='skipeonUpdateAuthorizationV1',fenceKey='skipeonUpdateAdmissionFenceV1';
+    /** @param {string} key */
     const read=async key=>(await chrome.storage.local.get([key]))[key]??null;
     const identity=async()=>({extensionId:chrome.runtime.id,workerVersion,manifestVersion:chrome.runtime.getManifest().version});
     const authorizedReceipt=async(d,r)=>{
@@ -2481,6 +2483,7 @@ async function stopHeartbeat() {
     // Stopping a sequence does not tear down the 24x7 controller.
     await ensureAutomationInfrastructure();
 }
+/** @param {string} action */
 function notifyPopup(action, extra = {}) {
     chrome.runtime.sendMessage({ action: action, ...extra }).catch(() => {});
 }
@@ -2638,6 +2641,7 @@ function stableChatTabRoute(tab) {
     return !tab.pendingUrl ||
         normalizeChatTargetUrl(tab.pendingUrl) === active;
 }
+/** @param {string} value @returns {string | null} */
 function normalizeSameOriginNavigationEvidence(value) {
     try {
         const url = new URL(value);
@@ -2650,6 +2654,7 @@ function normalizeSameOriginNavigationEvidence(value) {
     }
 }
 
+/** @param {number} expectedId @param {string | null} route */
 function stableSameOriginNavigationTab(tab, expectedId, route) {
     return Boolean(tab && tab.id === expectedId && tab.incognito !== true &&
         route && normalizeSameOriginNavigationEvidence(tab.url) === route &&
@@ -2687,6 +2692,7 @@ function reconcileObservedChatTarget(state, observedUrl, verifiedPromotion = fal
 // transitions. A bounded observation failure is retryable and cannot by itself
 // release a Send latch, authorize a queue shift, or prove a response complete.
 
+/** @param {string} owner */
 async function withPageReadDeadline(promise, owner, deadlineMs = 20000) {
     let deadlineTimer;
     try {
@@ -2706,11 +2712,13 @@ async function withPageReadDeadline(promise, owner, deadlineMs = 20000) {
 // One bounded read owner for acknowledgement and rollover safety checks.
  // This never publishes tab identity, acknowledges a Send, or creates a tab;
  // callers decide only after their epoch, Stop and durable evidence checks.
+/** @param {number} tabId @param {string} scope */
 async function readAutomationTabWithDeadline(tabId, scope, deadlineMs=8000) {
     if (!Number.isSafeInteger(tabId) || tabId < 0) return null;
     return withPageReadDeadline(chrome.tabs.get(tabId), scope, deadlineMs);
 }
 
+/** @param {number} tabId */
 async function lightweightTabReadiness(tabId) {
     const results = await withPageReadDeadline(chrome.scripting.executeScript({
         target: { tabId: tabId },
@@ -3490,6 +3498,7 @@ function trustedOffscreenWatchdogSender(sender) {
 
 // A document may only use a control/diagnostic capability if Chrome
 // independently attests its exact same-extension page and no tab owner.
+/** @param {string} pageName */
 function trustedExtensionDocumentSender(sender, pageName) {
     const runtime = chrome && chrome.runtime;
     const id = runtime && runtime.id;
@@ -3530,6 +3539,7 @@ async function developmentLogHost() {
     throw new Error('PRODUCTION_DEVELOPMENT_LOG_HOST_DISABLED');
 }
 
+/** @param {string} kind */
 function developmentLogBody(state, eventItems, kind) {
     // Restrict even historical, externally changed storage entries to a
     // verified diagnostic schema: never export extra/raw prompt fields.
@@ -3587,6 +3597,7 @@ function developmentLogBody(state, eventItems, kind) {
         events
     }, null, 2);
 }
+/** @param {string} relativePath @param {string} body */
 async function writeSkipeonDevLogFile(relativePath, body) {
     if (typeof body !== 'string' || body.length > 1500000 ||
         !/^(?:snapshot|run-[a-zA-Z0-9-]{1,64}\/turn-[0-9]{1,12}-[0-9]{1,12})\.json$/.test(relativePath))
@@ -3628,6 +3639,7 @@ function drainDevelopmentMirrorWrites() {
 }
 // Per-turn diagnostics are bound to the exact canonical occurrence identity.
 // Never sanitize a malformed epoch into a different on-disk run directory.
+/** @param {string} runEpoch @param {number} cycle @param {number} ordinal @param {string} occurrenceId */
 function developmentTurnLogFile(runEpoch, cycle, ordinal, occurrenceId) {
     if (typeof runEpoch !== 'string' ||
         !/^[a-zA-Z0-9-]{1,64}$/.test(runEpoch) ||
@@ -3761,6 +3773,7 @@ const SELF_REPAIR_UNRESOLVED_KINDS = new Set([
 ]);
 let selfRepairTickActive = false;
 
+/** @param {number} value @returns {number} */
 function selfRepairSafeNumber(value) {
     return Number.isSafeInteger(value) && value >= 0
         ? Math.min(value, 1000000) : 0;
@@ -4486,6 +4499,7 @@ function ackPathProjection(prior,s) {
     return {status:'CURRENT_OCCURRENCE_TRACE',rounds:Number.isSafeInteger(prior.rounds)?Math.max(0,Math.min(20,prior.rounds)):0,
         events:Array.isArray(prior.events)?prior.events.filter(e=>e && ACK_PATH_CODES.has(e.code) && Number.isSafeInteger(e.at)).slice(-32).map(e=>({code:e.code,at:e.at})):[]};
 }
+/** @param {number} rounds @returns {number} */
 function ackPathBackoffMs(rounds) {return Math.min(15000,5000*2**Math.min(2,Math.max(0,(Number.isSafeInteger(rounds)?rounds:1)-1)));}
 async function appendAckPathDiagnostic(scope,code,sender=null) {
     if(!ACK_PATH_CODES.has(code) || (sender && (!ACK_PAGE_CODES.has(code) ||
@@ -4534,6 +4548,7 @@ function validDispatchEvidenceRecord(r,s,now=Date.now()) {
         typeof s.currentMessage==='string' && s.currentMessage &&
         Array.isArray(s.queue) && s.queue[0]===s.currentMessage);
 }
+/** @param {string} prompt */
 async function dispatchEvidenceDigest(prompt) {
     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(prompt));
     return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
@@ -9029,6 +9044,7 @@ function exactRenderedUserTextMatches(snapshot, index, expected, receipt=null) {
 // prematurely discarded multiline submissions whose page/React DOM was
 // still hydrating. One durable click timestamp owns this conservative
 // budget across crashes; no expiry itself permits a second Send.
+/** @param {string} message */
 function latchedSendNegativeObservationBudgetMs(message) {
     const size = typeof message === 'string' ? message.length : 0;
     if (size <= 2048) return 60000;
@@ -9057,6 +9073,7 @@ function rolloverSafeReady(state) {
 // tab/window IDs and restore old conversation URLs. Never manufacture a
 // positive archived first-Send observation without a non-persistent exact
 // nonce that was written at the original physical Create, not at recovery.
+/** @param {string} nonce */
 function archivedTabSessionProofKey(nonce) {
     return typeof nonce === 'string' &&
         /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(nonce)
