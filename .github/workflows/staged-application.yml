@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qualification/qa1848-repair-prompt-ack-sender-types-nonrelease-20261219]
+    branches: [main, qualification/qa1852-tab-owner-bounded-proof-nonrelease-20261219]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
@@ -18,6 +18,7 @@ on:
       - "tests/native-qa1828/**"
       - "tests/native-qa1838/**"
       - "tests/native-qa1841/**"
+      - "tests/native-qa1851/**"
       - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
@@ -197,3 +198,9 @@ jobs:
           node --check tests/native-qa1841/qa1841_postwrite_owner_fault_mutation.cjs
           node tests/native-qa1841/qa1841_postwrite_owner_fault_mutation.cjs application/background.js tests/native-qa1841/qa1841_hosted_result.json
           Get-FileHash -Algorithm SHA256 tests/native-qa1841/qa1841_hosted_result.json
+      - name: Source-exact tab owner bounded 8070 cases and 7 selected mutants
+        shell: pwsh
+        run: |
+          node --check tests/native-qa1851/qa1851_tab_owner_bounded.cjs
+          node tests/native-qa1851/qa1851_tab_owner_bounded.cjs application/background.js tests/native-qa1851/qa1851_hosted_result.json
+          Get-FileHash -Algorithm SHA256 tests/native-qa1851/qa1851_hosted_result.json
