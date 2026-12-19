@@ -13200,6 +13200,12 @@ async function recordBusyReadyObservation(state, snapshot) {
         readyBusyFingerprint: readyBusyFingerprint(confirmed),
         readyBusyTurnFingerprint: readyBusyTurnFingerprint(confirmed)
     };
+    // The awaited physical-tab and DOM reads can outlive another local
+    // writer. Prove the COMPLETE canonical queue/epoch and independent
+    // session Stop before publishing a replacement READY receipt; the
+    // postwrite guard alone cannot detect an overwritten successor tail.
+    if (!stillOwned() ||
+        !await exactReadyPostwriteOwner(state, stillOwned)) return null;
     if (!stillOwned() || !await persistState(next, true) || !stillOwned() ||
         next.status !== 'RUNNING')
         return false;
