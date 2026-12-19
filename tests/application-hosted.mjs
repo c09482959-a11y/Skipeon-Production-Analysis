@@ -7,9 +7,9 @@ import puppeteer from 'puppeteer-core';
 
 const application=resolve('application');
 const inventory=JSON.parse(readFileSync(resolve(application,'SHA256.json'),'utf8'));
-assert.equal(inventory.exactSourceCandidate,'QA1754_TYPED_ACK_PIPELINE_CALLBACKS_RESEARCH');
+assert.equal(inventory.exactSourceCandidate,'QA1755_TYPED_SELF_REPAIR_CALLBACKS_RESEARCH');
 assert.equal(inventory.productionCanAutoDeploy,false);
-assert.equal(inventory.files['background.js'],'85BEEE617D7FA1A667ADBC8692426A5037AFAB3073E06460A380F9E7B5BA3FCF');
+assert.equal(inventory.files['background.js'],'7E798ED3C6F42DE6A2DD6C19DE35AEC0D5A0187B26FF82B4302F27E1EB85EFF2');
 for(const [name,digest] of Object.entries(inventory.files)) {
  const actual=createHash('sha256').update(readFileSync(resolve(application,name))).digest('hex').toUpperCase();
  assert.equal(actual,digest,'SOURCE_SHA256_MISMATCH: '+name);

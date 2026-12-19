@@ -4131,8 +4131,9 @@ function selfRepairIncident(state) {
         state.safetyHold.kind === 'REPEATED_UNVERIFIED_FIRST_SEND' &&
         state.safetyHold.runEpoch === state.runEpoch &&
         Array.isArray(state.unresolvedSubmissions) &&
-        state.unresolvedSubmissions.filter(item =>
-            isCurrentRunFirstSendUncertainty(state,item)).length >= 3 &&
+        state.unresolvedSubmissions.filter(
+            /** @param {unknown} item */
+            item => isCurrentRunFirstSendUncertainty(state,item)).length >= 3 &&
         selfRepairSafeNumber(state.recoveryAttempt) >= 3)
         return 'UNOBTAINABLE_FIRST_SEND_PROOF';
     if (state.safetyHold || !state.conversationRollover) return null;
@@ -4574,7 +4575,9 @@ async function selfRepairAdvanceTask(task) {
     // A maintenance prompt may have been inserted before a worker restart.
     // Reuse ONLY the exact original prompt in the same receipted physical
     // tab, not some unrelated draft; no Send has yet been reserved.
-    const editorMatches = v => v && v.ok === true &&
+    const editorMatches =
+        /** @param {{ok?: boolean, href?: string, userCount?: number, assistantCount?: number, composerExists?: boolean, busy?: boolean, errorText?: string} | null | undefined} v */
+        v => v && v.ok === true &&
         normalizeChatTargetUrl(v.href) === SELF_REPAIR_CHAT_ROOT &&
         v.userCount === 0 && v.assistantCount === 0 &&
         v.composerExists === true && v.busy === false &&
