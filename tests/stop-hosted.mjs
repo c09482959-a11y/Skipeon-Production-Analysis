@@ -6,7 +6,7 @@ import puppeteer from 'puppeteer-core';
 
 const application=resolve('application');
 const inventory=JSON.parse(readFileSync(resolve(application,'SHA256.json'),'utf8'));
-assert.equal(inventory.exactSourceCandidate,'QA1876_DURABLE_OWNER_READY_INTENT_TYPED_NONRELEASE');
+assert.equal(inventory.exactSourceCandidate,'QA1887_DEFENSIVE_DIAGNOSTIC_PROJECTION_NONRELEASE');
 assert.equal(inventory.productionCanAutoDeploy,false);
 const repairedPopup='24C8965FEEE97E1D34E24AA0A3D662A4A340977A6ADE63C0FBAD0DDFB7B93E92';
 assert.equal(inventory.files['popup.js'],repairedPopup);
