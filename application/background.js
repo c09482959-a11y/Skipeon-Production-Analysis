@@ -4830,7 +4830,9 @@ function ackPathSenderMatches(scope,sender,extensionId) {
 /** @param {string} code @param {number} now */
 function ackPathNextRecord(prior,scope,code,now) {
     const same=prior && ['epoch','tabId','target','token','intentAt'].every(k=>prior[k]===scope[k]);
-    const events=same && Array.isArray(prior.events)?prior.events.filter(e=>e && ACK_PATH_CODES.has(e.code) && Number.isSafeInteger(e.at)).slice(-31):[];
+    const events=same && Array.isArray(prior.events)?prior.events.filter(
+            /** @param {{code: string, at: number} | null | undefined} e */
+            e=>e && ACK_PATH_CODES.has(e.code) && Number.isSafeInteger(e.at)).slice(-31):[];
     events.push({code,at:now});
     const rounds=same && Number.isSafeInteger(prior.rounds) && prior.rounds>=0?prior.rounds:0;
     return {epoch:scope.epoch,tabId:scope.tabId,target:scope.target,token:scope.token,intentAt:scope.intentAt,events,rounds:Math.min(20,rounds+(code==='ACK_ROUND_NO_PROOF'?1:0))};
@@ -4838,7 +4840,11 @@ function ackPathNextRecord(prior,scope,code,now) {
 function ackPathProjection(prior,s) {
     if(!ackPathScopeMatches(prior,s))return {status:'NO_CURRENT_TRACE',rounds:0,events:[]};
     return {status:'CURRENT_OCCURRENCE_TRACE',rounds:Number.isSafeInteger(prior.rounds)?Math.max(0,Math.min(20,prior.rounds)):0,
-        events:Array.isArray(prior.events)?prior.events.filter(e=>e && ACK_PATH_CODES.has(e.code) && Number.isSafeInteger(e.at)).slice(-32).map(e=>({code:e.code,at:e.at})):[]};
+        events:Array.isArray(prior.events)?prior.events.filter(
+            /** @param {{code: string, at: number} | null | undefined} e */
+            e=>e && ACK_PATH_CODES.has(e.code) && Number.isSafeInteger(e.at)).slice(-32).map(
+            /** @param {{code: string, at: number}} e */
+            e=>({code:e.code,at:e.at})):[]};
 }
 /** @param {number} rounds @returns {number} */
 function ackPathBackoffMs(rounds) {return Math.min(15000,5000*2**Math.min(2,Math.max(0,(Number.isSafeInteger(rounds)?rounds:1)-1)));}
