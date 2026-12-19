@@ -1696,7 +1696,7 @@ async function persistState(state, running = true, queueAdvanceRequiresStopProof
             AUTOMATION_STOP_KEY, AUTOMATION_EPOCH_KEY, AUTOMATION_STATE_KEY,
             'skipeonUpdateAdmissionFenceV1', 'isRunning'
         ]);
-        const savedOwner = control[AUTOMATION_STATE_KEY];
+        const savedOwner = /** @type {Record<string, unknown> | null} */ (control[AUTOMATION_STATE_KEY]);
         // A canonical completion, inactive controller or already terminal
         // run cannot be revived by a stale same-epoch running callback.
         // A genuine new Start uses the separate epoch-owning start
@@ -1705,7 +1705,7 @@ async function persistState(state, running = true, queueAdvanceRequiresStopProof
         // compatible; it is not an executable Send owner.
         if (effectiveRunning && savedOwner &&
             ((typeof savedOwner.runEpoch==='string' && savedOwner.runEpoch) ||
-             (Number.isSafeInteger(savedOwner.tabId) && savedOwner.tabId>=0) ||
+             (typeof savedOwner.tabId==='number' && Number.isSafeInteger(savedOwner.tabId) && savedOwner.tabId>=0) ||
              Object.hasOwn(savedOwner,'archiveSourceGuard') ||
              savedOwner.submissionClickLatchedAt!=null ||
              savedOwner.submittedUserTurnCommitted===true ||
@@ -1732,7 +1732,7 @@ async function persistState(state, running = true, queueAdvanceRequiresStopProof
             // execution owners. Any real bound run OR any possible Send
             // must retain the current canonical RUNNING/Stop authority.
             ((typeof savedOwner.runEpoch==='string' && savedOwner.runEpoch) ||
-             (Number.isSafeInteger(savedOwner.tabId) && savedOwner.tabId>=0) ||
+             (typeof savedOwner.tabId==='number' && Number.isSafeInteger(savedOwner.tabId) && savedOwner.tabId>=0) ||
              Object.hasOwn(savedOwner,'archiveSourceGuard') ||
              savedOwner.submissionClickLatchedAt!=null ||
              savedOwner.submittedUserTurnCommitted===true ||
@@ -1959,11 +1959,11 @@ async function persistState(state, running = true, queueAdvanceRequiresStopProof
                     return rejectFirstOwner();
             }
             const newReservation=state.heldIdleDistinctSuccessorReservation;
-            const oldReservation=savedOwner.heldIdleDistinctSuccessorReservation;
+            const oldReservation=/** @type {Record<string, unknown> | null} */ (savedOwner.heldIdleDistinctSuccessorReservation ?? null);
             const newOwner=state.heldIdleDistinctSuccessorOwner;
             const oldOwner=savedOwner.heldIdleDistinctSuccessorOwner;
             const newPrepared=state.heldIdleDistinctSuccessorPrepared;
-            const oldPrepared=savedOwner.heldIdleDistinctSuccessorPrepared;
+            const oldPrepared=/** @type {Record<string, unknown> | null} */ (savedOwner.heldIdleDistinctSuccessorPrepared ?? null);
             // QA309: a durable PREPARED record is not a dispatch owner.
             // Its original unknown-Send queue and exact one-time receipt
             // remain frozen until a separately proven renderer-scoped action.
@@ -2240,7 +2240,7 @@ async function persistState(state, running = true, queueAdvanceRequiresStopProof
         // successful reservation cannot be silently erased by a heartbeat
         // or reconciliation snapshot that predates that side effect.
         if (effectiveRunning && savedOwner && savedOwner.tabRecreationPending) {
-            const pending = savedOwner.tabRecreationPending;
+            const pending = /** @type {Record<string, unknown>} */ (savedOwner.tabRecreationPending);
             const candidate = state.tabRecreationPending;
             const reservationValid = pending &&
                 pending.runEpoch === savedOwner.runEpoch &&
@@ -2275,7 +2275,7 @@ async function persistState(state, running = true, queueAdvanceRequiresStopProof
             // Existing recovery may advance READY to non-submitting
             // RECOVERING while retaining the exact pending reservation.
             if (unchanged && state.phase === 'RECOVERING' &&
-                ['READY', 'RECOVERING'].includes(savedOwner.phase)) {
+                typeof savedOwner.phase==='string' && ['READY', 'RECOVERING'].includes(savedOwner.phase)) {
                 permitted.add('phase');
             }
             if (finalBinding) {
