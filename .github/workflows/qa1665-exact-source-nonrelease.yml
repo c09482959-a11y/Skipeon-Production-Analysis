@@ -305,6 +305,11 @@ jobs:
           if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Wrong first Send bound source'}
           node tests/native-qa132/qa1665_first_send_tab_postwrite_owner.cjs
           if($LASTEXITCODE -ne 0){throw 'Stale first-Send physical tab accepted'}
+      - name: Verify actual original two-store postwrite source guard on all 14 unchanged cases
+        shell: pwsh
+        run: |
+          node tests/native-qa132/qa1665_real_guard_integrated.cjs
+          if($LASTEXITCODE -ne 0){throw 'Original source exact postwrite guard failed integration'}
   type-nonregression:
     name: Independent strict TypeScript 7 zero-new diagnostic identity vs QA1664
     runs-on: windows-2025
