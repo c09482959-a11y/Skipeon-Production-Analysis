@@ -3239,7 +3239,14 @@ async function reconcileTargetTabBindingFromStorage() {
             // No URL-only transfer to a different physical tab is allowed.
             if (!tab || tab.id !== state.tabId) return null;
 
-            if (isRunning || executionPromise || startInFlight) return null;
+            // A tab read may resolve after Manual Stop, emergency Stop, or
+            // successor Start changes the durable owner. Never trust the
+            // initial storage snapshot alone, even for an unchanged tab.
+            const stillWatchdogIdle = () =>
+                !isRunning && !executionPromise && !startInFlight;
+            if (!stillWatchdogIdle() ||
+                !await exactReadyPostwriteOwner(state,
+                    stillWatchdogIdle)) return null;
             const canonicalTarget = normalizeChatTargetUrl(state.targetUrl);
             const changed =
                 state.tabId !== tab.id ||
@@ -3257,9 +3264,16 @@ async function reconcileTargetTabBindingFromStorage() {
                 await chrome.storage.local.set({
                     [AUTOMATION_STATE_KEY]: next
                 });
+                // A successful write is not authority to adopt a tab if
+                // the canonical owner or either Stop store changed while
+                // that asynchronous storage operation was pending.
+                if (!stillWatchdogIdle() ||
+                    !await exactReadyPostwriteOwner(next,
+                        stillWatchdogIdle)) return null;
                 lastStateFingerprint = null;
                 lastStateWrittenAt = 0;
             }
+            if (!stillWatchdogIdle()) return null;
             lockedTabId = tab.id;
             return tab;
         });

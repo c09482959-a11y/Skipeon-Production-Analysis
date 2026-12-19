@@ -1,0 +1,366 @@
+name: QA1666 exact source Windows MV3 CodeQL native proof and unwaived G16 (NONRELEASE)
+on:
+  push:
+    branches:
+      - qa1666-watchdog-exact-tab-owner-nonrelease-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CANDIDATE_SHA: F29B2E0D28F5A462CD71F85FE5FFFC115B5223284E5E33986775DCA87649B5D4
+  QA1662_EXPECTED_SHA: F29B2E0D28F5A462CD71F85FE5FFFC115B5223284E5E33986775DCA87649B5D4
+  QA1663_EXPECTED_SHA: F29B2E0D28F5A462CD71F85FE5FFFC115B5223284E5E33986775DCA87649B5D4
+  QA1664_EXPECTED_SHA: F29B2E0D28F5A462CD71F85FE5FFFC115B5223284E5E33986775DCA87649B5D4
+  QA1665_EXPECTED_SHA: F29B2E0D28F5A462CD71F85FE5FFFC115B5223284E5E33986775DCA87649B5D4
+  QA1666_EXPECTED_SHA: F29B2E0D28F5A462CD71F85FE5FFFC115B5223284E5E33986775DCA87649B5D4
+  QA1656_PARENT_SHA: 70B759C49C31E54A6982C1D25A83C6C975D86C7B2011ED815EC88B688413AC44
+jobs:
+  exact-source:
+    name: Exact source inventory and executable-byte parity
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify all 14 application hashes and nonrelease policy
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $inventory=Get-Content application/SHA256.json -Raw | ConvertFrom-Json
+          if($inventory.exactSourceCandidate -ne 'QA1666' -or $inventory.applicationBackgroundSHA256 -ne $env:CANDIDATE_SHA -or $inventory.files.'background.js' -ne $env:CANDIDATE_SHA){throw 'Exact source inventory mismatch'}
+          if($inventory.status -ne 'EXPERIMENTAL_NOT_INSTALLED_RELEASE_BLOCKED' -or $inventory.productionCanAutoDeploy -ne $false -or $inventory.authenticatedSendsCredited -ne 0){throw 'Nonrelease policy changed'}
+          $files=@($inventory.files.PSObject.Properties)
+          if($files.Count -ne 14){throw 'Unexpected application source inventory'}
+          foreach($item in $files){$actual=(Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path application $item.Name)).Hash;if($actual -ne $item.Value){throw "Application source drift: $($item.Name)"}}
+      - name: Prove exact watchdog physical tab owner against immutable QA1665 source
+        shell: pwsh
+        run: node tests/native-qa132/qa1666_source_parity.cjs
+  native-original:
+    name: QA132 unchanged 114+122+142+96 source-bound native cases
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Exact original QA132 WebCrypto 114 cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1666_source_parity.cjs qa1385-hosted.cjs
+      - name: Exact original durable Chrome CAS 122 cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1666_source_parity.cjs qa1409-native-cas-hosted.cjs
+      - name: Exact original terminal proof 142 cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1666_source_parity.cjs qa1429-native-terminal-hosted.cjs
+      - name: Exact original native boundary 96 cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1666_source_parity.cjs qa1442-native-boundary-hosted.cjs
+  g16-original:
+    name: Mandatory ORIGINAL frozen 324 cases, zero waivers
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Check immutable original test hash and exact application
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Source mismatch'}
+          $m=Get-Content tests/g16/G16_SOURCE_MANIFEST.json -Raw | ConvertFrom-Json
+          if((Get-FileHash tests/g16/ORIGINAL/queue_regression_tests.js -Algorithm SHA256).Hash -ne $m.exactFixtureSHA256.ORIGINAL){throw 'ORIGINAL fixture modified'}
+          Copy-Item application/background.js tests/g16/background.js
+      - name: Enforce full unchanged original historical G16 tests
+        shell: pwsh
+        run: node tests/g16/ORIGINAL/queue_regression_tests.js
+  g16-adapted:
+    name: Mandatory ADAPTED frozen 324 cases, zero waivers
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Check immutable adapted test hash and exact application
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Source mismatch'}
+          $m=Get-Content tests/g16/G16_SOURCE_MANIFEST.json -Raw | ConvertFrom-Json
+          if((Get-FileHash tests/g16/ADAPTED/queue_regression_tests.js -Algorithm SHA256).Hash -ne $m.exactFixtureSHA256.ADAPTED){throw 'ADAPTED fixture modified'}
+          Copy-Item application/background.js tests/g16/background.js
+      - name: Enforce full unchanged adapted historical G16 tests
+        shell: pwsh
+        run: node tests/g16/ADAPTED/queue_regression_tests.js
+  typescript:
+    name: Mandatory strict TypeScript 7 checkJs, no suppressions
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Install pinned TypeScript
+        shell: pwsh
+        run: npm ci --prefix quality --ignore-scripts --no-audit --no-fund
+      - name: Validate exact application and run unwaived static gate
+        shell: pwsh
+        run: |
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Source mismatch'}
+          node quality/node_modules/typescript/bin/tsc -p quality/tsconfig.json --pretty false
+          if($LASTEXITCODE -ne 0){throw 'Mandatory strict TypeScript gate failed'}
+  eslint:
+    name: Mandatory ESLint 10 source, no exclusions
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Install pinned ESLint
+        shell: pwsh
+        run: npm ci --prefix quality --ignore-scripts --no-audit --no-fund
+      - name: Verify exact source and run unwaived ESLint on application
+        shell: pwsh
+        run: |
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Source mismatch'}
+          node quality/node_modules/eslint/bin/eslint.js --config quality/eslint.config.cjs application
+          if($LASTEXITCODE -ne 0){throw 'Mandatory ESLint gate failed'}
+  codeql:
+    name: Mandatory hosted CodeQL actual QA1666 JavaScript source
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify exact unchanged-runtime application source
+        shell: pwsh
+        run: |
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Source mismatch'}
+      - name: Initialize JavaScript security queries
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: javascript-typescript
+      - name: Analyze actual QA1666 source
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+  chrome:
+    name: Hosted pinned Windows Chrome MV3 worker popup genuine toolbar Stop
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify 14-file candidate inventory, install exact locked browser dependencies
+        shell: pwsh
+        run: |
+          $inventory=Get-Content application/SHA256.json -Raw | ConvertFrom-Json
+          if($inventory.applicationBackgroundSHA256 -ne $env:CANDIDATE_SHA){throw 'Wrong staged source'}
+          foreach($item in $inventory.files.PSObject.Properties){if((Get-FileHash -Algorithm SHA256 (Join-Path application $item.Name)).Hash -ne $item.Value){throw 'Source integrity mismatch'}}
+          npm ci --ignore-scripts --no-audit --no-fund
+          if($LASTEXITCODE -ne 0){throw 'Locked browser test dependencies failed'}
+      - name: Prepare exact original browser tests with SHA-selector-only test-local copies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach($base in @('qa1656-application-hosted.mjs','qa1656-stop-hosted.mjs')) {
+            $path=Join-Path 'tests' $base
+            $original=[System.IO.File]::ReadAllText((Resolve-Path $path))
+            $count=[regex]::Matches($original,[regex]::Escape($env:QA1656_PARENT_SHA)).Count
+            if($count -ne 1 -or $original.Contains($env:CANDIDATE_SHA)){throw "Unexpected original Chrome fixture identity: $base"}
+            $derived=$original.Replace($env:QA1656_PARENT_SHA,$env:CANDIDATE_SHA)
+            if($derived.Replace($env:CANDIDATE_SHA,$env:QA1656_PARENT_SHA) -cne $original){throw 'Chrome assertions or fixture content drifted'}
+            $dest=Join-Path 'tests' ($base.Replace('qa1656-','qa1666-'))
+            [System.IO.File]::WriteAllText((Join-Path (Get-Location).Path $dest),$derived,[System.Text.UTF8Encoding]::new($false))
+          }
+      - name: Install source-pinned Chrome for Testing 159
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $version='159.0.8154.107'
+          Invoke-WebRequest "https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-win64.zip" -OutFile "$env:RUNNER_TEMP/chrome-win64.zip"
+          Expand-Archive "$env:RUNNER_TEMP/chrome-win64.zip" "$env:RUNNER_TEMP/chrome-cft"
+          $chrome=Join-Path $env:RUNNER_TEMP 'chrome-cft/chrome-win64/chrome.exe'
+          if(!(Test-Path $chrome)){throw 'Pinned Chrome missing'}
+          "CHROME_BIN=$chrome" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run exact candidate source MV3 worker and popup without authenticated Send
+        shell: pwsh
+        run: node tests/qa1666-application-hosted.mjs
+      - name: Verify real toolbar Stop and uncertain-Send nonreplay in test-owned Chrome
+        shell: pwsh
+        run: node tests/qa1666-stop-hosted.mjs
+
+  mv3-security:
+    name: Mandatory MV3 exact application and immutable 15 security mutants
+    runs-on: windows-2025
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify exact candidate and 14-file inventory with original security checks
+        shell: pwsh
+        run: |
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Wrong candidate'}
+          node tests/native-qa132/qa1666_mv3_security_rebind.cjs
+          if($LASTEXITCODE -ne 0){throw 'MV3 security qualification failed'}
+
+
+  ready-owner-fault:
+    name: New exact-source READY owner Stop race 18 safety cases
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Require exact candidate and all 18 adversarial Stop cases
+        shell: pwsh
+        run: |
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Exact READY owner source mismatch'}
+          node tests/native-qa132/qa1662_ready_postwrite_stop_race.cjs
+          if($LASTEXITCODE -ne 0){throw 'READY owner Stop-race safety regression'}
+
+  held-review-fault:
+    name: Actual held-review exact-source Stop and worker safety 17 plus 10 cases
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Require exact candidate source for two independently fenced review paths
+        shell: pwsh
+        run: |
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Wrong held-review source'}
+          node tests/native-qa132/qa1662_review_stop_gate.cjs
+          if($LASTEXITCODE -ne 0){throw 'Original Send review owner failed safety testing'}
+          node tests/native-qa132/qa1662_held_worker_stop_gate.cjs
+          if($LASTEXITCODE -ne 0){throw 'Held-worker Stop precedence failed'}
+
+  late-emergency-stop:
+    name: Final local await must revalidate independent emergency session Stop 19 exact source cases
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Require red-to-green exact service-worker session-stop race evidence
+        shell: pwsh
+        run: |
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Wrong actual source'}
+          node tests/native-qa132/qa1663_late_session_stop_gate.cjs
+          if($LASTEXITCODE -ne 0){throw 'Late emergency Stop still permits stale review'}
+
+  send-witness-owner:
+    name: Source-exact recovery Send/turn witness owner 31 adversarial cases
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Reject all six proven stale user-turn and dispatch-witness owners
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Wrong source'}
+          node tests/native-qa132/qa1664_recovery_owner_witness_matrix.cjs
+          if($LASTEXITCODE -ne 0){throw 'Recovery source accepts stale Send witness'}
+
+  first-send-tab-postwrite-owner:
+    name: Exact real first-Send new tab durable postwrite Stop/owner 14 RED to GREEN cases
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify exact source and all 14 postwrite binding/Stop cases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Wrong first Send bound source'}
+          node tests/native-qa132/qa1665_first_send_tab_postwrite_owner.cjs
+          if($LASTEXITCODE -ne 0){throw 'Stale first-Send physical tab accepted'}
+      - name: Verify actual original two-store postwrite source guard on all 14 unchanged cases
+        shell: pwsh
+        run: |
+          node tests/native-qa132/qa1665_real_guard_integrated.cjs
+          if($LASTEXITCODE -ne 0){throw 'Original source exact postwrite guard failed integration'}
+
+  watchdog-tab-postwrite-owner:
+    name: Actual source watchdog physical tab Stop owner 20 adversarial cases with exact production two-store guard
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Reject 14 stale watchdog tab owners with exact source and preserve 6 legitimate/negative cases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Wrong actual watchdog source'}
+          node tests/native-qa132/qa1666_watchdog_tab_reconciliation_faults.cjs
+          if($LASTEXITCODE -ne 0){throw 'Watchdog accepted stale durable physical tab'}
+      - name: Repeat unchanged 20 watchdog cases using actual original durable two-store Stop guard code
+        shell: pwsh
+        run: |
+          node tests/native-qa132/qa1666_actual_two_store_guard.cjs
+          if($LASTEXITCODE -ne 0){throw 'Exact original durable Stop guard integration failed'}
+  type-nonregression:
+    name: Independent strict TypeScript 7 zero-new diagnostic identity vs QA1665
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Install pinned TypeScript 7 without changing dependencies
+        shell: pwsh
+        run: |
+          npm ci --prefix quality --ignore-scripts --no-audit --no-fund
+          if($LASTEXITCODE -ne 0){throw 'Analyzer lockfile unavailable'}
+      - name: Independent full exact-source strict diagnostic comparison without waivers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$false
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:CANDIDATE_SHA){throw 'Wrong QA1666 source'}
+          node quality/node_modules/typescript/bin/tsc -p quality/tsconfig.json --pretty false > tests/qa1666-candidate-ts.log 2>&1
+          if($LASTEXITCODE -ne 2){throw 'Unexpected candidate TypeScript exit'}
+          git restore --source=455de85356daf3d6a465e4a665b634b228387a6b --worktree -- application/background.js
+          if($LASTEXITCODE -ne 0){throw 'Immutable QA1665 parent unavailable'}
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne '20D387D2E7D3BC5B64A34F30E3C4FC5355BC7BF6B63F204FE5396BDF2205C5D1'){throw 'Wrong parent baseline'}
+          node quality/node_modules/typescript/bin/tsc -p quality/tsconfig.json --pretty false > tests/qa1666-parent-ts.log 2>&1
+          if($LASTEXITCODE -ne 2){throw 'Unexpected parent TypeScript exit'}
+          node tests/native-qa132/qa1666_type_noregression.cjs
+          if($LASTEXITCODE -ne 0){throw 'New strict diagnostic identities'}
