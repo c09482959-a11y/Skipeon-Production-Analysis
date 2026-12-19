@@ -1,0 +1,45 @@
+name: QA1691 original G16 missing tab durable receipt conflict and no-duplicate qualification (NONRELEASE)
+on:
+  push:
+    branches:
+      - qa1691-g16-tab-recreation-oracle-conflict-nonrelease-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  eight-unreceipted-tab-original-oracle-conflicts:
+    name: Eight current-source unreceipted lost-tab original G16 cases, zero Chrome Create, zero frozen assertion changes
+    runs-on: windows-2025
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Validate exact QA1688 physical tab owner source and verify eight distinct original frozen G16 contract mismatches
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          Copy-Item application/background.js tests/g16/background.js -Force
+          node --check tests/native-qa132/qa1691_original_g16_8_unreceipted_tab_contract_cases.cjs
+          if($LASTEXITCODE -ne 0){throw 'QA1691 original G16 wrapper syntax invalid'}
+          node tests/native-qa132/qa1691_original_g16_8_unreceipted_tab_contract_cases.cjs
+          if($LASTEXITCODE -ne 0){throw 'QA1691 physical tab owner or frozen eight-case causal classification mismatched'}
+  source-contract-owner-stale-stop-negative:
+    name: Independent negative owner Stop 26 and unknown-Send 24 cases, source SHA unchanged
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Ensure physical source Stop and observed Send owner-negative invariants persist
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          node tests/native-qa132/qa1687_owner_stop_negative_26.cjs application/background.js tests/g16/ORIGINAL/queue_regression_tests.js tests/g16/ADAPTED/queue_regression_tests.js
+          if($LASTEXITCODE -ne 0){throw 'QA1691 original physical Stop/owner negative suite failed'}
+          Copy-Item application/background.js tests/g16/background.js -Force
+          node tests/native-qa132/qa1689_24_stop_revocation_faults.cjs
+          if($LASTEXITCODE -ne 0){throw 'QA1691 original unknown-Send physical ownership faults failed'}
