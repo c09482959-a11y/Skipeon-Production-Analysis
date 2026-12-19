@@ -560,6 +560,8 @@ async function reserveNativeCAS(state,p) {
    // case does this proof grant a physical click, retry, or queue credit.
    const check=await chrome.storage.local.get(keys);
    const stop=await chrome.storage.session.get('skipeonStopRecoveryFenceV1');
+   const readbackLedger=/** @type {(QA132DurableLedger & QA132StoredLedgerExtension) | null} */ (check?.[key] ?? null);
+   const readbackNativeBoundOwner=readbackLedger?.nativeBoundOwner;
    if(!fence()||!check||check.automationUserStop!==false||
       check.automationRunEpoch!==owner.runEpoch||
       check.isRunning!==true||
@@ -568,17 +570,17 @@ async function reserveNativeCAS(state,p) {
        durableStateFingerprint(check.automationState,true),fingerprint)||
       !stop||!Object.hasOwn(stop,'skipeonStopRecoveryFenceV1')||
       stop.skipeonStopRecoveryFenceV1!==null||
-      check[key]?.schema!==updated.schema||
-      check[key]?.version!==updated.version||
-      check[key]?.runEpoch!==updated.runEpoch||
-      check[key]?.stopEpoch!==updated.stopEpoch||
-      check[key]?.activeOwnerFingerprint!==updated.activeOwnerFingerprint||
-      !check[key]?.nativeBoundOwner||
-      Object.keys(check[key].nativeBoundOwner).length!==
+      readbackLedger?.schema!==updated.schema||
+      readbackLedger?.version!==updated.version||
+      readbackLedger?.runEpoch!==updated.runEpoch||
+      readbackLedger?.stopEpoch!==updated.stopEpoch||
+      readbackLedger?.activeOwnerFingerprint!==updated.activeOwnerFingerprint||
+      !readbackNativeBoundOwner||
+      Object.keys(readbackNativeBoundOwner).length!==
        Object.keys(updated.nativeBoundOwner).length||
       Object.entries(updated.nativeBoundOwner).some(([k,v])=>
-       check[key].nativeBoundOwner[k]!==v)||
-      !check[key]?.attempts||
+       readbackNativeBoundOwner[k]!==v)||
+      !readbackLedger?.attempts||
       // Chrome may reorder serialized JSON object keys. Sort object keys
       // recursively for the storage readback ONLY. Never weaken the
       // QA132 original-Send provenance hashes that bind exact source data.
@@ -586,7 +588,7 @@ async function reserveNativeCAS(state,p) {
        return Array.isArray(x)?x.map(canonical):
         x&&typeof x==='object'?
          Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical((/** @type {Record<string, unknown>} */ (x))[k])])):x;
-      })(check[key].attempts))!==
+      })(readbackLedger.attempts))!==
       await hash((/** @param {unknown} x @returns {unknown} */ function canonical(x){
        return Array.isArray(x)?x.map(canonical):
         x&&typeof x==='object'?
@@ -813,23 +815,24 @@ async function creditNativeCAS(state,p) {
    // A successful Chrome set may still throw. Do not retry credit if the
    // receipt was committed; unknown outcomes never authorize another Send.
    const check=await chrome.storage.local.get(stops);
+   const readbackLedger=/** @type {(QA132DurableLedger & QA132StoredLedgerExtension) | null} */ (check?.[key] ?? null);
    if(!check||check.automationUserStop!==false||
       check.automationRunEpoch!==owner.runEpoch||check.isRunning!==true||
       check.skipeonStopPriorityIntentV1!==null||
       !sameDurableSerializedOwners(
        durableStateFingerprint(check.automationState,true),
        durableStateFingerprint(candidate.next,true))||
-      check[key]?.version!==nextLedger.version||
-      check[key]?.terminalCredits?.[owner.occurrenceNonce]?.userTurnKey!==
-       first.userTurnKey||!check[key]?.attempts||
-      !check[key]?.terminalCredits||
+      readbackLedger?.version!==nextLedger.version||
+      readbackLedger?.terminalCredits?.[owner.occurrenceNonce]?.userTurnKey!==
+       first.userTurnKey||!readbackLedger?.attempts||
+      !readbackLedger?.terminalCredits||
       // Key order in Chrome JSON may differ; compare every canonical
       // ledger value without changing any original Send provenance hash.
       await hash((/** @param {unknown} x @returns {unknown} */ function canonical(x){
        return Array.isArray(x)?x.map(canonical):
         x&&typeof x==='object'?
         Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical((/** @type {Record<string, unknown>} */ (x))[k])])):x;
-      })(check[key]))!==
+      })(readbackLedger))!==
       await hash((/** @param {unknown} x @returns {unknown} */ function canonical(x){
        return Array.isArray(x)?x.map(canonical):
         x&&typeof x==='object'?
