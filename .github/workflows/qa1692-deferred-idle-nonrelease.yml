@@ -1,0 +1,75 @@
+name: QA1692 eight-source-owner G16 full parity and 36 deferred timeout owner controls (NONRELEASE)
+on:
+  push:
+    branches:
+      - qa1692-deferred-idle-source-owner-g16-nonrelease-20261218
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  ACTUAL_APPLICATION_SHA256: E301F48F3B5CCCCE6AD618818182767887DA0FE7551DA9FD946A5C9A73AABE28
+jobs:
+  original-full-324-each:
+    name: Two unmodified 324-case original/adapted G16 lanes, exactly eight current-source context roots corrected and other 316 identical
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Exact source immutable original/adapted G16 324-case causal outcome comparison
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:ACTUAL_APPLICATION_SHA256){throw 'Untrusted source delta'}
+          Copy-Item application/background.js tests/g16/background.js -Force
+          node --check tests/native-qa132/qa1692_full_frozen_g16_eight_case_differential.cjs
+          if($LASTEXITCODE -ne 0){throw 'Full 324-case source oracle syntax invalid'}
+          node tests/native-qa132/qa1692_full_frozen_g16_eight_case_differential.cjs
+          if($LASTEXITCODE -ne 0){throw 'One of the 316 original G16 outcomes changed, or eight bounded owner contexts did not qualify'}
+  thirty-six-ready-owner-faults:
+    name: Six original deferred READY positives and thirty exact source Stop, epoch, priority, changed head and session negatives
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Prove all 36 original immutable case variants against genuine source postwrite guard
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((Get-FileHash application/background.js -Algorithm SHA256).Hash -ne $env:ACTUAL_APPLICATION_SHA256){throw 'Untrusted source'}
+          Copy-Item application/background.js tests/g16/background.js -Force
+          node --check tests/native-qa132/qa1692_36_original_g16_deferred_idle_owner_faults.cjs
+          if($LASTEXITCODE -ne 0){throw 'READY negative suite syntax invalid'}
+          node tests/native-qa132/qa1692_36_original_g16_deferred_idle_owner_faults.cjs
+          if($LASTEXITCODE -ne 0){throw 'Revoked exact source owner gained unauthorized READY or original immutable case weakened'}
+  integrated-source-and-stop-requalification:
+    name: Revalidate QA1688 original source inventory, 13 popup Stop and nine saved queue checks, 19 popup guards, 26 plus 24 negative owners
+    runs-on: windows-2025
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Requalify original source and all preceding independent Stop/owner negatives
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          node tests/native-qa132/qa1688_exact_source_inventory.cjs
+          if($LASTEXITCODE -ne 0){throw 'Exact 14-file inventory or G16 fixture SHA drifted'}
+          node tests/native-qa132/qa1688_popup_original_stop_proof.cjs
+          if($LASTEXITCODE -ne 0){throw 'Frozen popup Stop original fault assertions drifted'}
+          node tests/native-qa132/qa1688_untrusted_popup_readonly_safety.cjs application/popup.js
+          if($LASTEXITCODE -ne 0){throw 'Nineteen popup storage read-only safety guards drifted'}
+          node tests/native-qa132/qa1687_owner_stop_negative_26.cjs application/background.js tests/g16/ORIGINAL/queue_regression_tests.js tests/g16/ADAPTED/queue_regression_tests.js
+          if($LASTEXITCODE -ne 0){throw '26 original READY durable owner Stop tests drifted'}
+          Copy-Item application/background.js tests/g16/background.js -Force
+          node tests/native-qa132/qa1689_24_stop_revocation_faults.cjs
+          if($LASTEXITCODE -ne 0){throw '24 original unknown-Send Stop race negatives drifted'}
