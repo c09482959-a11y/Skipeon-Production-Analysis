@@ -3171,7 +3171,12 @@ async function repairRecordedFirstSendTabBinding(state) {
             next.status !== 'RUNNING') return false;
         // A durable acknowledgement may return after a successor Start,
         // newer queue revision, or Manual Stop. Never publish old tab IDs.
-        if (!stillExactFirstSendBindingOwner()) return false;
+        // Revalidate the independently durable local and emergency-session
+        // Stop owners AFTER the awaited canonical write, not just the
+        // still-live in-memory owner before that write.
+        if (!stillExactFirstSendBindingOwner() ||
+            !await exactReadyPostwriteOwner(next,
+                stillExactFirstSendBindingOwner)) return false;
         Object.assign(state, next);
         lockedTabId = tabId;
         return true;
