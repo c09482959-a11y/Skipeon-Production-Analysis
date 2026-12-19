@@ -20052,6 +20052,23 @@ async function qa988PrototypeNativeOnceTerminalToCanonicalWaiting(state) {
         return false;
     const prompt=state.queue[0];
     const digest=readyBusyTurnFingerprint([prompt]);
+    /**
+     * Read-only physical native terminal candidate. The type guard only
+     * narrows an already validated observation: it authorizes neither an
+     * additional Send nor a queue advance or terminal credit.
+     * @typedef {{
+     * schema: string, kind: string, runEpoch: string, tabId: number,
+     * documentId: string, creationReceiptNonce: string,
+     * nextPromptDigest: string, userTurnKey: string,
+     * assistantSignature: string, observedUrl: string,
+     * observedAt: number, deliveryAcknowledged: boolean,
+     * dispatchAuthorized: boolean, queueAdvanceAuthorized: boolean
+     * }} QA1694ReadOnlyTerminalCandidate
+     */
+    /**
+     * @param {QA1694ReadOnlyTerminalCandidate | null} proof
+     * @returns {proof is QA1694ReadOnlyTerminalCandidate}
+     */
     const candidateValid=proof=>Boolean(
         proof && proof.schema==='QA867_READ_ONLY_NATIVE_TERMINAL_OBSERVATION_V1' &&
         proof.kind==='READ_ONLY_TERMINAL_CANDIDATE_NOT_CREDIT' &&
