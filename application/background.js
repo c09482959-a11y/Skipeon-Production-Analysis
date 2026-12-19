@@ -4929,15 +4929,53 @@ async function productionDiagnosticSnapshot() {
     const d = await chrome.storage.local.get([
         AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY,DISPATCH_EVIDENCE_KEY,NATIVE_BOUNDARY_KEY,LIVE_JOURNAL_KEY,LIVE_DIAGNOSTIC_STATUS_KEY,ACK_PATH_DIAGNOSTIC_KEY,'skipeonDetailedDiagnostics','isRunning'
     ]);
-    const s = d[AUTOMATION_STATE_KEY] || {}, r = d[DISPATCH_EVIDENCE_KEY];
-    /** @type {(value: number)=>number|null} */
-    const safeInt = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
+    /**
+     * Read-only shape projections for diagnostic output. All actual
+     * dispatch/receipt authorization remains in existing runtime validators.
+     * @typedef {{
+     *  preSendStage: {kind:string}|null, runEpoch:string,
+     *  submittedUserTurnCommitted:boolean, submissionClickLatchedAt:number,
+     *  currentMessage:string, queue:string[],
+     *  acknowledgementReviewHold:boolean,
+     *  sendPipelineHistory:Array<{
+     *    runEpoch:string, stage:string, attempt:number,
+     *    at:number, dispatchMethod:string
+     *  }>,
+     *  lastSendPipelineReceipt:{
+     *    runEpoch:string,stage:string
+     *  }|null, status:string, phase:string, tabId:number,
+     *  sendAttempt:number, recoveryAttempt:number,
+     *  submittedUserTurnKey:string,
+     *  userCountBefore:number,userTurnKeysBefore:string[],
+     *  unresolvedSubmissions:unknown[],
+     *  repeatContinuously:boolean, cyclesCompleted:number,
+     *  lastProgressAt:number,dispatchObservationToken:string,
+     *  dispatchObservationIntentAt:number,
+     *  acknowledgementExpansionAttempt:{count:number}|null,
+     *  recoveryReason:string,safetyHold:unknown
+     * }} ProductionDiagnosticSnapshotState
+     * @typedef {{
+     *  documentId:string,epoch:string,token:string,intentAt:number,
+     *  tabId:number,target:string,digest:string,renderTransform?:string,
+     *  renderDigest:string,observedAt:number
+     * }} ProductionDiagnosticEvidence
+     * @typedef {{
+     *  documentId:string,digest:string,kind:string
+     * }} ProductionDiagnosticNativeBoundary
+     * @typedef {{ dropped:number,events:unknown[] }} ProductionDiagnosticJournal
+     */
+    const s = /** @type {ProductionDiagnosticSnapshotState} */
+        (d[AUTOMATION_STATE_KEY] || {}),
+        r = /** @type {ProductionDiagnosticEvidence|null} */
+        (d[DISPATCH_EVIDENCE_KEY]);
+    /** @type {(value: number|undefined)=>number|null} */
+    const safeInt = v => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null;
     /** @type {(value: unknown)=>number|null} */
     const count = v => Array.isArray(v) ? v.length : null;
-    /** @type {(value: number)=>number|null} */
-    const age = v => Number.isSafeInteger(v) && v > 0 && v <= at ? at-v : null;
-    /** @type {(value: string,allowed: readonly string[])=>string|null} */
-    const enumValue = (v,allowed) => allowed.includes(v) ? v : null;
+    /** @type {(value: number|undefined)=>number|null} */
+    const age = v => typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v <= at ? at-v : null;
+    /** @type {(value: string|undefined,allowed: readonly string[])=>string|null} */
+    const enumValue = (v,allowed) => typeof v === 'string' && allowed.includes(v) ? v : null;
     /** @type {(value: string)=>string|null} */
     const stage = v => SEND_PIPELINE_STAGE_ALLOWLIST.has(v) ? v : null;
     const preStage = enumValue(s.preSendStage?.kind,[
@@ -4966,7 +5004,8 @@ async function productionDiagnosticSnapshot() {
                 ? 'BOUND_DURABLE_RECEIPT_PRESENT' : 'DIGEST_MISMATCH';
         } catch { receiptStatus = 'VALIDATION_UNAVAILABLE'; }
     }
-    const boundary=d[NATIVE_BOUNDARY_KEY];
+    const boundary=/** @type {ProductionDiagnosticNativeBoundary|null} */
+        (d[NATIVE_BOUNDARY_KEY]);
     let boundaryStatus=boundary==null?'ABSENT':'INVALID_OR_STALE';
     if(boundary && epochMatches && d[AUTOMATION_STOP_KEY]!==true &&
         typeof boundary.documentId==='string' && boundary.documentId && boundary.documentId.length<=128 &&
@@ -5023,8 +5062,8 @@ async function productionDiagnosticSnapshot() {
             receiptBindingReason:diagnosticReceiptBindingReason(r,s,epochMatches,d[AUTOMATION_STOP_KEY]===true,validDispatchEvidenceRecord,at),
             nativeBoundaryBindingReason:diagnosticReceiptBindingReason(boundary,s,epochMatches,d[AUTOMATION_STOP_KEY]===true,validNativeBoundaryRecord,at),
             tokenPresent:typeof s.dispatchObservationToken==='string'&&!!s.dispatchObservationToken,
-            receiptObservedAgeMs:receiptStatus==='BOUND_DURABLE_RECEIPT_PRESENT'?age(r.observedAt):null,
-            measuredRenderLoss:receiptStatus==='BOUND_DURABLE_RECEIPT_PRESENT'&&r.renderTransform==='TRAILING_LF_OMITTED_V1',
+            receiptObservedAgeMs:receiptStatus==='BOUND_DURABLE_RECEIPT_PRESENT'&&r?age(r.observedAt):null,
+            measuredRenderLoss:receiptStatus==='BOUND_DURABLE_RECEIPT_PRESENT'&&r?.renderTransform==='TRAILING_LF_OMITTED_V1',
             expansionAttemptCount:safeInt(s.acknowledgementExpansionAttempt?.count),
             volatileReceiptStatus:ackPathProjection(d[ACK_PATH_DIAGNOSTIC_KEY],s).events.some(e=>e.code==='ACK_VOLATILE_PROBED')?'PROBE_ATTEMPT_RECORDED':'NO_CURRENT_PROBE_RECORDED',nativeBoundaryStatus:boundaryStatus,reason,
             originalRecoveryReasonPresent:typeof s.recoveryReason==='string'&&!!s.recoveryReason},
@@ -5032,8 +5071,8 @@ async function productionDiagnosticSnapshot() {
         publisher:diagnosticPublisherProjection(d[LIVE_DIAGNOSTIC_STATUS_KEY]),
         journal:{enabled:d.skipeonDetailedDiagnostics===true,retentionLimit:LIVE_JOURNAL_LIMIT,
             captureStatus:liveJournalFailure?'WRITE_FAILURE_OBSERVED':'NO_WRITE_FAILURE_OBSERVED',
-            dropped:diagnosticInt(d[LIVE_JOURNAL_KEY]?.dropped)||0,
-            events:sanitizeDiagnosticJournalEvents(d[LIVE_JOURNAL_KEY]?.events).slice(-LIVE_JOURNAL_LIMIT),
+            dropped:diagnosticInt((/** @type {ProductionDiagnosticJournal|null} */ (d[LIVE_JOURNAL_KEY]))?.dropped)||0,
+            events:sanitizeDiagnosticJournalEvents((/** @type {ProductionDiagnosticJournal|null} */ (d[LIVE_JOURNAL_KEY]))?.events).slice(-LIVE_JOURNAL_LIMIT),
             currentRetainedReceipts:diagnosticReceiptRows(s)}
     };
 }
