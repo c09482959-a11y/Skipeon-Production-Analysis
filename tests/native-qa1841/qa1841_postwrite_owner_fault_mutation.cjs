@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const src=process.argv[2],dest=process.argv[3],bytes=fs.readFileSync(src);
 const sha=v=>crypto.createHash('sha256').update(v).digest('hex').toUpperCase();
-assert.equal(sha(bytes),'0285DDB8960D6DD4DDF65FC4543BD3DDEA84E9B187A978D783BBCF72AE43DBB6');
+assert.equal(sha(bytes),'64CE833B1D6AADACFA161F774B0B308086FA26D75199692BA5D3E92DEB1448AA');
 const text=bytes.toString('utf8').replace(/\r\n/g,'\n');
 function cut(a,b){const s=text.indexOf(a),e=text.indexOf(b,s+a.length);assert(s>=0&&e>s,'SOURCE_ANCHOR '+a);return text.slice(s,e);}
 const initial=cut('function durableStateFingerprint(', '// Normalize developer-visible failures')+'\n'+

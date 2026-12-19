@@ -5214,6 +5214,7 @@ function liveDiagnosticTick() {
  * @param {boolean} epochMatches
  * @param {boolean} stopped
  * @param {number} at
+ * @param {(receipt:unknown,state:unknown,at:number)=>boolean} validator
  */
 function diagnosticReceiptBindingReason(r,s,epochMatches,stopped,validator,at) {
     if (r == null) return 'ABSENT';

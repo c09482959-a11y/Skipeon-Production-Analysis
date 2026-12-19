@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qualification/qa1863-latched-uncertain-send-hold-nonrelease-20261219]
+    branches: [main, qualification/qa1870-readonly-receipt-validator-typed-nonrelease-20261219]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
@@ -20,6 +20,7 @@ on:
       - "tests/native-qa1841/**"
       - "tests/native-qa1851/**"
       - "tests/native-qa1861/**"
+      - "tests/native-qa1869/**"
       - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
@@ -211,3 +212,9 @@ jobs:
           node --check tests/native-qa1861/qa1861_latched_hold_property.cjs
           node tests/native-qa1861/qa1861_latched_hold_property.cjs application/background.js tests/native-qa1861/qa1861_hosted_result.json
           Get-FileHash -Algorithm SHA256 tests/native-qa1861/qa1861_hosted_result.json
+      - name: Source-exact paused queue restoration admission 12015 cases and 8 selected fault mutations
+        shell: pwsh
+        run: |
+          node --check tests/native-qa1869/qa1869_paused_queue_admission.cjs
+          node tests/native-qa1869/qa1869_paused_queue_admission.cjs application/background.js tests/native-qa1869/qa1869_hosted_receipt.json
+          Get-FileHash -Algorithm SHA256 tests/native-qa1869/qa1869_hosted_receipt.json

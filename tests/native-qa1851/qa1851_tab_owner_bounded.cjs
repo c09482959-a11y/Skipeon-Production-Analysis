@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const vm = require('node:vm');
 const sourcePath = process.argv[2];
 const outputPath = process.argv[3];
-const expectedSource = '0285DDB8960D6DD4DDF65FC4543BD3DDEA84E9B187A978D783BBCF72AE43DBB6';
+const expectedSource = '64CE833B1D6AADACFA161F774B0B308086FA26D75199692BA5D3E92DEB1448AA';
 const digest = value => crypto.createHash('sha256').update(value).digest('hex').toUpperCase();
 const raw = fs.readFileSync(sourcePath);
 assert.equal(digest(raw), expectedSource, 'SOURCE_IDENTITY_MISMATCH');
