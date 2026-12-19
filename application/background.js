@@ -446,6 +446,10 @@ async function terminalCredit(s,p,owner,durable,observations){
 // Real Chrome storage and the existing exclusive canonical Web Lock; a
 // successful reservation is NEVER authorization to physically Send.
 // A failed/ambiguous write is nonreplayable and never retried here.
+/**
+ * @param {QA132OccurrenceState & {tabId: number, targetUrl: string}} state
+ * @param {QA132NativeProof & {reservationOnly: boolean, dispatchAuthorized: boolean}} p
+ */
 async function reserveNativeCAS(state,p) {
  const key='skipeon-qa1400-occurrence-intents-v1';
  if(!state||!p||p.reservationOnly!==true||
@@ -587,6 +591,11 @@ async function reserveNativeCAS(state,p) {
 // this exact owner document, re-attest account/Stop/source history, then
 // atomically publish one terminal receipt AND next canonical queue state
 // under the same browser-wide storage transaction. No physical Send here.
+/**
+ * @param {QA132OccurrenceState & {tabId: number, targetUrl: string}} state
+ * @param {QA132NativeProof & {creditOnly: boolean, reservationOnly: boolean,
+ *     dispatchAuthorized: boolean, terminalCreditRequested: boolean}} p
+ */
 async function creditNativeCAS(state,p) {
  const key='skipeon-qa1400-occurrence-intents-v1';
  if(!state||!p||p.creditOnly!==true||p.dispatchAuthorized!==false||
