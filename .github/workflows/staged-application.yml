@@ -1,7 +1,7 @@
 name: Actual staged Skipeon source Windows Chrome and CodeQL (nonrelease)
 on:
   push:
-    branches: [main, qualification/qa1835-session-tab-proof-typed-nonrelease-20261219]
+    branches: [main, qualification/qa1839-session-attestation-property-nonrelease-20261219]
     paths:
       - "application/**"
       - "tests/application-hosted.mjs"
@@ -16,6 +16,7 @@ on:
       - "tests/native-qa1812/**"
       - "tests/native-qa1824/**"
       - "tests/native-qa1828/**"
+      - "tests/native-qa1838/**"
       - ".gitattributes"
       - ".github/workflows/staged-application.yml"
       - "package*.json"
@@ -183,3 +184,9 @@ jobs:
           node --check tests/native-qa1828/qa1828_source_exact_durable_owner_property.cjs
           node tests/native-qa1828/qa1828_source_exact_durable_owner_property.cjs application/background.js tests/native-qa1828/qa1828_hosted_result.json
           Get-FileHash -Algorithm SHA256 tests/native-qa1828/qa1828_hosted_result.json
+      - name: Source-exact 7037 maintenance session-tab proofs and 12 selected mutants
+        shell: pwsh
+        run: |
+          node --check tests/native-qa1838/qa1838_session_attestation_properties.cjs
+          node tests/native-qa1838/qa1838_session_attestation_properties.cjs application/background.js tests/native-qa1838/qa1838_hosted_result.json
+          Get-FileHash -Algorithm SHA256 tests/native-qa1838/qa1838_hosted_result.json
