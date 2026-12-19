@@ -1480,6 +1480,7 @@ function createControllerUpdateHandshake(transport,library,workerVersion) {
         // Reload invocation remains an injected, explicitly enabled operation.
         // Unenrolled workcopies do not acquire this capability by default.
         reload:async()=>{if(typeof transport.reload!=='function')throw Error('UPDATE_RELOAD_NOT_ENABLED');return transport.reload();},
+        /** @param {() => Promise<unknown> | unknown} fn */
         withUpdateTransaction:fn=>{
             if(!navigator?.locks?.request)throw Error('UPDATE_TRANSACTION_LOCK_UNAVAILABLE');
             return navigator.locks.request('skipeon-update-transaction-v1',{mode:'exclusive'},lock=>{
@@ -8814,6 +8815,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
             // Only a control belonging to this exact assistant turn may
             // shorten the terminal stability window. Never borrow actions
             // from an earlier turn, code block, or the surrounding main.
+            /** @param {Element | null | undefined} turn */
             const hasPostResponseAction = (turn) => {
                 if (!turn) return false;
                 const roleSelector = /^\/uc\/[0-9a-fA-F-]{36}$/.test(location.pathname)
@@ -8864,6 +8866,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
             // inaccessible subtree, writing block or rendered response.
             // These are semantic accessibility boundaries, not ephemeral
             // class-name or language-dependent ChatGPT selectors.
+            /** @param {Element} element */
             const isResponseEditor = (element) => Boolean(
                 element.closest(
                     '[role="dialog"], [role="alertdialog"], ' +
@@ -8971,6 +8974,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                 return n.childElementCount===0 && typeof n.textContent==='string' &&
                     n.textContent===n.innerText ? n.textContent : null;
             });
+            /** @param {Element | null | undefined} turn */
             const turnIdentity = (turn) => {
                 if (!turn) return { key: null, ordinal: null };
                 const keyed = turn.closest('[data-turn-key]') ||
@@ -14961,6 +14965,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
             // inaccessible subtree, writing block or rendered response.
             // These are semantic accessibility boundaries, not ephemeral
             // class-name or language-dependent ChatGPT selectors.
+            /** @param {Element} element */
             const isResponseEditor = (element) => Boolean(
                 element.closest(
                     '[role="dialog"], [role="alertdialog"], ' +
@@ -22146,6 +22151,7 @@ async function observeResponse(state) {
             // Only a control belonging to this exact assistant turn may
             // shorten the terminal stability window. Never borrow actions
             // from an earlier turn, code block, or the surrounding main.
+            /** @param {Element | null | undefined} turn */
             const hasPostResponseAction = (turn) => {
                 if (!turn) return false;
                 const roleSelector = /^\/uc\/[0-9a-fA-F-]{36}$/.test(location.pathname)
