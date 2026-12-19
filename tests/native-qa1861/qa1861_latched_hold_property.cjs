@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const filename=process.argv[2],receipt=process.argv[3],bytes=fs.readFileSync(filename);
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-assert.equal(sha(bytes),'64CE833B1D6AADACFA161F774B0B308086FA26D75199692BA5D3E92DEB1448AA');
+assert.equal(sha(bytes),'19F16DA179A1C255005D55290E8F20D59A83FEB1D3A979780426ECB484C2121A');
 const text=bytes.toString('utf8').replace(/\r\n/g,'\n');
 const beg=text.indexOf('function hasUnconfirmedLatchedOccurrence(s) {');
 const end=text.indexOf('function expiredUnattributedIntent(',beg);

@@ -6,12 +6,12 @@ import puppeteer from 'puppeteer-core';
 
 const application=resolve('application');
 const inventory=JSON.parse(readFileSync(resolve(application,'SHA256.json'),'utf8'));
-assert.equal(inventory.exactSourceCandidate,'QA1870_READONLY_RECEIPT_VALIDATOR_TYPED_NONRELEASE');
+assert.equal(inventory.exactSourceCandidate,'QA1876_DURABLE_OWNER_READY_INTENT_TYPED_NONRELEASE');
 assert.equal(inventory.productionCanAutoDeploy,false);
 const repairedPopup='24C8965FEEE97E1D34E24AA0A3D662A4A340977A6ADE63C0FBAD0DDFB7B93E92';
 assert.equal(inventory.files['popup.js'],repairedPopup);
 assert.equal(inventory.files['background.js'],
- '64CE833B1D6AADACFA161F774B0B308086FA26D75199692BA5D3E92DEB1448AA');
+ '19F16DA179A1C255005D55290E8F20D59A83FEB1D3A979780426ECB484C2121A');
 for (const [name,digest] of Object.entries(inventory.files)) {
  const actual=createHash('sha256').update(readFileSync(resolve(application,name))).digest('hex').toUpperCase();
  assert.equal(actual,digest,'SOURCE_CHECKOUT_HASH_MISMATCH:'+name);

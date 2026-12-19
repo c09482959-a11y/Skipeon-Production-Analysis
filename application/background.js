@@ -1581,6 +1581,7 @@ function durableStateFingerprint(state, running) {
 // and array position. Do not relax missing-key/undefined semantics, Stop,
 // provenance, or unknown future schema fields.
 /** @param {unknown} left @param {unknown} right @returns {boolean} */
+/** @param {unknown} left @param {unknown} right */
 function sameDurableSerializedOwners(left, right) {
     if (left === right) return true;
     if (typeof left !== 'string' || typeof right !== 'string') return false;
@@ -11014,6 +11015,7 @@ function productionResetRecovery(next) {
     next.acknowledgementReviewHold=false;next.requiresReview=false;next.lastControllerError=null;
     next.lastPreSubmissionOutcome=null;next.productionProgressTimeouts=[];next.recoveryAttempt=0;next.recoveryReason=null;
 }
+/** @param {{runEpoch:string,tabId:number,targetUrl:string}} state @param {Record<string,unknown>|null|undefined} proof */
 function productionFailureIntent(state,proof) {
     return {runEpoch:state.runEpoch,reason:'PRODUCTION_TAB_FAILURE',sourceTabId:state.tabId,sourceUrl:state.targetUrl,newTabId:null,requestedAt:Date.now(),failureProof:proof};
 }
@@ -12016,7 +12018,8 @@ async function completeConversationLengthRolloverWhileLocked(state) {
     // Full source-extracted rollover qualification depends on this same
     // canonical owner comparator. Keep its algorithm identical to the
     // shared version; no test-only fallback or relaxed ownership check.
-    function sameDurableSerializedOwners(left, right) {
+    /** @param {unknown} left @param {unknown} right */
+function sameDurableSerializedOwners(left, right) {
         if (left === right) return true;
         if (typeof left !== 'string' || typeof right !== 'string') return false;
         let a,b;
@@ -13441,6 +13444,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
 // bounded interval, switch only future queue work to a separate inactive chat.
 // This path cannot click Stop, consume a queued head, or replay a Send.
 const READY_BUSY_UNCHANGED_ROLLOVER_MS = 3 * 60 * 1000;
+/** @param {Record<string,unknown>|null|undefined} snapshot */
 function readyBusyFingerprint(snapshot) {
     if (!snapshot) return '';
     const source = String(snapshot.latestAssistantSignature || '') +
@@ -13453,6 +13457,7 @@ function readyBusyFingerprint(snapshot) {
     }
     return source.length + ':' + h.toString(16);
 }
+/** @param {unknown[] | {userCount:number,latestUserTurnKey?:string|null,latestUserText?:string|null} | null | undefined} snapshot */
 function readyBusyTurnFingerprint(snapshot) {
     // Exact cryptographic proof of the ordered, original unsent queue.
     // This overload is co-located with the canonical READY identity
@@ -15205,7 +15210,8 @@ async function clickOrConfirmSubmission(state, options = {}) {
                 return platformFailure && platformFailure.blocksSend
                     ? platformFailure : null;
             };
-            const platformFailureNoClick = (failure) => ({
+            /** @param {{code:string}} failure */
+const platformFailureNoClick = (failure) => ({
                 submitted: false, clicked: false, uncertain: false,
                 accountChangedNotice: failure.code === 'ACCOUNT_CHANGED',
                 platformFailureCode: failure.code,

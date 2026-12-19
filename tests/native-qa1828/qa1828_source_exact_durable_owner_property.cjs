@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),assert=require('node:assert/strict');
 const original=fs.readFileSync(process.argv[2]);
-const expectedSHA='64CE833B1D6AADACFA161F774B0B308086FA26D75199692BA5D3E92DEB1448AA';
+const expectedSHA='19F16DA179A1C255005D55290E8F20D59A83FEB1D3A979780426ECB484C2121A';
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 assert.equal(sha(original),expectedSHA);
 const text=original.toString('utf8').replace(/\r\n/g,'\n');

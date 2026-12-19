@@ -1,7 +1,7 @@
 name: G16 actual staged source full 648-case release gate (unwaived)
 on:
   push:
-    branches: [main, qualification/qa1870-readonly-receipt-validator-typed-nonrelease-20261219]
+    branches: [main, qualification/qa1876-durable-owner-ready-intent-types-nonrelease-20261219]
     paths:
       - "application/**"
       - "tests/g16/**"
