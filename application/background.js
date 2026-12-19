@@ -5,6 +5,7 @@ const QA132_NATIVE_OCCURRENCE=(()=>{
 // 440-case occurrence protocol. Browser WebCrypto replaces Node crypto;
 // this implementation lives in the actual staged service worker.
 // Detached reservation/terminal candidates are NOT authorization to Send.
+/** @param {unknown} x */
 const hash=async x=>{
  const api=typeof crypto!=='undefined' ? crypto : null;
  if(!api?.subtle?.digest||typeof TextEncoder!=='function')
@@ -14,15 +15,93 @@ const hash=async x=>{
  return Array.from(new Uint8Array(digest),v=>
   v.toString(16).padStart(2,'0')).join('');
 };
+/** @param {string} epoch @param {number} cycle @param {number} ordinal */
 const id=(epoch,cycle,ordinal)=>epoch+'/'+cycle+'/'+ordinal;
+/** @param {unknown} xs */
 function denseStrings(xs){
  return Array.isArray(xs)&&xs.length>0&&Array.from(xs).every(
   (v,i)=>Object.hasOwn(xs,i)&&typeof v==='string'&&v.length>0);
 }
+/** @param {unknown} a @param {unknown} b */
 function safeEqual(a,b){
  return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&
  Array.from(a).every((v,i)=>Object.hasOwn(a,i)&&Object.hasOwn(b,i)&&v===b[i]);
 }
+/**
+ * @typedef {{
+ *   runEpoch: string, sourceTabId: number, sourceUrlAtSend: string,
+ *   sourceClickIntentAt: number, replayAllowed: boolean,
+ *   possibleSubmission: boolean, message: string
+ * }} QA132UnresolvedOccurrence
+ * @typedef {{
+ *   runEpoch: string, cycle: number, ordinal: number, id: string,
+ *   kind: string, messageSha256: string, userTurnKey?: string,
+ *   responseObservedAt?: number, committedAt?: number
+ * }} QA132RecentOccurrenceReceipt
+ * @typedef {{
+ *   schema: string, runEpoch: string, sourceMessage: string,
+ *   sourceUrl: string, sourceTabId: number,
+ *   documentId: string, clickLatchedAt: number
+ * }} QA132ArchiveSourceGuard
+ * @typedef {{
+ *   status: string, phase: string, runEpoch: string,
+ *   requiresReview?: boolean | null, acknowledgementReviewHold?: boolean | null,
+ *   safetyHold?: unknown, conversationRollover?: unknown,
+ *   tabRecreationPending?: unknown, preClickFailureWitness?: unknown,
+ *   lastAttemptOutcome?: unknown, cyclesCompleted: number,
+ *   currentMessage: string | null, sendAttempt: number,
+ *   submissionClickLatchedAt: number | null,
+ *   submittedUserTurnCommitted?: boolean, submittedUserTurnKey?: string | null,
+ *   repeatSequence: string[], queue: string[],
+ *   unresolvedSubmissions: QA132UnresolvedOccurrence[],
+ *   recentOccurrenceReceipts: QA132RecentOccurrenceReceipt[],
+ *   archiveSourceGuard: QA132ArchiveSourceGuard | null
+ * }} QA132OccurrenceState
+ * @typedef {{
+ *   stop: boolean, priorityStop: unknown, runEpoch: string,
+ *   isRunning: boolean, tabId: number, windowId: number,
+ *   documentId: string, accountDigest: string,
+ *   sourceAccountDigest: string, creationNonce: string,
+ *   sourceCreationNonce: string, occurrenceNonce: string,
+ *   previousOccurrenceNonce: string, extensionCreated: boolean,
+ *   authenticatedDocument: boolean, url: string,
+ *   clickLatched: boolean, duplicateAttemptExists: boolean,
+ *   manualStopPending: boolean, now: number,
+ *   stopEpoch: string | null, attemptNonce: string,
+ *   expectedVersion: number, ownerFingerprint: string
+ * }} QA132NativeProof
+ * @typedef {{
+ *   schema: string, occurrenceId: string, runEpoch: string, documentId: string,
+ *   tabId: number, creationNonce: string, occurrenceNonce: string,
+ *   nonce: string, promptDigest: string, suffixDigest: string,
+ *   sourceDigest: string, createdAt: number,
+ *   possibleSend: boolean, replayAllowed: boolean
+ * }} QA132HistoricalIntent
+ * @typedef {{
+ *   runEpoch: string, occurrenceId: string, creationNonce: string,
+ *   occurrenceNonce: string, tabId: number, documentId: string,
+ *   accountDigest: string, promptDigest: string, url: string,
+ *   userTurnKey: string, assistantSignature: string, observedAt: number,
+ *   terminalConfirmed: boolean, originalSourceStillQuarantined: boolean
+ * }} QA132TerminalObservation
+ * @typedef {{
+ *   version: number, stop: boolean, priorityStop: unknown,
+ *   runEpoch: string, epoch: string | null,
+ *   activeOwnerFingerprint: string,
+ *   attempts: Record<string, QA132HistoricalIntent>
+ * }} QA132DurableLedger
+ * @typedef {{
+ *   schema: string, runEpoch: string, cycle: number, ordinal: number,
+ *   occurrenceId: string, tabId: number, windowId: number,
+ *   documentId: string, creationNonce: string,
+ *   occurrenceNonce: string, accountDigest: string,
+ *   promptDigest: string, sourceDigest: string,
+ *   suffixDigest: string, preparedAt: number,
+ *   dispatchAuthorized: boolean, terminalAccepted: boolean,
+ *   creditAuthorized: boolean
+ * }} QA132PreparedOwner
+ */
+/** @param {QA132OccurrenceState | null} s */
 async function currentOccurrence(s){
  if(!s||s.status!=='RUNNING'||s.phase!=='READY'||
   // QA1367: no later queue occurrence may inherit the archived first
@@ -92,12 +171,65 @@ async function currentOccurrence(s){
      x.cycle===cycle&&x.ordinal<ordinal)),
   promptDigest:await hash(s.queue[0])};
 }
+/** @param {QA132OccurrenceState} s @param {QA132NativeProof} p */
 async function prepare(s,p){
+ // Preserve the owner and pending head across the asynchronous source proof.
+ // An ABA owner replacement or in-place mutation must fail closed.
+ const sourceBefore=s?.archiveSourceGuard;
+ let before;
+ try{
+  before=s&&{
+   epoch:s.runEpoch,cycle:s.cyclesCompleted,queue:s.queue,
+   nativeProof:JSON.stringify(p),
+   head:s.queue?.[0],length:s.queue?.length,
+   queuedMessages:Array.isArray(s.queue)?s.queue.slice():null,
+   repeatSequence:s.repeatSequence,
+   repeatMessages:Array.isArray(s.repeatSequence)?s.repeatSequence.slice():null,
+   unresolvedSubmissions:s.unresolvedSubmissions,
+   unresolvedProof:JSON.stringify(s.unresolvedSubmissions),
+   recentOccurrenceReceipts:s.recentOccurrenceReceipts,
+   recentProof:JSON.stringify(s.recentOccurrenceReceipts),
+   sourceTabId:sourceBefore?.sourceTabId,sourceUrl:sourceBefore?.sourceUrl,
+   clickAt:sourceBefore?.clickLatchedAt,documentId:sourceBefore?.documentId,
+   sourceMessage:sourceBefore?.sourceMessage
+  };
+ }catch{return null;}
  const x=await currentOccurrence(s);
- if(!x||!p||p.stop!==false||p.priorityStop!==null||
+ // A Stop or changed archive owner after the awaited read cannot mint
+ // even a non-dispatchable prepared successor for a stale run.
+ const sourceGuard=s?.archiveSourceGuard;
+ if(!x||!s||!before||s.status!=='RUNNING'||s.phase!=='READY'||
+  s.runEpoch!==x.runEpoch||s.runEpoch!==before.epoch||
+  s.cyclesCompleted!==before.cycle||
+  !Array.isArray(s.queue)||!before.queuedMessages||
+  s.queue!==before.queue||s.queue.length!==before.length||
+  s.queue[0]!==before.head||
+  !Array.isArray(s.repeatSequence)||!before.repeatMessages||
+  s.repeatSequence!==before.repeatSequence||
+  s.repeatSequence.length!==before.repeatMessages.length||
+  s.unresolvedSubmissions!==before.unresolvedSubmissions||
+  s.recentOccurrenceReceipts!==before.recentOccurrenceReceipts||
+  (s.requiresReview!=null&&s.requiresReview!==false)||
+  (s.acknowledgementReviewHold!=null&&s.acknowledgementReviewHold!==false)||
+  (s.safetyHold!==undefined&&s.safetyHold!==null)||
+  (s.conversationRollover!==undefined&&s.conversationRollover!==null)||
+  (s.tabRecreationPending!==undefined&&s.tabRecreationPending!==null)||
+  (s.preClickFailureWitness!==undefined&&s.preClickFailureWitness!==null)||
+  (s.lastAttemptOutcome!==undefined&&s.lastAttemptOutcome!==null)||
+  s.currentMessage!==null||s.sendAttempt!==0||
+  s.submissionClickLatchedAt!==null||
+  s.submittedUserTurnCommitted===true||Boolean(s.submittedUserTurnKey)||
+  !sourceGuard||sourceGuard!==sourceBefore||
+  sourceGuard.runEpoch!==x.runEpoch||
+  sourceGuard.sourceTabId!==before.sourceTabId||
+  sourceGuard.sourceUrl!==before.sourceUrl||
+  sourceGuard.clickLatchedAt!==before.clickAt||
+  sourceGuard.documentId!==before.documentId||
+  sourceGuard.sourceMessage!==before.sourceMessage||
+  !p||p.stop!==false||p.priorityStop!==null||
   p.runEpoch!==x.runEpoch||p.isRunning!==true||
   !Number.isSafeInteger(p.tabId)||p.tabId<1||
-  p.tabId===s.archiveSourceGuard.sourceTabId||
+  p.tabId===sourceGuard.sourceTabId||
   !Number.isSafeInteger(p.windowId)||p.windowId<0||
   typeof p.documentId!=='string'||!p.documentId||
   typeof p.accountDigest!=='string'||!p.accountDigest||
@@ -111,22 +243,42 @@ async function prepare(s,p){
   p.clickLatched||p.duplicateAttemptExists||p.manualStopPending||
   !Number.isSafeInteger(p.now)||p.now<1)
   return null;
+ // A tail or middle prompt changed while currentOccurrence awaited is
+ // a changed owner, even when its array identity and first prompt match.
+ for(let index=0;index<before.queuedMessages.length;index++){
+  if(!Object.hasOwn(s.queue,index)||
+     s.queue[index]!==before.queuedMessages[index])return null;
+ }
+ for(let index=0;index<before.repeatMessages.length;index++){
+  if(!Object.hasOwn(s.repeatSequence,index)||
+     s.repeatSequence[index]!==before.repeatMessages[index])return null;
+ }
+ // Durable unresolved Send evidence and terminal receipts are immutable
+ // while the awaited source proof is being prepared. Corruption fails closed.
+ try{
+  if(JSON.stringify(s.unresolvedSubmissions)!==before.unresolvedProof||
+     JSON.stringify(s.recentOccurrenceReceipts)!==before.recentProof||
+     JSON.stringify(p)!==before.nativeProof)
+    return null;
+ }catch{return null;}
  return {schema:'QA1061_MULTI_OCCURRENCE_NONDISPATCHABLE_V1',...x,
   tabId:p.tabId,windowId:p.windowId,documentId:p.documentId,
   creationNonce:p.creationNonce,occurrenceNonce:p.occurrenceNonce,accountDigest:p.accountDigest,
   stopEpoch:p.stopEpoch||null,preparedAt:p.now,
   dispatchAuthorized:false,terminalAccepted:false,creditAuthorized:false};
 }
+/** @param {QA132OccurrenceState} s @param {QA132NativeProof} p @param {QA132PreparedOwner | null} owner */
 async function ownerIntact(s,p,owner){
  const expected=await prepare(s,p);
  return Boolean(expected&&owner&&Object.keys(expected).length===Object.keys(owner).length&&
-  Object.keys(expected).every(k=>Object.hasOwn(owner,k)&&
+  (/** @type {(keyof QA132PreparedOwner)[]} */ (Object.keys(expected))).every(k=>Object.hasOwn(owner,k)&&
    (k==='preparedAt'?Number.isSafeInteger(owner[k])&&owner[k]>0&&owner[k]<=p.now:
     owner[k]===expected[k])));
 }
 // QA1148: A new physical attempt cannot be admitted atop ambiguous,
  // replayable, malformed, future-dated, or duplicated durable history.
  // This remains a non-dispatchable protocol prototype.
+/** @param {Record<string, QA132HistoricalIntent> | null} attempts @param {number} now */
 function historicalIntentLedgerSafe(attempts, now) {
  if (!attempts || typeof attempts!=='object' || Array.isArray(attempts) ||
      !Number.isSafeInteger(now) || now<1) return false;
@@ -159,6 +311,7 @@ function historicalIntentLedgerSafe(attempts, now) {
  }
  return true;
 }
+/** @param {QA132OccurrenceState} s @param {QA132NativeProof} p @param {QA132PreparedOwner} owner @param {QA132DurableLedger | null} durable */
 async function reserveAttempt(s,p,owner,durable){
  if(!await ownerIntact(s,p,owner)||!durable||
   typeof p.attemptNonce!=='string'||!p.attemptNonce||
@@ -203,6 +356,7 @@ async function reserveAttempt(s,p,owner,durable){
   epoch:durable.epoch,runEpoch:durable.runEpoch,
   activeOwnerFingerprint:durable.activeOwnerFingerprint};
 }
+/** @param {QA132OccurrenceState} s @param {QA132NativeProof} p @param {QA132PreparedOwner} owner @param {QA132DurableLedger | null} durable @param {QA132TerminalObservation[]} observations */
 async function terminalCredit(s,p,owner,durable,observations){
  if(!await ownerIntact(s,p,owner)||!durable||
   durable.stop!==false||durable.priorityStop!==null||
@@ -288,10 +442,38 @@ async function terminalCredit(s,p,owner,durable,observations){
  return {next,attemptNonce:attempt.nonce,
   expectedDurableVersion:durable.version,ownerFingerprint:p.ownerFingerprint};
 }
+/**
+ * @typedef {{
+ * schema: string, runEpoch: string, occurrenceId: string,
+ * occurrenceNonce: string, attemptNonce: string,
+ * tabId: number, windowId: number, documentId: string,
+ * creationNonce: string, accountDigest: string, promptDigest: string,
+ * clickedAt: number, recordedAt: number, delivery: string,
+ * replayAllowed: boolean
+ * }} QA132NativePhysicalReport
+ * @typedef {{
+ * schema: string, runEpoch: string, occurrenceId: string,
+ * occurrenceNonce: string, tabId: number, windowId: number,
+ * documentId: string, creationNonce: string, accountDigest: string,
+ * promptDigest: string, sourceDigest: string, attemptNonce: string,
+ * ownerFingerprint: string, stopEpoch: string | null, reservedAt: number
+ * }} QA132NativeBoundOwner
+ * @typedef {{
+ * schema: string, stopEpoch: string | null,
+ * nativeBoundOwner?: QA132NativeBoundOwner,
+ * nativeBoundaryReportedNonces?: Record<string, string>,
+ * physicalReports?: Record<string, QA132NativePhysicalReport>,
+ * terminalCredits?: Record<string, {userTurnKey: string}>
+ * }} QA132StoredLedgerExtension
+ */
 // QA1400: Native Chrome one-use occurrence intent RESERVATION only.
 // Real Chrome storage and the existing exclusive canonical Web Lock; a
 // successful reservation is NEVER authorization to physically Send.
 // A failed/ambiguous write is nonreplayable and never retried here.
+/**
+ * @param {QA132OccurrenceState & {tabId: number, targetUrl: string}} state
+ * @param {QA132NativeProof & {reservationOnly: boolean, dispatchAuthorized: boolean}} p
+ */
 async function reserveNativeCAS(state,p) {
  const key='skipeon-qa1400-occurrence-intents-v1';
  if(!state||!p||p.reservationOnly!==true||
@@ -353,7 +535,7 @@ async function reserveNativeCAS(state,p) {
    const account=await readBoundChatGPTSessionIdentity(
      owner.tabId,owner.runEpoch);
    if(account!==owner.accountDigest||!fence())return null;
-   const ledger=control[key];
+   const ledger=/** @type {(QA132DurableLedger & QA132StoredLedgerExtension) | null} */ (control[key]);
    if(!ledger||ledger.schema!=='SKIPEON_QA1400_NATIVE_CAS_V1'||
       ledger.runEpoch!==owner.runEpoch||
       ledger.stopEpoch!==p.stopEpoch||
@@ -386,6 +568,8 @@ async function reserveNativeCAS(state,p) {
    // case does this proof grant a physical click, retry, or queue credit.
    const check=await chrome.storage.local.get(keys);
    const stop=await chrome.storage.session.get('skipeonStopRecoveryFenceV1');
+   const readbackLedger=/** @type {(QA132DurableLedger & QA132StoredLedgerExtension) | null} */ (check?.[key] ?? null);
+   const readbackNativeBoundOwner=readbackLedger?.nativeBoundOwner;
    if(!fence()||!check||check.automationUserStop!==false||
       check.automationRunEpoch!==owner.runEpoch||
       check.isRunning!==true||
@@ -394,29 +578,29 @@ async function reserveNativeCAS(state,p) {
        durableStateFingerprint(check.automationState,true),fingerprint)||
       !stop||!Object.hasOwn(stop,'skipeonStopRecoveryFenceV1')||
       stop.skipeonStopRecoveryFenceV1!==null||
-      check[key]?.schema!==updated.schema||
-      check[key]?.version!==updated.version||
-      check[key]?.runEpoch!==updated.runEpoch||
-      check[key]?.stopEpoch!==updated.stopEpoch||
-      check[key]?.activeOwnerFingerprint!==updated.activeOwnerFingerprint||
-      !check[key]?.nativeBoundOwner||
-      Object.keys(check[key].nativeBoundOwner).length!==
+      readbackLedger?.schema!==updated.schema||
+      readbackLedger?.version!==updated.version||
+      readbackLedger?.runEpoch!==updated.runEpoch||
+      readbackLedger?.stopEpoch!==updated.stopEpoch||
+      readbackLedger?.activeOwnerFingerprint!==updated.activeOwnerFingerprint||
+      !readbackNativeBoundOwner||
+      Object.keys(readbackNativeBoundOwner).length!==
        Object.keys(updated.nativeBoundOwner).length||
       Object.entries(updated.nativeBoundOwner).some(([k,v])=>
-       check[key].nativeBoundOwner[k]!==v)||
-      !check[key]?.attempts||
+       Reflect.get(readbackNativeBoundOwner,k)!==v)||
+      !readbackLedger?.attempts||
       // Chrome may reorder serialized JSON object keys. Sort object keys
       // recursively for the storage readback ONLY. Never weaken the
       // QA132 original-Send provenance hashes that bind exact source data.
-      await hash((function canonical(x){
+      await hash((/** @param {unknown} x @returns {unknown} */ function canonical(x){
        return Array.isArray(x)?x.map(canonical):
         x&&typeof x==='object'?
-         Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
-      })(check[key].attempts))!==
-      await hash((function canonical(x){
+         Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical((/** @type {Record<string, unknown>} */ (x))[k])])):x;
+      })(readbackLedger.attempts))!==
+      await hash((/** @param {unknown} x @returns {unknown} */ function canonical(x){
        return Array.isArray(x)?x.map(canonical):
         x&&typeof x==='object'?
-         Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+         Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical((/** @type {Record<string, unknown>} */ (x))[k])])):x;
       })(updated.attempts))||
       !await ownerIntact(state,p,owner))return null;
    return {schema:'QA1400_NATIVE_CAS_RESERVED_UNCERTAIN_V1',
@@ -426,13 +610,18 @@ async function reserveNativeCAS(state,p) {
     dispatchAuthorized:false,terminalAccepted:false,
     creditAuthorized:false};
   });
- }catch(_){return null;}
+ }catch{return null;}
 }
 // QA1422 REAL NATIVE TERMINAL CREDIT CAS — SOURCE STAGE, NOT DISPATCH.
 // No supplied observations confer authority: read real ChatGPT twice from
 // this exact owner document, re-attest account/Stop/source history, then
 // atomically publish one terminal receipt AND next canonical queue state
 // under the same browser-wide storage transaction. No physical Send here.
+/**
+ * @param {QA132OccurrenceState & {tabId: number, targetUrl: string}} state
+ * @param {QA132NativeProof & {creditOnly: boolean, reservationOnly: boolean,
+ *     dispatchAuthorized: boolean, terminalCreditRequested: boolean}} p
+ */
 async function creditNativeCAS(state,p) {
  const key='skipeon-qa1400-occurrence-intents-v1';
  if(!state||!p||p.creditOnly!==true||p.dispatchAuthorized!==false||
@@ -460,17 +649,17 @@ async function creditNativeCAS(state,p) {
   const tab=await chrome.tabs.get(owner.tabId);
   if(!tab||tab.id!==owner.tabId||tab.windowId!==owner.windowId||
      tab.incognito===true||tab.status!=='complete'||
-     !/^https:\/\/chatgpt\.com\/(?:c\/[^/?#]+|uc\/[0-9a-fA-F-]{36})$/.test(tab.url)||
+     typeof tab.url!=='string'||!/^https:\/\/chatgpt\.com\/(?:c\/[^/?#]+|uc\/[0-9a-fA-F-]{36})$/.test(tab.url)||
      (tab.pendingUrl&&tab.pendingUrl!==tab.url))return null;
-  const document=await chrome.scripting.executeScript({
+  const documentProbe=await chrome.scripting.executeScript({
    target:{tabId:owner.tabId,documentIds:[owner.documentId]},
    func:()=>({href:location.href,ready:document.readyState})
   });
-  if(!Array.isArray(document)||document.length!==1||
-     document[0]?.documentId!==owner.documentId||
-     document[0]?.frameId!==0||
-     document[0]?.result?.href!==tab.url||
-     document[0]?.result?.ready!=='complete'||!fence())
+  if(!Array.isArray(documentProbe)||documentProbe.length!==1||
+     documentProbe[0]?.documentId!==owner.documentId||
+     documentProbe[0]?.frameId!==0||
+     documentProbe[0]?.result?.href!==tab.url||
+     documentProbe[0]?.result?.ready!=='complete'||!fence())
      return null;
   const account=await readBoundChatGPTSessionIdentity(owner.tabId,owner.runEpoch);
   if(account!==owner.accountDigest||!fence())return null;
@@ -550,7 +739,7 @@ async function creditNativeCAS(state,p) {
       commitTab.url!==second.physicalHref||
       (commitTab.pendingUrl&&commitTab.pendingUrl!==commitTab.url)||
       !fence())return null;
-   const ledger=control[key];
+   const ledger=/** @type {(QA132DurableLedger & QA132StoredLedgerExtension) | null} */ (control[key]);
    if(!ledger||ledger.schema!=='SKIPEON_QA1400_NATIVE_CAS_V1'||
       ledger.runEpoch!==owner.runEpoch||
       ledger.stopEpoch!==p.stopEpoch||
@@ -634,38 +823,45 @@ async function creditNativeCAS(state,p) {
    // A successful Chrome set may still throw. Do not retry credit if the
    // receipt was committed; unknown outcomes never authorize another Send.
    const check=await chrome.storage.local.get(stops);
+   const readbackLedger=/** @type {(QA132DurableLedger & QA132StoredLedgerExtension) | null} */ (check?.[key] ?? null);
    if(!check||check.automationUserStop!==false||
       check.automationRunEpoch!==owner.runEpoch||check.isRunning!==true||
       check.skipeonStopPriorityIntentV1!==null||
       !sameDurableSerializedOwners(
        durableStateFingerprint(check.automationState,true),
        durableStateFingerprint(candidate.next,true))||
-      check[key]?.version!==nextLedger.version||
-      check[key]?.terminalCredits?.[owner.occurrenceNonce]?.userTurnKey!==
-       first.userTurnKey||!check[key]?.attempts||
-      !check[key]?.terminalCredits||
+      readbackLedger?.version!==nextLedger.version||
+      readbackLedger?.terminalCredits?.[owner.occurrenceNonce]?.userTurnKey!==
+       first.userTurnKey||!readbackLedger?.attempts||
+      !readbackLedger?.terminalCredits||
       // Key order in Chrome JSON may differ; compare every canonical
       // ledger value without changing any original Send provenance hash.
-      await hash((function canonical(x){
+      await hash((/** @param {unknown} x @returns {unknown} */ function canonical(x){
        return Array.isArray(x)?x.map(canonical):
         x&&typeof x==='object'?
-        Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
-      })(check[key]))!==
-      await hash((function canonical(x){
+        Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical((/** @type {Record<string, unknown>} */ (x))[k])])):x;
+      })(readbackLedger))!==
+      await hash((/** @param {unknown} x @returns {unknown} */ function canonical(x){
        return Array.isArray(x)?x.map(canonical):
         x&&typeof x==='object'?
-        Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+        Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical((/** @type {Record<string, unknown>} */ (x))[k])])):x;
       })(nextLedger))||!fence())return null;
    return {schema:'QA1422_NATIVE_TERMINAL_CREDIT_COMMITTED_V1',
     occurrenceId:owner.occurrenceId,durableVersion:nextLedger.version,
     credited:true,dispatchAuthorized:false,
     physicalSendAuthorized:false,sourceQuarantined:true};
   });
- }catch(_){return null;}
+ }catch{return null;}
 }
 
  // QA1438: actual authenticated browser native boundary -> durable
  // possible-Send report. No click, success credit, or retry authority.
+ /**
+  * @param {{epoch: string, tabId: number, target: string, kind: string,
+  *  method: string, nativeAt: number, observedAt: number, intentAt: number,
+  *  token: string, digest: string} | null | undefined} r
+  * @param {(chrome.runtime.MessageSender & {documentUrl?: string}) | null | undefined} sender
+  */
  async function recordNativeBoundaryCAS(r,sender) {
   const key='skipeon-qa1400-occurrence-intents-v1';
   const boundKey='skipeonNativeBoundaryEvidenceV1';
@@ -673,6 +869,7 @@ async function creditNativeCAS(state,p) {
      !chrome.storage.local.set||!chrome.storage?.session?.get||
      !chrome.tabs?.get||sender.id!==chrome.runtime?.id||
      sender.frameId!==0||sender.origin!=='https://chatgpt.com'||
+     typeof r.target!=='string'||
      !sender.tab||sender.tab.id!==r.tabId||
      typeof sender.documentId!=='string'||!sender.documentId||
      sender.documentId.length>128||
@@ -691,13 +888,19 @@ async function creditNativeCAS(state,p) {
     return null;
   try {
    const pre=await chrome.storage.local.get(key);
-   if(!pre?.[key]?.nativeBoundOwner)return null;
+   const preLedger=/** @type {(QA132DurableLedger & QA132StoredLedgerExtension) | null} */ (pre?.[key] ?? null);
+   if(!preLedger?.nativeBoundOwner)return null;
    return await serializedStorageMutation(async()=>{
     const d=await chrome.storage.local.get([key,boundKey,'automationState',
      'automationRunEpoch','automationUserStop','isRunning',
      'skipeonStopPriorityIntentV1']);
-    const ledger=d?.[key],owner=ledger?.nativeBoundOwner,
-     proof=d?.[boundKey],state=d?.automationState;
+    const ledger=/** @type {(QA132DurableLedger & QA132StoredLedgerExtension) | null} */ (d?.[key] ?? null),
+     owner=ledger?.nativeBoundOwner,
+     proof=/** @type {{epoch: string, tabId: number, target: string,
+       token: string, digest: string, nativeAt: number, intentAt: number,
+       observedAt: number, method: string, kind: string,
+       documentId: string} | null} */ (d?.[boundKey] ?? null),
+     state=/** @type {(QA132OccurrenceState & {tabId: number, targetUrl: string}) | null} */ (d?.automationState ?? null);
     if(!owner||!proof||!state||
        owner.schema!=='QA1438_NATIVE_BOUND_OWNER_V1'||
        ledger.schema!=='SKIPEON_QA1400_NATIVE_CAS_V1'||
@@ -721,7 +924,7 @@ async function creditNativeCAS(state,p) {
        await hash(state.currentMessage)!==owner.promptDigest||
        await dispatchEvidenceDigest(state.currentMessage)!==r.digest||
        sender.documentId!==owner.documentId||
-       sender.tab.windowId!==owner.windowId||
+       sender.tab?.windowId!==owner.windowId||
        proof.epoch!==r.epoch||proof.tabId!==r.tabId||
        proof.target!==r.target||proof.token!==r.token||
        proof.digest!==r.digest||proof.nativeAt!==r.nativeAt||
@@ -762,7 +965,13 @@ async function creditNativeCAS(state,p) {
      owner.tabId,owner.runEpoch);
     if(account!==owner.accountDigest||!fence())return null;
     const previous=ledger.physicalReports||{};
-    if(!previous||typeof previous!=='object'||Array.isArray(previous)||
+    // A complete durable report is not the sole one-use witness:
+    // if its readback is incomplete after an uncertain write, retain
+    // the independently persisted occurrence watermark and never retry.
+    const reported=ledger.nativeBoundaryReportedNonces||{};
+    if(!reported||typeof reported!=='object'||Array.isArray(reported)||
+       Object.hasOwn(reported,owner.occurrenceNonce)||
+       !previous||typeof previous!=='object'||Array.isArray(previous)||
        Object.values(previous).some(x=>!x||typeof x!=='object'||
         x.attemptNonce===owner.attemptNonce||
         x.occurrenceId===owner.occurrenceId||
@@ -777,22 +986,99 @@ async function creditNativeCAS(state,p) {
       clickedAt:r.nativeAt,recordedAt:Date.now(),
       delivery:'UNCONFIRMED',replayAllowed:false};
     const next={...ledger,version:ledger.version+1,
+     nativeBoundaryReportedNonces:{
+      ...reported,[owner.occurrenceNonce]:owner.attemptNonce},
      physicalReports:{...previous,[owner.occurrenceNonce]:report}};
     await chrome.storage.local.set({[key]:next});
-    const back=await chrome.storage.local.get([key,'automationUserStop',
-     'automationRunEpoch','isRunning','skipeonStopPriorityIntentV1']);
-    if(!fence()||back.automationUserStop!==false||
+    const back=await chrome.storage.local.get([key,'automationState',
+     'automationUserStop','automationRunEpoch','isRunning',
+     'skipeonStopPriorityIntentV1']);
+    const readback=/** @type {(QA132DurableLedger & QA132StoredLedgerExtension) | null} */ (back?.[key] ?? null);
+    if(!fence()||!back||back.automationUserStop!==false||
        back.automationRunEpoch!==owner.runEpoch||
        back.isRunning!==true||back.skipeonStopPriorityIntentV1!==null||
-       back[key]?.version!==next.version||
-       back[key]?.physicalReports?.[owner.occurrenceNonce]?.attemptNonce!==
-        owner.attemptNonce)return null;
+       !back.automationState||!back[key]||
+       !sameDurableSerializedOwners(
+        durableStateFingerprint(back.automationState,true),
+        durableStateFingerprint(state,true))||
+       readback?.version!==next.version)return null;
+    // The entire persisted one-use ledger and physical report must match
+    // the proposed postimage, not merely a version and attempt nonce.
+    // Chrome may reorder JSON keys across storage serialization.
+    /** @param {unknown} value @returns {unknown} */
+    const canonical=value=>Array.isArray(value)?value.map(canonical):
+     value&&typeof value==='object'?
+      Object.fromEntries(Object.keys(value).sort().map(
+       name=>[name,canonical((/** @type {Record<string, unknown>} */ (value))[name])])):value;
+    if(await hash(canonical(back[key]))!==await hash(canonical(next))||
+       !fence())return null;
+    // Physical report readback can race an emergency Stop, a tab takeover,
+    // or an account switch after the durable write. A committed report is
+    // never a license to ignore revoked session and physical owner proof.
+    // Unknown results return null; the persisted one-use watermark prevents
+    // this already-possible physical call from being reported again.
+    const postDocument=await chrome.scripting.executeScript({
+      target:{tabId:owner.tabId},
+      func:()=>({href:location.href,ready:document.readyState})
+    });
+    if(!Array.isArray(postDocument)||postDocument.length!==1||
+       postDocument[0]?.documentId!==owner.documentId||
+       postDocument[0]?.frameId!==0||
+       postDocument[0]?.result?.href!==r.target||
+       !['interactive','complete'].includes(postDocument[0]?.result?.ready)||
+       !fence())return null;
+    // Re-attest after the asynchronous exact-document probe. Stop, account,
+    // tab, owner and durable one-use CAS may have changed while Chrome
+    // resolved the document. The report remains UNCONFIRMED and one-use.
+    const postStop=await chrome.storage.session.get(
+      'skipeonStopRecoveryFenceV1');
+    if(!postStop||
+       !Object.hasOwn(postStop,'skipeonStopRecoveryFenceV1')||
+       postStop.skipeonStopRecoveryFenceV1!==null||!fence())return null;
+    const postTab=await chrome.tabs.get(owner.tabId);
+    if(!postTab||postTab.id!==owner.tabId||
+       postTab.windowId!==owner.windowId||
+       postTab.status!=='complete'||postTab.incognito===true||
+       postTab.url!==r.target||
+       (postTab.pendingUrl&&postTab.pendingUrl!==r.target)||
+       !fence())return null;
+    const postAccount=await readBoundChatGPTSessionIdentity(
+      owner.tabId,owner.runEpoch);
+    if(postAccount!==owner.accountDigest||!fence())return null;
+    // A same-tab same-URL reload can replace the physical document while
+    // leaving account, window, tab ID and address unchanged. Bind the final
+    // readback to the original browser documentId and main frame too.
+    const afterDocument=await chrome.storage.local.get([
+      key,'automationState','automationUserStop','automationRunEpoch',
+      'isRunning','skipeonStopPriorityIntentV1']);
+    const afterDocumentLedger=/** @type {(QA132DurableLedger & QA132StoredLedgerExtension) | null} */ (afterDocument?.[key] ?? null);
+    if(!afterDocument||
+       afterDocument.automationUserStop!==false||
+       afterDocument.isRunning!==true||
+       afterDocument.skipeonStopPriorityIntentV1!==null||
+       afterDocument.automationRunEpoch!==owner.runEpoch||
+       !afterDocument.automationState||
+       !sameDurableSerializedOwners(
+         durableStateFingerprint(afterDocument.automationState,true),
+         durableStateFingerprint(state,true))||
+       afterDocumentLedger?.version!==next.version||
+       await hash(canonical(afterDocument[key]))!==await hash(canonical(next))||
+       !fence())return null;
+    // A cross-context emergency Stop can arrive while the final local
+    // storage snapshot resolves. Reconfirm its independent session fence
+    // before exposing an accepted native physical-call report.
+    const finalSessionStop=await chrome.storage.session.get(
+      'skipeonStopRecoveryFenceV1');
+    if(!finalSessionStop||
+       !Object.hasOwn(finalSessionStop,'skipeonStopRecoveryFenceV1')||
+       finalSessionStop.skipeonStopRecoveryFenceV1!==null||!fence())
+      return null;
     return {schema:'QA1438_BOUND_NATIVE_CALL_REPORTED_UNCONFIRMED_V1',
       occurrenceId:owner.occurrenceId,durableVersion:next.version,
       possibleSend:true,replayAllowed:false,dispatchAuthorized:false,
       terminalCreditAuthorized:false};
    });
-  }catch(_){return null;}
+  }catch{return null;}
  }
 return Object.freeze({currentOccurrence,prepare,ownerIntact,
  reserveAttempt,reserveNativeCAS,recordNativeBoundaryCAS,creditNativeCAS,terminalCredit,denseStrings,safeEqual,hash});
@@ -801,9 +1087,12 @@ return Object.freeze({currentOccurrence,prepare,ownerIntact,
 // QA1379_NATIVE_QA132_BROWSER_WEBCRYPTO_END
 
 // Production Skipeon v1.52.303; original production Chrome extension identity preserved.
-if(typeof importScripts==="function") importScripts("health.js","update_coordinator.js","update_marker_reader.js","update_handshake.js","update_transport.js");
+const runtimeScriptHost=/** @type {typeof globalThis & {importScripts?: (...paths: string[])=>void}} */ (globalThis);
+if(typeof runtimeScriptHost.importScripts==="function") runtimeScriptHost.importScripts("health.js","update_coordinator.js","update_marker_reader.js","update_handshake.js","update_transport.js");
 let isRunning = false;
+/** @type {number | null} */
 let lockedTabId = null;
+/** @type {Promise<void> | null} */
 let executionPromise = null;
 // Monotonic in-worker incarnation fence. Stop retires the active promise;
 // late callbacks are never allowed to clear a newer controller.
@@ -815,12 +1104,14 @@ let restoreInFlight = false;
 let startInFlight = false;
 let stopRequestRevision = 0;
 let storageMutationChain = Promise.resolve();
+/** @type {string | null} */
 let lastStateFingerprint = null;
 var lastPersistenceGate = "NO_ATTEMPT";
 let lastStateWrittenAt = 0;
 let redundantMessageCacheRemoved = false;
 // Ephemeral candidate only: never authorizes a Send or target rebinding.
 // Retains a newly created tab ID across a transient storage-write retry.
+/** @type {{key: string, tabId?: number | null, windowId?: number | null, incognito?: boolean} | null} */
 let rolloverUncommittedTab = null;
 const TRANSIENT_STATE_WRITE_INTERVAL_MS = 5000;
 
@@ -840,18 +1131,27 @@ const POST_REBOOT_PROBE_MS = 5000;
 const POST_REBOOT_STABLE_MS = 10000;
 const POST_REBOOT_MAX_MS = 120 * 1000;
 
+/** @param {number} ms */
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** @param {unknown} value */
+/** @param {unknown} value @returns {string} */
 function normalizeText(value) {
     return String(value || '').replace(/\s+/g, ' ').trim();
 }
 
 // Variable resolution is owned by the durable controller, never popup
 // prompt() dialogs. Missing bindings defer only their affected occurrence.
+/**
+ * @param {unknown} message
+ * @param {unknown} bindings
+ * @returns {{text: string, missing: string[]}}
+ */
 function resolveQueuedPromptVariables(message, bindings) {
+    /** @type {string[]} */
     const missing = [];
     const values = bindings && typeof bindings === 'object'
-        ? bindings : {};
+        ? /** @type {Record<string, unknown>} */ (bindings) : {};
     const text = String(message).replace(/\{\{([^{}]+)\}\}/g, (token, name) => {
         const key = String(name).trim();
         if (
@@ -870,10 +1170,17 @@ function resolveQueuedPromptVariables(message, bindings) {
 // A positional historical count alone cannot suppress a current epoch's debt
 // after truncation. Legacy records without an authenticated Start stamp
 // remain unresolved instead of being silently classified as old.
+/**
+ * @param {{unresolvedSubmissions?: Array<{runEpoch?: string, inheritedByRunEpoch?: string}>,runUnresolvedStartCount?: number,runEpoch?: string} | null | undefined} state
+ * @param {{runEpoch?: string, inheritedByRunEpoch?: string} | null | undefined} item
+ * @param {number} index
+ * @returns {boolean}
+ */
 function unresolvedLedgerItemIsCurrent(state, item, index) {
     if (!state || !Array.isArray(state.unresolvedSubmissions)) return false;
     const total = state.unresolvedSubmissions.length;
-    const inherited = Number.isInteger(state.runUnresolvedStartCount)
+    const inherited = typeof state.runUnresolvedStartCount === 'number' &&
+        Number.isInteger(state.runUnresolvedStartCount)
         ? Math.max(0, Math.min(total, state.runUnresolvedStartCount)) : 0;
     if (typeof state.runEpoch !== 'string' || !state.runEpoch)
         return index >= inherited;
@@ -887,6 +1194,10 @@ function unresolvedLedgerItemIsCurrent(state, item, index) {
     return true;
 }
 
+/**
+ * @param {{unresolvedSubmissions?: Array<{runEpoch?: string, inheritedByRunEpoch?: string}>,runUnresolvedStartCount?: number,runEpoch?: string} | null | undefined} state
+ * @returns {number}
+ */
 function currentRunUnresolvedCount(state) {
     const ledger = state && state.unresolvedSubmissions;
     if (!Array.isArray(ledger)) return 0;
@@ -894,10 +1205,11 @@ function currentRunUnresolvedCount(state) {
         count + (unresolvedLedgerItemIsCurrent(state, item, i) ? 1 : 0), 0);
 }
 
+/** @param {unknown} attempt @returns {number} */
 function recoveryDelay(attempt) {
     // Persisted metadata can be malformed after an interrupted write.
     // Fail to a bounded positive delay, never a NaN/zero busy loop.
-    const validAttempt = Number.isSafeInteger(attempt) && attempt >= 0
+    const validAttempt = typeof attempt === 'number' && Number.isSafeInteger(attempt) && attempt >= 0
         ? attempt : 1;
     const exponent = Math.min(validAttempt, 5);
     return Math.min(RECOVERY_MIN_MS * Math.pow(2, exponent), RECOVERY_MAX_MS);
@@ -928,20 +1240,78 @@ function serializedStorageMutation(operation) {
     return next;
 }
 
+/**
+ * Update admission, Stop, and owner records remain optional because old
+ * Chrome storage snapshots may be incomplete. Runtime guards remain the
+ * authority; these shapes never grant a Send or update permission.
+ * @typedef {{
+ *   schema?: string, phase?: string, generation?: number,
+ *   bindingHash?: string, checkpointHash?: string,
+ *   stopChangedAt?: number | null, verifiedAt?: number,
+ *   parkedAt?: number, requestedAt?: number
+ * }} SkipeonUpdateFenceRecord
+ * @typedef {{
+ *   queue?: string[], unresolvedSubmissions?: Array<{possibleSubmission?: boolean}>,
+ *   requiresReview?: boolean, acknowledgementReviewHold?: boolean,
+ *   safetyHold?: unknown, conversationRollover?: unknown,
+ *   tabRecreationPending?: unknown, submissionClickLatchedAt?: number | null,
+ *   dispatchObservationToken?: string, dispatchObservationIntentAt?: number | null,
+ *   submittedUserTurnCommitted?: boolean, submittedUserTurnKey?: string | null,
+ *   lastAttemptOutcome?: {kind?: string} | null,
+ *   status?: string, phase?: string, runEpoch?: string,
+ *   currentMessage?: string | null, sendAttempt?: number,
+ *   sendPipelineHistory?: Array<{runEpoch?: string, attempt?: number, stage?: string}>
+ * }} SkipeonUpdateBoundaryState
+ * @typedef {Record<string, unknown> & {
+ *   skipeonUpdateAdmissionFenceV1?: SkipeonUpdateFenceRecord | null,
+ *   skipeonSelfRemediationTaskV1?: {phase?: string} | null,
+ *   automationState?: SkipeonUpdateBoundaryState | null,
+ *   automationStopChangedAt?: number | null, automationUserStop?: boolean,
+ *   automationRunEpoch?: string, isRunning?: boolean
+ * }} SkipeonUpdateStorageSnapshot
+ * @typedef {{
+ *   schema: string, generation: number, binding: string,
+ *   fromVersion: string, toVersion: string, phase: string,
+ *   checkpointHash: string, verifiedAt?: number, preparedAt?: number
+ * }} SkipeonUpdateReceiptRecord
+ * @typedef {{
+ *   schema: string, channel: string, extensionId: string,
+ *   generation: number, binding: string, fromVersion: string,
+ *   toVersion: string, qualificationSHA256: string,
+ *   primaryPassed: boolean, identicalPassed: boolean
+ * }} SkipeonUpdateAuthorizationRecord
+ */
 // All controller admission and park decisions share canonical storage ownership.
+/**
+ * @param {unknown} record
+ * @returns {string}
+ */
 function updateFencePhase(record) {
     if(record===undefined) return 'IDLE';
-    if(!record||record.schema!=='skipeon-local-update-fence-v1'||
-        !Number.isSafeInteger(record.generation)||record.generation<=0||
-        typeof record.bindingHash!=='string'||!/^[a-f0-9]{64}$/.test(record.bindingHash))
+    if(!record||typeof record!=='object'||Array.isArray(record))
         return 'HOLD';
-    if(['DRAINING','PARKED'].includes(record.phase)) return record.phase;
-    if(['VERIFIED','ABORTED'].includes(record.phase)&&typeof record.checkpointHash==='string'&&/^[a-f0-9]{64}$/.test(record.checkpointHash)&&Number.isSafeInteger(record.verifiedAt)) return record.phase;
+    const value = /** @type {Record<string, unknown>} */ (record);
+    if(value.schema!=='skipeon-local-update-fence-v1'||
+        typeof value.generation!=='number'||
+        !Number.isSafeInteger(value.generation)||value.generation<=0||
+        typeof value.bindingHash!=='string'||
+        !/^[a-f0-9]{64}$/.test(value.bindingHash))
+        return 'HOLD';
+    if(typeof value.phase==='string'&&
+       ['DRAINING','PARKED'].includes(value.phase)) return value.phase;
+    if(typeof value.phase==='string'&&
+       ['VERIFIED','ABORTED'].includes(value.phase)&&
+       typeof value.checkpointHash==='string'&&
+       /^[a-f0-9]{64}$/.test(value.checkpointHash)&&
+       typeof value.verifiedAt==='number'&&
+       Number.isSafeInteger(value.verifiedAt)) return value.phase;
     return 'HOLD';
 }
+/** @param {unknown} record @returns {boolean} */
 function updateFenceBlocksAdmission(record) {
     return !['IDLE','VERIFIED','ABORTED'].includes(updateFencePhase(record));
 }
+/** @param {SkipeonUpdateBoundaryState | null | undefined} s @param {SkipeonUpdateStorageSnapshot} control */
 function updateFenceSafeBoundary(s,control) {
     if(!s||!Array.isArray(s.queue)||!Array.isArray(s.unresolvedSubmissions)||
         s.unresolvedSubmissions.some(r=>!r||r.possibleSubmission!==false)||
@@ -950,40 +1320,43 @@ function updateFenceSafeBoundary(s,control) {
         s.dispatchObservationToken||s.dispatchObservationIntentAt!=null||
         s.submittedUserTurnCommitted===true||s.submittedUserTurnKey||
         ['SUBMISSION_INTENT_PENDING','UNKNOWN_INJECTION_RESULT',
-         'UNCERTAIN_CLICK_ERROR','STOPPED_IN_FLIGHT'].includes(s.lastAttemptOutcome?.kind)) return false;
+         'UNCERTAIN_CLICK_ERROR','STOPPED_IN_FLIGHT'].includes(s.lastAttemptOutcome?.kind??'')) return false;
     if(s.status==='STOPPED'||s.status==='CANCELLED'||s.status==='COMPLETED')
-        return control.isRunning!==true&&!['SUBMITTING','WAITING','RECOVERING','REVIEW_REQUIRED'].includes(s.phase);
+        return control.isRunning!==true&&!['SUBMITTING','WAITING','RECOVERING','REVIEW_REQUIRED'].includes(s.phase??'');
     if(s.status!=='RUNNING'||control.automationUserStop===true||
         !s.runEpoch||control.automationRunEpoch!==s.runEpoch) return false;
     // An empty queue must finish its existing accounting transaction first.
     if(!s.queue.length) return false;
     if(s.phase==='READY') return !s.currentMessage&&s.sendAttempt===0&&!s.lastAttemptOutcome;
     if(s.phase!=='SUBMITTING'||s.currentMessage!==s.queue[0]||s.lastAttemptOutcome||
-        !Number.isSafeInteger(s.sendAttempt)||s.sendAttempt<0) return false;
+        typeof s.sendAttempt!=='number'||!Number.isSafeInteger(s.sendAttempt)||s.sendAttempt<0) return false;
     // A pre-intent occurrence may be parked only if no ambiguous dispatch
     // receipt can be attributed to that attempt. Historical collisions defer.
     return !Array.isArray(s.sendPipelineHistory)||!s.sendPipelineHistory.some(r=>
         r&&r.runEpoch===s.runEpoch&&r.attempt===s.sendAttempt&&
-        ['INTENT_COMMITTED','CLICK_INVOKED','USER_TURN_ACCEPTED','CLICK_OUTCOME_UNCERTAIN'].includes(r.stage));
+        ['INTENT_COMMITTED','CLICK_INVOKED','USER_TURN_ACCEPTED','CLICK_OUTCOME_UNCERTAIN'].includes(r.stage??''));
 }
+/** @param {number} generation @param {string} bindingHash */
 async function requestUpdateDrain(generation,bindingHash) {
     if(!Number.isSafeInteger(generation)||generation<=0||
         typeof bindingHash!=='string'||!/^[a-f0-9]{64}$/.test(bindingHash)) return false;
     return serializedStorageMutation(async()=>{
         const d=await chrome.storage.local.get(['skipeonUpdateAdmissionFenceV1','automationStopChangedAt']);
-        const old=d.skipeonUpdateAdmissionFenceV1,phase=updateFencePhase(old);
+        const old=/** @type {SkipeonUpdateFenceRecord | null} */ (d.skipeonUpdateAdmissionFenceV1 ?? null),phase=updateFencePhase(old);
         if(phase==='DRAINING'||phase==='PARKED')
-            return old.generation===generation&&old.bindingHash===bindingHash;
-        if(!['IDLE','VERIFIED','ABORTED'].includes(phase)||old&&generation<=old.generation) return false;
+            return old?.generation===generation&&old?.bindingHash===bindingHash;
+        if(!['IDLE','VERIFIED','ABORTED'].includes(phase)||(old&&generation<=(old.generation??Number.MAX_SAFE_INTEGER))) return false;
         await chrome.storage.local.set({skipeonUpdateAdmissionFenceV1:{
             schema:'skipeon-local-update-fence-v1',phase:'DRAINING',generation,bindingHash,requestedAt:Date.now(),stopChangedAt:d.automationStopChangedAt??null
         }});
         return true;
     });
 }
+/** @param {Record<string, unknown>} control @returns {Promise<string>} */
 async function updateCheckpointHash(control) {
+    /** @param {unknown} v @returns {unknown} */
     const canonical=v=>Array.isArray(v)?v.map(canonical):
-        v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+        v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical((/** @type {Record<string, unknown>} */ (v))[k])])):v;
     const keys=['automationState','automationRunEpoch','automationUserStop','isRunning','automationStopChangedAt',
         'messages','sequences','selectedSequence','automationVariables','skipeonRepeatContinuously',
         'skipeonDetailedDiagnostics','skipeonSelfRemediationEnabled','skipeonSelfRemediationTaskV1','successCount'];
@@ -992,9 +1365,10 @@ async function updateCheckpointHash(control) {
     const digest=await crypto.subtle.digest('SHA-256',bytes);
     return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
 }
+/** @param {SkipeonUpdateStorageSnapshot} d @param {number} generation @param {string} bindingHash */
 async function inspectParkedUpdateFenceLocked(d,generation,bindingHash) {
         const r=d.skipeonUpdateAdmissionFenceV1;
-        if(updateFencePhase(r)!=='PARKED'||r.generation!==generation||r.bindingHash!==bindingHash||
+        if(updateFencePhase(r)!=='PARKED'||!r||r.generation!==generation||r.bindingHash!==bindingHash||
             isRunning||executionPromise||startInFlight||restoreInFlight||stopInFlightCount||
             selfRepairTickActive||stalePreclickWatchdogActive||rolloverUncommittedTab||
             !updateFenceSafeBoundary(d.automationState,d)||
@@ -1004,17 +1378,19 @@ async function inspectParkedUpdateFenceLocked(d,generation,bindingHash) {
             return {quiescent:false};
         return {quiescent:true,generation,bindingHash,checkpointHash:r.checkpointHash};
 }
+/** @param {number} generation @param {string} bindingHash */
 async function inspectParkedUpdateFence(generation,bindingHash) {
-    return serializedStorageMutation(async()=>inspectParkedUpdateFenceLocked(await chrome.storage.local.get(null),generation,bindingHash));
+    return serializedStorageMutation(async()=>inspectParkedUpdateFenceLocked(/** @type {SkipeonUpdateStorageSnapshot} */ (await chrome.storage.local.get(null)),generation,bindingHash));
 }
+/** @param {SkipeonUpdateBoundaryState | null | undefined} snapshot */
 async function yieldAtUpdateBoundary(snapshot) {
     const first=await chrome.storage.local.get(['skipeonUpdateAdmissionFenceV1']);
     if(!updateFenceBlocksAdmission(first.skipeonUpdateAdmissionFenceV1)) return false;
     return serializedStorageMutation(async()=>{
-        const d=await chrome.storage.local.get(null);
+        const d=/** @type {SkipeonUpdateStorageSnapshot} */ (await chrome.storage.local.get(null));
         const r=d.skipeonUpdateAdmissionFenceV1,phase=updateFencePhase(r),s=d.automationState;
         if(['IDLE','VERIFIED','ABORTED'].includes(phase)) return false;
-        if(phase!=='DRAINING') return true;
+        if(phase!=='DRAINING'||!r) return true;
         if((d.automationStopChangedAt??null)!==r.stopChangedAt) return true;
         // A stale caller never parks a different owner. Let it retire.
         if(!s||!snapshot||!sameDurableSerializedOwners(
@@ -1039,25 +1415,31 @@ async function yieldAtUpdateBoundary(snapshot) {
 // Adapter is internal; no runtime-message route exposes update authority.
 // The caller must supply a locally enrolled directory and an authenticated
 // abort-proof reader. No marker or generic diagnostic file enrolls authority.
+/** @param {string} workerVersion */
 function createControllerUpdateHandshake(transport,library,workerVersion) {
     if(!transport||typeof transport.readDirectory!=='function'||typeof transport.readAbortProof!=='function'||
         !library||typeof library.createHandshake!=='function'||typeof workerVersion!=='string') throw Error('UPDATE_TRANSPORT_NOT_ENROLLED');
     const receiptKey='skipeonUpdateCoordinatorReceiptV1',authKey='skipeonUpdateAuthorizationV1',fenceKey='skipeonUpdateAdmissionFenceV1';
+    /** @param {string} key */
     const read=async key=>(await chrome.storage.local.get([key]))[key]??null;
     const identity=async()=>({extensionId:chrome.runtime.id,workerVersion,manifestVersion:chrome.runtime.getManifest().version});
+    /** @param {Record<string, unknown>} d @param {SkipeonUpdateReceiptRecord} r */
     const authorizedReceipt=async(d,r)=>{
-        const a=d[authKey];
+        const a=/** @type {SkipeonUpdateAuthorizationRecord | null} */ (d[authKey] ?? null);
         return a&&a.schema==='skipeon-update-authorization-v1'&&a.channel==='production'&&a.extensionId===chrome.runtime.id&&
             a.primaryPassed===true&&a.identicalPassed===true&&/^[a-f0-9]{64}$/.test(a.qualificationSHA256)&&
             a.generation===r.generation&&a.binding===r.binding&&a.fromVersion===r.fromVersion&&a.toVersion===r.toVersion;
     };
+    /** @param {SkipeonUpdateReceiptRecord} next */
     const writeReceipt=async next=>serializedStorageMutation(async()=>{
-        const d=await chrome.storage.local.get(null),old=d[receiptKey],f=d[fenceKey];
+        const d=await chrome.storage.local.get(null),
+            old=/** @type {SkipeonUpdateReceiptRecord | null} */ (d[receiptKey] ?? null),
+            f=/** @type {SkipeonUpdateFenceRecord | null} */ (d[fenceKey] ?? null);
         if(!next||!await authorizedReceipt(d,next)||next.schema!=='skipeon-local-update-v1'||
             !Number.isSafeInteger(next.generation)||typeof next.binding!=='string'||
             !/^[a-f0-9]{64}$/.test(next.checkpointHash))throw Error('UPDATE_RECEIPT_AUTHORITY');
         const bindingHash=await library.digest(next.binding,crypto);
-        if(updateFencePhase(f)!=='PARKED'||f.generation!==next.generation||f.bindingHash!==bindingHash||f.checkpointHash!==next.checkpointHash)throw Error('UPDATE_RECEIPT_FENCE');
+        if(updateFencePhase(f)!=='PARKED'||!f||f.generation!==next.generation||f.bindingHash!==bindingHash||f.checkpointHash!==next.checkpointHash)throw Error('UPDATE_RECEIPT_FENCE');
         const same=old&&old.generation===next.generation&&old.binding===next.binding&&old.checkpointHash===next.checkpointHash;
         const allowed=next.phase==='PREPARED'?(!old||(['VERIFIED','ABORTED'].includes(old.phase)&&old.generation<next.generation)):
             next.phase==='RELOAD_RESERVED'?same&&old.phase==='PREPARED':
@@ -1068,8 +1450,11 @@ function createControllerUpdateHandshake(transport,library,workerVersion) {
         if(id.workerVersion!==expected||id.manifestVersion!==expected)throw Error('UPDATE_RUNTIME_IDENTITY');
         await chrome.storage.local.set({[receiptKey]:next});
     });
+    /** @param {{generation: number, binding: string, bindingHash: string, phase: string, checkpointHash?: string}} request */
     const release=async request=>serializedStorageMutation(async()=>{
-        const d=await chrome.storage.local.get(null),r=d[receiptKey],f=d[fenceKey];
+        const d=await chrome.storage.local.get(null),
+            r=/** @type {SkipeonUpdateReceiptRecord | null} */ (d[receiptKey] ?? null),
+            f=/** @type {SkipeonUpdateFenceRecord | null} */ (d[fenceKey] ?? null);
         if(!r||!f||!await authorizedReceipt(d,r)||r.generation!==request.generation||
             r.binding!==request.binding||f.generation!==r.generation||f.bindingHash!==request.bindingHash||
             await library.digest(r.binding,crypto)!==request.bindingHash||f.checkpointHash!==r.checkpointHash||
@@ -1103,12 +1488,15 @@ function createControllerUpdateHandshake(transport,library,workerVersion) {
         }
     });
     const publisherReceipt=async()=>serializedStorageMutation(async()=>{
-        const d=await chrome.storage.local.get(null),r=d[receiptKey],f=d[fenceKey];
+        const d=await chrome.storage.local.get(null),
+            r=/** @type {SkipeonUpdateReceiptRecord | null} */ (d[receiptKey] ?? null),
+            f=/** @type {SkipeonUpdateFenceRecord | null} */ (d[fenceKey] ?? null);
         if(!r||!f||!await authorizedReceipt(d,r)||r.generation!==f.generation||
             await library.digest(r.binding,crypto)!==f.bindingHash||r.checkpointHash!==f.checkpointHash)return null;
         if(['VERIFIED','ABORTED'].includes(r.phase)&&updateFencePhase(f)===r.phase)
             return {phase:r.phase,generation:r.generation,binding:r.binding,checkpointHash:r.checkpointHash,quiescent:false};
-        if(r.phase!=='PREPARED'||!(await inspectParkedUpdateFenceLocked(d,r.generation,f.bindingHash)).quiescent)return null;
+        if(r.phase!=='PREPARED'||typeof f.bindingHash!=='string'||
+            !(await inspectParkedUpdateFenceLocked(d,r.generation,f.bindingHash)).quiescent)return null;
         return {phase:'PREPARED',generation:r.generation,binding:r.binding,checkpointHash:r.checkpointHash,quiescent:true};
     });
     return Object.freeze({tick:handshake.tick,publisherReceipt});
@@ -1116,12 +1504,20 @@ function createControllerUpdateHandshake(transport,library,workerVersion) {
 
 // Runtime activation is conditional on explicit local enrollment. The
 // automatic scheduler is independent of the diagnostics preference.
+/** @type {Promise<string> | null} */
 let productionUpdatePending=null;
-let productionUpdateLastStatus='NOT_CHECKED';
+
 async function productionUpdateTick() {
     if(productionUpdatePending) return productionUpdatePending;
     const run=async()=>{
-        const T=globalThis.SkipeonUpdateTransport,U=globalThis.SkipeonUpdateCoordinator,H=globalThis.SkipeonUpdateHandshake,R=globalThis.SkipeonUpdateMarkerReader;
+        const exposed=/** @type {typeof globalThis & {
+            SkipeonUpdateTransport?: typeof import('./update_transport.js'),
+            SkipeonUpdateCoordinator?: typeof import('./update_coordinator.js'),
+            SkipeonUpdateHandshake?: typeof import('./update_handshake.js'),
+            SkipeonUpdateMarkerReader?: typeof import('./update_marker_reader.js')
+        }} */ (globalThis);
+        const T=exposed.SkipeonUpdateTransport,U=exposed.SkipeonUpdateCoordinator,
+            H=exposed.SkipeonUpdateHandshake,R=exposed.SkipeonUpdateMarkerReader;
         if(!T||!U||!H||!R)return 'UPDATE_MODULE_UNAVAILABLE';
         const e=await T.enrolled();
         if(!e)return 'SETUP_REQUIRED';
@@ -1129,12 +1525,16 @@ async function productionUpdateTick() {
         const result=await R.readMarkerFromDirectory(e.dir);
         const m=result.status==='READ'?U.parseMarker(result.marker,'production',chrome.runtime.id):null;
         if(!m)return result.status==='READ'?'INVALID_MARKER':result.status;
-        const a=await T.readEnvelope(e.dir,'authorization',e.key);
-        if(!H.validAuthorization(a,m)||!/^[a-f0-9]{64}$/.test(a.receiptNonce))return 'HOLD_UNAUTHORIZED_RELEASE';
+        const rawAuthorization=await T.readEnvelope(e.dir,'authorization',e.key);
+        const a=/** @type {(import('./update_handshake.js').InstallerAuthorization & {receiptNonce: string}) | null} */ (rawAuthorization);
+        if(!H.validAuthorization(a,m)||typeof a.receiptNonce!=='string'||
+            !/^[a-f0-9]{64}$/.test(a.receiptNonce))return 'HOLD_UNAUTHORIZED_RELEASE';
         const currentRuntimeVersion=chrome.runtime.getManifest().version;
         const accepted=await serializedStorageMutation(async()=>{
             const d=await chrome.storage.local.get(['skipeonUpdateAuthorizationV1','skipeonUpdateAdmissionFenceV1','skipeonUpdateCoordinatorReceiptV1']);
-            const old=d.skipeonUpdateAuthorizationV1,f=d.skipeonUpdateAdmissionFenceV1,r=d.skipeonUpdateCoordinatorReceiptV1;
+            const old=/** @type {SkipeonUpdateAuthorizationRecord | null} */ (d.skipeonUpdateAuthorizationV1 ?? null),
+                f=/** @type {SkipeonUpdateFenceRecord | null} */ (d.skipeonUpdateAdmissionFenceV1 ?? null),
+                r=/** @type {SkipeonUpdateReceiptRecord | null} */ (d.skipeonUpdateCoordinatorReceiptV1 ?? null);
             const pending=updateFenceBlocksAdmission(f)||r&&!['VERIFIED','ABORTED'].includes(r.phase);
             if(old&&(a.generation<old.generation||a.generation===old.generation&&
                 JSON.stringify(T.canonical(a))!==JSON.stringify(T.canonical(old))))return false;
@@ -1158,11 +1558,12 @@ async function productionUpdateTick() {
         return outcome.status;
     };
     productionUpdatePending=run().catch(()=> 'UPDATE_RUNTIME_FAILURE').then(status=>{
-        productionUpdateLastStatus=status;return status;
+        return status;
     }).finally(()=>{productionUpdatePending=null;});
     return productionUpdatePending;
 }
 
+/** @param {unknown} running */
 function durableStateFingerprint(state, running) {
     // Compare exact full canonical payload. The writer's timestamp is the
     // only intentionally ignored field; no queue, receipt or owner fields
@@ -1178,6 +1579,7 @@ function durableStateFingerprint(state, running) {
 // fast serializations differ. It compares every key, type, nested value
 // and array position. Do not relax missing-key/undefined semantics, Stop,
 // provenance, or unknown future schema fields.
+/** @param {unknown} left @param {unknown} right @returns {boolean} */
 function sameDurableSerializedOwners(left, right) {
     if (left === right) return true;
     if (typeof left !== 'string' || typeof right !== 'string') return false;
@@ -1185,26 +1587,31 @@ function sameDurableSerializedOwners(left, right) {
     try {
         a=JSON.parse(left);
         b=JSON.parse(right);
-    } catch (_) {
+    } catch {
         return false;
     }
+    /** @param {unknown} x @param {unknown} y @returns {boolean} */
     const equal=(x,y)=>{
         if (x===y) return true;
         if (!x || !y || typeof x !== 'object' ||
             typeof y !== 'object' ||
             Array.isArray(x)!==Array.isArray(y)) return false;
         if (Array.isArray(x)) {
-            if (x.length!==y.length) return false;
-            for (let i=0;i<x.length;i++) {
-                if (!equal(x[i],y[i])) return false;
+            const leftItems=/** @type {unknown[]} */ (x);
+            const rightItems=/** @type {unknown[]} */ (y);
+            if (leftItems.length!==rightItems.length) return false;
+            for (let i=0;i<leftItems.length;i++) {
+                if (!equal(leftItems[i],rightItems[i])) return false;
             }
             return true;
         }
-        const keys=Object.keys(x);
-        if (keys.length!==Object.keys(y).length) return false;
+        const leftObject=/** @type {Record<string, unknown>} */ (x);
+        const rightObject=/** @type {Record<string, unknown>} */ (y);
+        const keys=Object.keys(leftObject);
+        if (keys.length!==Object.keys(rightObject).length) return false;
         for (const key of keys) {
-            if (!Object.prototype.hasOwnProperty.call(y,key) ||
-                !equal(x[key],y[key])) return false;
+            if (!Object.prototype.hasOwnProperty.call(rightObject,key) ||
+                !equal(leftObject[key],rightObject[key])) return false;
         }
         return true;
     };
@@ -1213,6 +1620,7 @@ function sameDurableSerializedOwners(left, right) {
 
 // Normalize developer-visible failures to fixed privacy-safe codes.
 // Raw error messages, prompt contents, DOM text and URLs are never logged.
+/** @param {unknown} reason @returns {string} */
 function classifyDevelopmentRecoveryIssue(reason) {
     if (typeof reason !== 'string') return 'RECOVERY_PENDING';
     if (/editor rejected native text insertion/i.test(reason))
@@ -1232,6 +1640,27 @@ function classifyDevelopmentRecoveryIssue(reason) {
     return 'RECOVERY_PENDING';
 }
 
+/**
+ * The following bounded diagnostic receipts are observational only.
+ * Their fields describe the existing canonical state; they never convey
+ * queue dispatch, storage mutation, or Send authorization.
+ * @typedef {{stage?: string, runEpoch?: string, tabId?: number | null,
+ *  attempt?: number, at?: number, dispatchMethod?: string | null}} QA1719PipelineStage
+ * @typedef {{seq?: number,at?: number,runEpoch?: string,occurrenceId?: string,
+ *  cycle?: number,ordinal?: number,code?: string,disposition?: string,
+ *  promptChars?: number,sendAttempt?: number,
+ *  composerWaitMs?: number | null,sendReadyWaitMs?: number | null}} QA1719DevelopmentEvent
+ * @typedef {Record<string, unknown> & {
+ *  runEpoch?: string, sendPipelineHistory?: QA1719PipelineStage[],
+ *  lastSendPipelineReceipt?: QA1719PipelineStage,
+ *  tabId?: number, sendAttempt?: number,
+ *  developmentDiagnosticsEnabled?: boolean,
+ *  diagnosticStages?: string[], cyclesCompleted?: number,
+ *  repeatSequence?: unknown[] | null,queue?: unknown[] | null,currentMessage?: string | null,
+ *  developmentTurnEventLog?: QA1719DevelopmentEvent[],
+ *  developmentTurnEventTotal?: number,developmentTurnEventDropped?: number
+ * }} QA1719DiagnosticOwner
+ */
 // Diagnostic receipts share the canonical state writer: these records never
 // authorize Send, tab creation, successful cycles or hold release. This is
 // development-only metadata with explicit overflow accounting and no prompts.
@@ -1252,12 +1681,14 @@ const SEND_PIPELINE_STAGE_ALLOWLIST = new Set([
     'PRECLICK_BASELINE_REFRESHED',
     'PRECLICK_REJECTED','CLICK_OUTCOME_UNCERTAIN'
 ]);
+/** @param {QA1719DiagnosticOwner | null | undefined} candidate
+ * @param {unknown} input @param {string | null} method */
 function appendSendPipelineStages(candidate, input, method = null) {
     if (!candidate || typeof candidate.runEpoch !== 'string' ||
         !candidate.runEpoch || !Array.isArray(input)) return;
     const seen = new Set();
     const clean = input.slice(0, 24).filter(stage => {
-        if (!SEND_PIPELINE_STAGE_ALLOWLIST.has(stage) || seen.has(stage))
+        if (typeof stage!=='string' || !SEND_PIPELINE_STAGE_ALLOWLIST.has(stage) || seen.has(stage))
             return false;
         seen.add(stage);
         return true;
@@ -1266,7 +1697,7 @@ function appendSendPipelineStages(candidate, input, method = null) {
     const prior = Array.isArray(candidate.sendPipelineHistory)
         ? candidate.sendPipelineHistory.filter(item =>
             item && item.runEpoch === candidate.runEpoch &&
-            SEND_PIPELINE_STAGE_ALLOWLIST.has(item.stage)).slice(-48)
+            typeof item.stage==='string' && SEND_PIPELINE_STAGE_ALLOWLIST.has(item.stage)).slice(-48)
         : [];
     const at = Date.now();
     const dispatch = method === 'SEND_BUTTON_CLICK' ||
@@ -1283,6 +1714,8 @@ function appendSendPipelineStages(candidate, input, method = null) {
         candidate.sendPipelineHistory[candidate.sendPipelineHistory.length-1];
 }
 
+/** @param {QA1719DiagnosticOwner | null | undefined} candidate
+ * @param {{diagnosticStages?: unknown[], metrics?: Record<string, unknown>} | null | undefined} result */
 function recordDevelopmentPageTrace(candidate, result) {
     if (!candidate || candidate.developmentDiagnosticsEnabled !== true ||
         !result || !Array.isArray(result.diagnosticStages)) return;
@@ -1294,12 +1727,15 @@ function recordDevelopmentPageTrace(candidate, result) {
     ];
     const seen = new Set();
     for (const stage of result.diagnosticStages.slice(0, 16)) {
-        if (!allowed.includes(stage) || seen.has(stage)) continue;
+        if (typeof stage!=='string' || !allowed.includes(stage) || seen.has(stage)) continue;
         seen.add(stage);
         recordDevelopmentTurnEvent(candidate, stage, 'REMEDIATED',
             result.metrics || null);
     }
 }
+/** @param {QA1719DiagnosticOwner | null | undefined} candidate
+ * @param {string} code @param {string} disposition
+ * @param {Record<string, unknown> | null} metrics */
 function recordDevelopmentTurnEvent(candidate, code, disposition, metrics = null) {
     if (!candidate || candidate.developmentDiagnosticsEnabled !== true ||
         typeof candidate.runEpoch !== 'string' ||
@@ -1317,7 +1753,8 @@ function recordDevelopmentTurnEvent(candidate, code, disposition, metrics = null
         ].includes(code) || ![
             'OBSERVED', 'OPEN', 'REMEDIATED', 'UNRESOLVED', 'BLOCKED'
         ].includes(disposition)) return false;
-    const cycle = Number.isSafeInteger(candidate.cyclesCompleted)
+    const cycle = typeof candidate.cyclesCompleted==='number' &&
+        Number.isSafeInteger(candidate.cyclesCompleted)
         ? candidate.cyclesCompleted + 1 : 1;
     const source = Array.isArray(candidate.repeatSequence)
         ? candidate.repeatSequence : [];
@@ -1337,20 +1774,26 @@ function recordDevelopmentTurnEvent(candidate, code, disposition, metrics = null
         code === 'SEND_ACK_UNCERTAIN' ||
         code === 'TARGET_TAB_UNAVAILABLE') && prev &&
         prev.code === code && prev.occurrenceId === id &&
-        now - prev.at < 30000) return false;
-    const seq = Number.isSafeInteger(candidate.developmentTurnEventTotal)
+        typeof prev.at==='number' && now - prev.at < 30000) return false;
+    const seq = typeof candidate.developmentTurnEventTotal==='number' &&
+        Number.isSafeInteger(candidate.developmentTurnEventTotal)
         && candidate.developmentTurnEventTotal >= 0
         ? candidate.developmentTurnEventTotal + 1 : prior.length + 1;
     const size = typeof candidate.currentMessage === 'string'
         ? candidate.currentMessage.length :
         (candidate.queue && typeof candidate.queue[0] === 'string'
             ? candidate.queue[0].length : 0);
-    const safeMs = key => metrics && Number.isFinite(metrics[key]) &&
-        metrics[key] >= 0 ? Math.min(120000, Math.floor(metrics[key])) : null;
+    /** @param {string} key */
+    const safeMs = key => {
+        const ms=metrics?.[key];
+        return typeof ms==='number' && Number.isFinite(ms) && ms>=0
+            ? Math.min(120000,Math.floor(ms)) : null;
+    };
     const record = {
         seq, at: now, runEpoch: candidate.runEpoch,
         occurrenceId: id, cycle, ordinal, code, disposition,
-        promptChars: size, sendAttempt: Number.isSafeInteger(candidate.sendAttempt)
+        promptChars: size, sendAttempt: typeof candidate.sendAttempt==='number' &&
+            Number.isSafeInteger(candidate.sendAttempt)
             ? candidate.sendAttempt : 0,
         composerWaitMs: safeMs('composerWaitMs'),
         sendReadyWaitMs: safeMs('sendReadyWaitMs')
@@ -1360,13 +1803,14 @@ function recordDevelopmentTurnEvent(candidate, code, disposition, metrics = null
         [...prior.slice(-(cap - 1)), record];
     candidate.developmentTurnEventTotal = seq;
     candidate.developmentTurnEventDropped =
-        (Number.isSafeInteger(candidate.developmentTurnEventDropped)
+        (typeof candidate.developmentTurnEventDropped==='number' &&
+            Number.isSafeInteger(candidate.developmentTurnEventDropped)
             ? candidate.developmentTurnEventDropped : 0) +
         Math.max(0, prior.length + 1 - cap);
     return true;
 }
 
-async function persistState(state, running = true) {
+async function persistState(state, running = true, queueAdvanceRequiresStopProof = false) {
     // Capture the complete requested owner at API entry, before waiting
     // for the exclusive cross-context lock or any asynchronous storage I/O.
     // No awaited writer may rebase itself onto a changed local Stop/run/
@@ -1379,7 +1823,7 @@ async function persistState(state, running = true) {
             AUTOMATION_STOP_KEY, AUTOMATION_EPOCH_KEY, AUTOMATION_STATE_KEY,
             'skipeonUpdateAdmissionFenceV1', 'isRunning'
         ]);
-        const savedOwner = control[AUTOMATION_STATE_KEY];
+        const savedOwner = /** @type {Record<string, unknown> | null} */ (control[AUTOMATION_STATE_KEY]);
         // A canonical completion, inactive controller or already terminal
         // run cannot be revived by a stale same-epoch running callback.
         // A genuine new Start uses the separate epoch-owning start
@@ -1388,7 +1832,7 @@ async function persistState(state, running = true) {
         // compatible; it is not an executable Send owner.
         if (effectiveRunning && savedOwner &&
             ((typeof savedOwner.runEpoch==='string' && savedOwner.runEpoch) ||
-             (Number.isSafeInteger(savedOwner.tabId) && savedOwner.tabId>=0) ||
+             (typeof savedOwner.tabId==='number' && Number.isSafeInteger(savedOwner.tabId) && savedOwner.tabId>=0) ||
              Object.hasOwn(savedOwner,'archiveSourceGuard') ||
              savedOwner.submissionClickLatchedAt!=null ||
              savedOwner.submittedUserTurnCommitted===true ||
@@ -1415,7 +1859,7 @@ async function persistState(state, running = true) {
             // execution owners. Any real bound run OR any possible Send
             // must retain the current canonical RUNNING/Stop authority.
             ((typeof savedOwner.runEpoch==='string' && savedOwner.runEpoch) ||
-             (Number.isSafeInteger(savedOwner.tabId) && savedOwner.tabId>=0) ||
+             (typeof savedOwner.tabId==='number' && Number.isSafeInteger(savedOwner.tabId) && savedOwner.tabId>=0) ||
              Object.hasOwn(savedOwner,'archiveSourceGuard') ||
              savedOwner.submissionClickLatchedAt!=null ||
              savedOwner.submittedUserTurnCommitted===true ||
@@ -1642,11 +2086,11 @@ async function persistState(state, running = true) {
                     return rejectFirstOwner();
             }
             const newReservation=state.heldIdleDistinctSuccessorReservation;
-            const oldReservation=savedOwner.heldIdleDistinctSuccessorReservation;
+            const oldReservation=/** @type {Record<string, unknown> | null} */ (savedOwner.heldIdleDistinctSuccessorReservation ?? null);
             const newOwner=state.heldIdleDistinctSuccessorOwner;
             const oldOwner=savedOwner.heldIdleDistinctSuccessorOwner;
             const newPrepared=state.heldIdleDistinctSuccessorPrepared;
-            const oldPrepared=savedOwner.heldIdleDistinctSuccessorPrepared;
+            const oldPrepared=/** @type {Record<string, unknown> | null} */ (savedOwner.heldIdleDistinctSuccessorPrepared ?? null);
             // QA309: a durable PREPARED record is not a dispatch owner.
             // Its original unknown-Send queue and exact one-time receipt
             // remain frozen until a separately proven renderer-scoped action.
@@ -1923,7 +2367,7 @@ async function persistState(state, running = true) {
         // successful reservation cannot be silently erased by a heartbeat
         // or reconciliation snapshot that predates that side effect.
         if (effectiveRunning && savedOwner && savedOwner.tabRecreationPending) {
-            const pending = savedOwner.tabRecreationPending;
+            const pending = /** @type {Record<string, unknown>} */ (savedOwner.tabRecreationPending);
             const candidate = state.tabRecreationPending;
             const reservationValid = pending &&
                 pending.runEpoch === savedOwner.runEpoch &&
@@ -1958,13 +2402,14 @@ async function persistState(state, running = true) {
             // Existing recovery may advance READY to non-submitting
             // RECOVERING while retaining the exact pending reservation.
             if (unchanged && state.phase === 'RECOVERING' &&
-                ['READY', 'RECOVERING'].includes(savedOwner.phase)) {
+                typeof savedOwner.phase==='string' && ['READY', 'RECOVERING'].includes(savedOwner.phase)) {
                 permitted.add('phase');
             }
             if (finalBinding) {
                 permitted.add('tabId');
                 permitted.add('tabRecreationPending');
             }
+            /** @param {Record<string, unknown>} source */
             const protectedSnapshot = source => JSON.stringify(
                 Object.keys(source)
                     .filter(key => !permitted.has(key))
@@ -2026,16 +2471,24 @@ async function persistState(state, running = true) {
                 state.phase = 'STOPPED';
                 return false;
             }
+            // Even a cached no-op may complete after emergency Stop.
+            if (queueAdvanceRequiresStopProof &&
+                !await exactReadyPostwriteOwner(state, () =>
+                    durableStateFingerprint(state,effectiveRunning) ===
+                        requestedFingerprint)) {
+                lastPersistenceGate='QUEUE_ADVANCE_NOOP_STOP_OWNER_REVOKED';
+                return false;
+            }
             return true;
         }
 
         // The active worker must not observe a new progress timestamp
         // until Chrome accepts the complete canonical state transition.
         const durableCandidate = {...state, updatedAt: now};
-        const update = {
+        const update=/** @type {Record<string, unknown> & {messages?: unknown[]}} */ ({
             [AUTOMATION_STATE_KEY]: durableCandidate,
             isRunning: effectiveRunning
-        };
+        });
         // The authoritative RUNNING queue is already in automationState.
         // Do not serialize the same large prompt array twice on every poll.
         if (!effectiveRunning) {
@@ -2059,7 +2512,7 @@ async function persistState(state, running = true) {
                 AUTOMATION_EPOCH_KEY, 'isRunning',
                 ...(!effectiveRunning ? ['messages'] : [])
             ]);
-        } catch (_) {
+        } catch {
             lastPersistenceGate = 'POSTWRITE_READBACK_UNAVAILABLE';
             if (effectiveRunning) {
                 state.status = 'STOPPED';
@@ -2067,7 +2520,7 @@ async function persistState(state, running = true) {
             }
             return false;
         }
-        const confirmedState = acceptedImage?.[AUTOMATION_STATE_KEY];
+        const confirmedState=/** @type {Record<string, unknown> | null} */ (acceptedImage?.[AUTOMATION_STATE_KEY] ?? null);
         const localOwnerStillCurrent = Boolean(
             requestedFingerprint === fingerprint &&
             durableStateFingerprint(state, effectiveRunning) ===
@@ -2103,7 +2556,7 @@ async function persistState(state, running = true) {
             try {
                 await chrome.storage.local.remove('messages');
                 redundantMessageCacheRemoved = true;
-            } catch (error) {
+            } catch {
                 console.warn('Unable to remove redundant running queue mirror:', 'QUEUE_MIRROR_CLEANUP_FAILURE');
             }
         }
@@ -2112,10 +2565,22 @@ async function persistState(state, running = true) {
         // Never let an optional diagnostic write authorize or block Send.
         if (state.developmentDiagnosticsEnabled === true)
             queueDevelopmentTurnFileMirror(state);
+        // The queue-advance transaction owns progress, repeat accounting
+        // and the next potentially physical Send. Do not return a success
+        // from the final storage commit until both local Stop controls and
+        // the independently durable emergency session fence are re-read.
+        if (queueAdvanceRequiresStopProof &&
+            !await exactReadyPostwriteOwner(state, () =>
+                durableStateFingerprint(state,effectiveRunning) ===
+                    requestedFingerprint)) {
+            lastPersistenceGate='QUEUE_ADVANCE_POSTWRITE_STOP_OWNER_REVOKED';
+            return false;
+        }
         return effectiveRunning;
     });
 }
 
+/** @type {Promise<void> | null} */
 let offscreenCreating = null;
 
 async function ensureOffscreenWatchdog() {
@@ -2149,7 +2614,7 @@ async function ensureOffscreenWatchdog() {
         }
 
         await offscreenCreating;
-    } catch (error) {
+    } catch {
         console.error('Unable to establish offscreen watchdog:', 'OFFSCREEN_WATCHDOG_FAILURE');
     }
 }
@@ -2166,7 +2631,7 @@ async function ensureAutomationInfrastructure() {
                 { periodInMinutes: 0.5 }
             );
         }
-    } catch (error) {
+    } catch {
         console.error('Unable to establish watchdog alarm:', 'WATCHDOG_ALARM_FAILURE');
     }
 }
@@ -2179,10 +2644,12 @@ async function stopHeartbeat() {
     // Stopping a sequence does not tear down the 24x7 controller.
     await ensureAutomationInfrastructure();
 }
+/** @param {string} action */
 function notifyPopup(action, extra = {}) {
     chrome.runtime.sendMessage({ action: action, ...extra }).catch(() => {});
 }
 
+/** @param {string} reason */
 async function enterRecovery(state, reason) {
     // Recovery updates are also durable owner transitions. Do not publish
     // new recovery metadata to the active worker until storage accepts it.
@@ -2217,6 +2684,7 @@ async function enterRecovery(state, reason) {
     return true;
 }
 
+/** @param {{recoveryReason?: string | null, recoveryAttempt?: number}} state */
 function clearRecovery(state) {
     state.recoveryReason = null;
     state.recoveryAttempt = 0;
@@ -2226,20 +2694,29 @@ function clearRecovery(state) {
 // physical user-turn identity. Both exceptional recovery owners use one
 // conservative phase classifier: an unattributed possible Send remains in
 // SUBMITTING with its original evidence, never becomes a new READY dispatch.
+/** @param {{
+ * submittedUserTurnKey?: string | null, submittedUserTurnCommitted?: boolean,
+ * sendAttempt?: number, userTurnKeysBefore?: string[],
+ * lastAttemptOutcome?: {kind?: string} | null,
+ * currentMessage?: string | null, submissionClickLatchedAt?: number | null,
+ * acknowledgementReviewHold?: boolean
+ * } | null | undefined} state */
 function classifyRecoveredQueuePhase(state) {
     const key = state?.submittedUserTurnKey;
+    const baselineKeys=state?.userTurnKeysBefore;
     const exactTurn = Boolean(state &&
         state.submittedUserTurnCommitted === true &&
         typeof key === 'string' && key && key === key.trim() &&
         !/^fallback-turn-/i.test(key) &&
+        typeof state.sendAttempt==='number' &&
         Number.isSafeInteger(state.sendAttempt) &&
         state.sendAttempt > 0 &&
         // A gap, fallback identity or malformed historical user turn
         // can hide the already-submitted physical key. Do not promote
         // a restored unknown phase to WAITING on an incomplete baseline.
-        (!Array.isArray(state.userTurnKeysBefore) ||
-         Array.from(state.userTurnKeysBefore).every((oldKey, index) =>
-            Object.hasOwn(state.userTurnKeysBefore,index) &&
+        (!Array.isArray(baselineKeys) ||
+         Array.from(baselineKeys).every((oldKey, index) =>
+            Object.hasOwn(baselineKeys,index) &&
             typeof oldKey==='string' && oldKey &&
             oldKey===oldKey.trim() &&
             !/^fallback-turn-/i.test(oldKey) &&
@@ -2249,11 +2726,12 @@ function classifyRecoveredQueuePhase(state) {
     const unboundAck = Boolean(state &&
         (state.submittedUserTurnCommitted === true ||
          state.submittedUserTurnKey ||
-         (outcome && ['RESPONSE','ERROR'].includes(outcome.kind))));
+         (outcome && ['RESPONSE','ERROR'].includes(outcome.kind ?? ''))));
     const mayHaveSent = Boolean(state &&
         (state.currentMessage ||
          state.submissionClickLatchedAt ||
-         (Number.isFinite(state.sendAttempt) && state.sendAttempt > 0) ||
+         (typeof state.sendAttempt==='number' &&
+          Number.isFinite(state.sendAttempt) && state.sendAttempt > 0) ||
          state.acknowledgementReviewHold === true ||
          unboundAck ||
          (outcome && outcome.kind === 'SUBMISSION_INTENT_PENDING')));
@@ -2264,6 +2742,7 @@ function classifyRecoveredQueuePhase(state) {
 // The queue is autonomous: recoverable uncertainty must never require the
 // popup to be opened. Preserve the exact occurrence and retry observation;
 // the submission latch remains armed until proof of non-submission exists.
+/** @param {string} reason @param {string} kind */
 async function requireManualReview(state, reason, kind = 'AMBIGUOUS_OUTCOME') {
     if (!state || state.status !== 'RUNNING') return false;
     // A committed recovery is not authority to undo a newer Stop or Start.
@@ -2304,6 +2783,7 @@ async function requireManualReview(state, reason, kind = 'AMBIGUOUS_OUTCOME') {
     return true;
 }
 
+/** @param {string | URL | null | undefined} value @returns {string | null} */
 function normalizeChatTargetUrl(value) {
     if (!value) return null;
     try {
@@ -2318,7 +2798,7 @@ function normalizeChatTargetUrl(value) {
         // library and GPT landing pages must never strand RUNNING work.
         if (path !== '/' && !/^(?:\/c\/[^/]+|\/uc\/[0-9a-fA-F-]{36})$/.test(path)) return null;
         return url.origin + path;
-    } catch (_) {
+    } catch {
         return null;
     }
 }
@@ -2329,30 +2809,37 @@ function normalizeChatTargetUrl(value) {
 // Navigation evidence is deliberately broader than Send authorization.
 // A same-origin Settings/share/library page can prove the *locked tab*
 // left its conversation; it must never become a valid Send destination.
+/** @param {{url?: string, pendingUrl?: string, incognito?: boolean} | null | undefined} tab */
 function stableChatTabRoute(tab) {
     const active = normalizeChatTargetUrl(tab && tab.url);
-    if (!active || tab.incognito === true) return false;
-    return !tab.pendingUrl ||
+    if (!active || tab?.incognito === true) return false;
+    return !tab?.pendingUrl ||
         normalizeChatTargetUrl(tab.pendingUrl) === active;
 }
+/** @param {string | null | undefined} value @returns {string | null} */
 function normalizeSameOriginNavigationEvidence(value) {
+    if (typeof value !== 'string') return null;
     try {
         const url = new URL(value);
         if (url.origin !== 'https://chatgpt.com') return null;
         let pathname = url.pathname || '/';
         if (pathname.length > 1) pathname = pathname.replace(/\/+$/, '');
         return url.origin + pathname;
-    } catch (_) {
+    } catch {
         return null;
     }
 }
 
+/** @param {{id?: number, url?: string, pendingUrl?: string, incognito?: boolean} | null | undefined} tab
+ * @param {number} expectedId @param {string | null} route */
 function stableSameOriginNavigationTab(tab, expectedId, route) {
     return Boolean(tab && tab.id === expectedId && tab.incognito !== true &&
         route && normalizeSameOriginNavigationEvidence(tab.url) === route &&
         (!tab.pendingUrl ||
           normalizeSameOriginNavigationEvidence(tab.pendingUrl) === route));
 }
+/** @param {{targetUrl?: string | null} | null | undefined} state
+ * @param {string | null | undefined} observedUrl */
 function reconcileObservedChatTarget(state, observedUrl, verifiedPromotion = false) {
     const expected = normalizeChatTargetUrl(state && state.targetUrl);
     const observed = normalizeChatTargetUrl(observedUrl);
@@ -2376,6 +2863,7 @@ function reconcileObservedChatTarget(state, observedUrl, verifiedPromotion = fal
         /^https:\/\/chatgpt\.com\/(?:c\/[^/]+|uc\/[0-9a-fA-F-]{36})$/.test(observed) &&
         verifiedPromotion === true;
     if (expected !== observed && !promotedFromNewChat) return false;
+    if (!state) return false;
     state.targetUrl = observed;
     return true;
 }
@@ -2384,6 +2872,8 @@ function reconcileObservedChatTarget(state, observedUrl, verifiedPromotion = fal
 // transitions. A bounded observation failure is retryable and cannot by itself
 // release a Send latch, authorize a queue shift, or prove a response complete.
 
+/** @param {string} owner */
+/** @param {string} owner */
 async function withPageReadDeadline(promise, owner, deadlineMs = 20000) {
     let deadlineTimer;
     try {
@@ -2403,15 +2893,18 @@ async function withPageReadDeadline(promise, owner, deadlineMs = 20000) {
 // One bounded read owner for acknowledgement and rollover safety checks.
  // This never publishes tab identity, acknowledges a Send, or creates a tab;
  // callers decide only after their epoch, Stop and durable evidence checks.
+/** @param {number} tabId @param {string} scope */
 async function readAutomationTabWithDeadline(tabId, scope, deadlineMs=8000) {
     if (!Number.isSafeInteger(tabId) || tabId < 0) return null;
     return withPageReadDeadline(chrome.tabs.get(tabId), scope, deadlineMs);
 }
 
+/** @param {number} tabId */
 async function lightweightTabReadiness(tabId) {
     const results = await withPageReadDeadline(chrome.scripting.executeScript({
         target: { tabId: tabId },
         func: () => {
+            /** @param {Element | null} element */
             const isVisible = (element) => {
                 if (!element) return false;
                 const style = window.getComputedStyle(element);
@@ -2510,7 +3003,7 @@ async function awaitPostRebootQuiescence(state) {
             // Stop durability, never an affirmative Send admission.
             // A null tombstone and an absent key are explicitly clear.
             return fence === null || fence === undefined;
-        } catch (_) {
+        } catch {
             return false;
         }
     };
@@ -2548,6 +3041,7 @@ async function awaitPostRebootQuiescence(state) {
 
     let stableSince = null;
     let lastSignature = null;
+    /** @param {{recoveryReason?: string | null, recoveryAttempt?: number}} changes */
     const publishRestartObservation = async (changes) => {
         // A valid persisted candidate may outlive this exact occurrence.
         // Check the original owner both before and after the async write.
@@ -2573,10 +3067,10 @@ async function awaitPostRebootQuiescence(state) {
             continue;
         }
 
-        let probe = null;
+        let probe;
         try {
             probe = await lightweightTabReadiness(tab.id);
-        } catch (_) {
+        } catch {
             probe = null;
         }
 
@@ -2647,7 +3141,7 @@ async function awaitPostRebootQuiescence(state) {
                 const control=await chrome.storage.local.get([
                     AUTOMATION_STATE_KEY,AUTOMATION_EPOCH_KEY,AUTOMATION_STOP_KEY
                 ]);
-                const saved=control[AUTOMATION_STATE_KEY];
+                const saved=/** @type {QA1721StoredRestartOwner | null} */ (control[AUTOMATION_STATE_KEY] ?? null);
                 if(!currentRebootOwner()||!stillRebootOwner()||
                     control[AUTOMATION_STOP_KEY]===true||
                     control[AUTOMATION_EPOCH_KEY]!==state.runEpoch||
@@ -2661,7 +3155,7 @@ async function awaitPostRebootQuiescence(state) {
                     !Array.isArray(saved.queue)||!Array.isArray(state.queue)||
                     saved.queue.length!==state.queue.length||
                     !Array.from(saved.queue).every((item,i)=>
-                        Object.hasOwn(saved.queue,i) &&
+                        Object.hasOwn(/** @type {unknown[]} */ (saved.queue),i) &&
                         Object.hasOwn(state.queue,i) &&
                         item===state.queue[i]))return false;
                 // This read occurs under the same canonical storage lock
@@ -2687,11 +3181,23 @@ async function awaitPostRebootQuiescence(state) {
     // retries on the next wake without any Send or manual intervention.
     return false;
 }
+/**
+ * @typedef {{
+ *  status?: string, runEpoch?: string, tabId?: number,
+ *  targetUrl?: string, phase?: string, sendAttempt?: number,
+ *  submissionClickLatchedAt?: number | null, queue?: unknown[],
+ *  currentMessage?: string | null,
+ *  submittedUserTurnCommitted?: boolean, submittedUserTurnKey?: string | null,
+ *  lastConversationRollover?: {newTabId?: number}
+ * }} QA1721StoredRestartOwner
+ */
+/** @param {{targetUrl?: string, tabId?: number} | null | undefined} state */
 async function findTargetChatTab(state) {
+    if (!state) return null;
     // Invalid, anonymous or unowned targets cannot justify a browser-wide
     // inventory. A URL match alone never establishes queue Send ownership.
     const target = normalizeChatTargetUrl(state && state.targetUrl);
-    if (!Number.isSafeInteger(state && state.tabId) ||
+    if (typeof state.tabId!=='number' || !Number.isSafeInteger(state.tabId) ||
         state.tabId < 0 || !target ||
         target === 'https://chatgpt.com/') return null;
 
@@ -2703,7 +3209,7 @@ async function findTargetChatTab(state) {
         tabs = await withPageReadDeadline(
             chrome.tabs.query({}), 'findTargetChatTabInventory', 8000
         );
-    } catch (_) {
+    } catch {
         return null;
     }
     if (!Array.isArray(tabs)) return null;
@@ -2767,6 +3273,8 @@ async function repairRecordedFirstSendTabBinding(state) {
         ]) === originalBindingEvidence;
     if (!stillExactFirstSendBindingOwner()) return false;
     const tabId = state.lastConversationRollover.newTabId;
+    /** @param {{href: string, userCount: number, userTurnKeys?: string[]} | null | undefined} snapshot
+     * @param {string | null} canonicalUrl */
     const verify = (snapshot, canonicalUrl) => {
         if (!snapshot ||
             normalizeChatTargetUrl(snapshot.href) !== canonicalUrl ||
@@ -2774,7 +3282,7 @@ async function repairRecordedFirstSendTabBinding(state) {
             snapshot.userCount <= (state.userCountBefore || 0) ||
             (Number.isInteger(state.submittedUserCount) &&
                 snapshot.userCount < state.submittedUserCount) ||
-            !findSubmissionEvidence(state, snapshot)) return false;
+            !submissionAlreadyObserved(state, snapshot)) return false;
         if (state.submittedUserTurnKey &&
             Array.isArray(snapshot.userTurnKeys) &&
             snapshot.userTurnKeys.some(Boolean) &&
@@ -2818,7 +3326,7 @@ async function repairRecordedFirstSendTabBinding(state) {
             AUTOMATION_STOP_KEY
         ]);
         if (!stillExactFirstSendBindingOwner()) return false;
-        const live = control[AUTOMATION_STATE_KEY];
+        const live=/** @type {QA1721StoredRestartOwner | null} */ (control[AUTOMATION_STATE_KEY] ?? null);
         if (!live || control[AUTOMATION_STOP_KEY] === true ||
             control[AUTOMATION_EPOCH_KEY] !== state.runEpoch ||
             live.status !== 'RUNNING' ||
@@ -2842,11 +3350,16 @@ async function repairRecordedFirstSendTabBinding(state) {
             next.status !== 'RUNNING') return false;
         // A durable acknowledgement may return after a successor Start,
         // newer queue revision, or Manual Stop. Never publish old tab IDs.
-        if (!stillExactFirstSendBindingOwner()) return false;
+        // Revalidate the independently durable local and emergency-session
+        // Stop owners AFTER the awaited canonical write, not just the
+        // still-live in-memory owner before that write.
+        if (!stillExactFirstSendBindingOwner() ||
+            !await exactReadyPostwriteOwner(next,
+                stillExactFirstSendBindingOwner)) return false;
         Object.assign(state, next);
         lockedTabId = tabId;
         return true;
-    } catch (error) {
+    } catch {
         // No guessed binding or replay when the recorded tab is unavailable.
         return false;
     }
@@ -2864,7 +3377,7 @@ async function reconcileTargetTabBindingFromStorage() {
                 AUTOMATION_EPOCH_KEY, 'isRunning','skipeonUpdateAdmissionFenceV1'
             ]);
             if(updateFenceBlocksAdmission(data.skipeonUpdateAdmissionFenceV1)) return null;
-            const state = data[AUTOMATION_STATE_KEY];
+            const state=/** @type {QA1721StoredRestartOwner | null} */ (data[AUTOMATION_STATE_KEY] ?? null);
             if (
                 data[AUTOMATION_STOP_KEY] === true ||
                 !data.isRunning || !state ||
@@ -2890,7 +3403,7 @@ async function reconcileTargetTabBindingFromStorage() {
             // Prefer the exact originally bound tab over a different
             // conversation at the same new-chat URL.
             let tab = null;
-            if (Number.isInteger(state.tabId)) {
+            if (typeof state.tabId==='number' && Number.isInteger(state.tabId)) {
                 try {
                     const bound = await readAutomationTabWithDeadline(state.tabId,'watchdogExactBoundTabRead');
                     const target = normalizeChatTargetUrl(state.targetUrl);
@@ -2899,13 +3412,20 @@ async function reconcileTargetTabBindingFromStorage() {
                     // rebind to the same exact ChatGPT conversation. The
                     // active controller owns proof-based / -> /c promotion.
                     if (actual && actual === target) tab = bound;
-                } catch (_) {}
+                } catch { /* A failed read cannot establish tab ownership; the normal qualified lookup decides. */ }
             }
             if (!tab) tab = await findTargetChatTab(state);
             // No URL-only transfer to a different physical tab is allowed.
             if (!tab || tab.id !== state.tabId) return null;
 
-            if (isRunning || executionPromise || startInFlight) return null;
+            // A tab read may resolve after Manual Stop, emergency Stop, or
+            // successor Start changes the durable owner. Never trust the
+            // initial storage snapshot alone, even for an unchanged tab.
+            const stillWatchdogIdle = () =>
+                !isRunning && !executionPromise && !startInFlight;
+            if (!stillWatchdogIdle() ||
+                !await exactReadyPostwriteOwner(state,
+                    stillWatchdogIdle)) return null;
             const canonicalTarget = normalizeChatTargetUrl(state.targetUrl);
             const changed =
                 state.tabId !== tab.id ||
@@ -2923,13 +3443,20 @@ async function reconcileTargetTabBindingFromStorage() {
                 await chrome.storage.local.set({
                     [AUTOMATION_STATE_KEY]: next
                 });
+                // A successful write is not authority to adopt a tab if
+                // the canonical owner or either Stop store changed while
+                // that asynchronous storage operation was pending.
+                if (!stillWatchdogIdle() ||
+                    !await exactReadyPostwriteOwner(next,
+                        stillWatchdogIdle)) return null;
                 lastStateFingerprint = null;
                 lastStateWrittenAt = 0;
             }
+            if (!stillWatchdogIdle()) return null;
             lockedTabId = tab.id;
             return tab;
         });
-    } catch (error) {
+    } catch {
         console.warn('Cannot safely reconcile target tab:', 'TARGET_TAB_RECONCILIATION_FAILURE');
         return null;
     }
@@ -2937,7 +3464,9 @@ async function reconcileTargetTabBindingFromStorage() {
 
 // Serialize popup Start intents. A second click must reconcile with the
 // canonical queue, not contend with a local JS boolean or start two workers.
+/** @type {Promise<unknown>} */
 let startRequestChain = Promise.resolve();
+/** @param {{tabId: number, messages: string[], replaceRunning?: boolean}} request */
 function startOrRecoverSequence(request) {
     const action = () => reconcileStartRequest(request);
     const next = startRequestChain.then(action, action);
@@ -2945,6 +3474,7 @@ function startOrRecoverSequence(request) {
     return next;
 }
 
+/** @param {{tabId: number, messages: string[], replaceRunning?: boolean}} request */
 async function reconcileStartRequest(request) {
     if (
         !request || !Number.isInteger(request.tabId) ||
@@ -2963,6 +3493,7 @@ async function reconcileStartRequest(request) {
     // Complete saved state identity must not depend on browser storage's
     // own-property enumeration order. Preserve all nested values, literal
     // prototype-shaped OWN keys and the original timestamp exception.
+    /** @param {unknown} left @param {unknown} right @returns {boolean} */
     const resumeSameStoredValue = (left, right) => {
         if (left === right) return true;
         if (left===null || right===null ||
@@ -2972,11 +3503,14 @@ async function reconcileStartRequest(request) {
         if (keys.length!==Object.keys(right).length) return false;
         return keys.every(key =>
             Object.prototype.hasOwnProperty.call(right,key) &&
-            resumeSameStoredValue(left[key],right[key]));
+            resumeSameStoredValue(Reflect.get(left,key),Reflect.get(right,key)));
     };
+    /** @param {object | null | undefined} left
+     * @param {object | null | undefined} right */
     const sameResumeOwnerState = (left, right) => {
         if (!left || !right) return false;
-        const a={...left},b={...right};
+        const a=/** @type {Record<string,unknown>} */ ({...left}),
+            b=/** @type {Record<string,unknown>} */ ({...right});
         delete a.updatedAt;
         delete b.updatedAt;
         return resumeSameStoredValue(a,b);
@@ -2987,7 +3521,7 @@ async function reconcileStartRequest(request) {
     ]);
     if(updateFenceBlocksAdmission(data.skipeonUpdateAdmissionFenceV1))
         throw new Error('Qualified update pending; new Start deferred.');
-    const prior = data[AUTOMATION_STATE_KEY];
+    const prior=/** @type {QA1721StoredRestartOwner | null} */ (data[AUTOMATION_STATE_KEY] ?? null);
     // The canonical state wins over the redundant isRunning mirror.
     // A crashed worker can leave status RUNNING while the mirror is stale.
     const active = prior && prior.status === 'RUNNING' &&
@@ -3007,14 +3541,14 @@ async function reconcileStartRequest(request) {
         const pending = prior.queue;
         const sameTab = prior.tabId === request.tabId;
         const previousTarget = normalizeChatTargetUrl(prior.targetUrl);
-        let selectedTarget = null;
+        let selectedTarget;
         try {
             const tab = await readAutomationTabWithDeadline(request.tabId,'reconcileStartRequestTab',8000);
             if (!tab || tab.id !== request.tabId || !stableChatTabRoute(tab)) {
                 throw new Error('START_TAB_OWNER_UNVERIFIED_RETAIN_CURRENT_RUN');
             }
             selectedTarget = normalizeChatTargetUrl(tab.url);
-        } catch (_) {
+        } catch {
             // An unreadable tab cannot authorize replacement of a possibly
             // sending RUNNING queue. Keep its epoch and Send latch unchanged.
             throw new Error('START_TAB_OWNER_UNVERIFIED_RETAIN_CURRENT_RUN');
@@ -3045,6 +3579,7 @@ async function reconcileStartRequest(request) {
             sameConversation && exactOrRemainingSuffix &&
             (
                 sameTab ||
+                typeof previousTarget === 'string' &&
                 /^https:\/\/chatgpt\.com\/(?:c\/[^/]+|uc\/[0-9a-fA-F-]{36})$/.test(previousTarget)
             )
         ) {
@@ -3066,7 +3601,8 @@ async function reconcileStartRequest(request) {
                     AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
                     AUTOMATION_EPOCH_KEY, 'isRunning'
                 ]);
-                const live = latest[AUTOMATION_STATE_KEY];
+                const live=/** @type {QA1721StoredRestartOwner | null} */ (latest[AUTOMATION_STATE_KEY] ?? null);
+                /** @param {QA1721StoredRestartOwner | null | undefined} saved */
                 const correctOwner = saved => Boolean(
                     saved && saved.status==='RUNNING' &&
                     saved.runEpoch===prior.runEpoch &&
@@ -3081,7 +3617,7 @@ async function reconcileStartRequest(request) {
                     // retry of a Send or uncertain storage transaction.
                     try {
                         await chrome.storage.local.set({isRunning:true});
-                    } catch (_) {
+                    } catch {
                         // A rejected Promise may follow a full commit.
                     }
                 }
@@ -3091,16 +3627,17 @@ async function reconcileStartRequest(request) {
                         AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
                         AUTOMATION_EPOCH_KEY, 'isRunning'
                     ]);
-                } catch (_) {
+                } catch {
                     return false;
                 }
+                const proofOwner=/** @type {QA1721StoredRestartOwner | null} */ (proof?.[AUTOMATION_STATE_KEY] ?? null);
                 return Boolean(ownsResume() && proof &&
                     proof[AUTOMATION_STOP_KEY]!==true &&
                     proof[AUTOMATION_EPOCH_KEY]===prior.runEpoch &&
                     proof.isRunning===true &&
-                    proof[AUTOMATION_STATE_KEY]?.status==='RUNNING' &&
-                    proof[AUTOMATION_STATE_KEY]?.runEpoch===prior.runEpoch &&
-                    sameResumeOwnerState(proof[AUTOMATION_STATE_KEY],prior));
+                    proofOwner?.status==='RUNNING' &&
+                    proofOwner?.runEpoch===prior.runEpoch &&
+                    sameResumeOwnerState(proofOwner,prior));
             });
             // The WebLock protects the durable transition, but Manual
             // Stop can synchronously revoke the controller in the
@@ -3154,9 +3691,19 @@ async function reconcileStartRequest(request) {
     return { ok: true, started: true, replaced: false };
 }
 
+/**
+ * A Chrome-attested sender is an untrusted runtime input until the
+ * exact extension document/origin and tab ownership are verified.
+ * @typedef {{
+ * id?: string, url?: string, documentUrl?: string,
+ * origin?: string, frameId?: number, documentLifecycle?: string,
+ * tab?: {id?: number, url?: string} | null
+ * }} QA1724SenderEvidence
+ */
 // Stop and Clear are destructive user controls. Only a verified popup
 // document of this exact extension may originate them; web content,
 // another extension or an offscreen/worker context is not a popup.
+/** @param {QA1724SenderEvidence | null | undefined} sender */
 function trustedPopupControlSender(sender) {
     const runtime = chrome && chrome.runtime;
     const id = runtime && runtime.id;
@@ -3172,6 +3719,7 @@ function trustedPopupControlSender(sender) {
 
 // Only the dedicated offscreen document can claim watchdog liveness.
 // An unrelated extension page or script must not forge this observer.
+/** @param {QA1724SenderEvidence | null | undefined} sender */
 function trustedOffscreenWatchdogSender(sender) {
     const runtime = chrome && chrome.runtime;
     const id = runtime && runtime.id;
@@ -3187,6 +3735,7 @@ function trustedOffscreenWatchdogSender(sender) {
 
 // A document may only use a control/diagnostic capability if Chrome
 // independently attests its exact same-extension page and no tab owner.
+/** @param {QA1724SenderEvidence | null | undefined} sender @param {string} pageName */
 function trustedExtensionDocumentSender(sender, pageName) {
     const runtime = chrome && chrome.runtime;
     const id = runtime && runtime.id;
@@ -3199,6 +3748,7 @@ function trustedExtensionDocumentSender(sender, pageName) {
         !sender.tab);
 }
 
+/** @param {QA1724SenderEvidence | null | undefined} sender */
 function trustedHealthProbeSender(sender) {
     if (trustedExtensionDocumentSender(sender, 'health.html')) return true;
     // Admit only the top-level packaged health page for read-only metadata.
@@ -3210,6 +3760,7 @@ function trustedHealthProbeSender(sender) {
         sender.url === expected && sender.origin === origin &&
         (!sender.documentUrl || sender.documentUrl === expected) &&
         sender.frameId === 0 && sender.tab &&
+        typeof sender.tab.id === 'number' &&
         Number.isSafeInteger(sender.tab.id) && sender.tab.id >= 0 &&
         (!sender.tab.url || sender.tab.url === expected) &&
         (!sender.documentLifecycle || sender.documentLifecycle === 'active'));
@@ -3223,13 +3774,15 @@ function trustedHealthProbeSender(sender) {
 // Each native command is scoped to an exact file or folder operation;
 // no downloads, arbitrary file paths, queued prompts, or Chrome tab control.
 // Native development host is unavailable and forbidden in production.
-async function developmentLogHost(command) {
+async function developmentLogHost() {
     throw new Error('PRODUCTION_DEVELOPMENT_LOG_HOST_DISABLED');
 }
 
+/** @param {QA1719DiagnosticOwner} state @param {QA1719DevelopmentEvent[] | null | undefined} eventItems @param {string} kind */
 function developmentLogBody(state, eventItems, kind) {
     // Restrict even historical, externally changed storage entries to a
     // verified diagnostic schema: never export extra/raw prompt fields.
+    /** @param {unknown} value */
     const cleanRun = value => typeof value === 'string' &&
         /^[a-zA-Z0-9-]{1,64}$/.test(value) ? value : null;
     const allowedCodes = new Set([
@@ -3241,12 +3794,13 @@ function developmentLogBody(state, eventItems, kind) {
         'COMPOSER_FOUND','TEXT_INSERTED','COMPOSER_VERIFIED',
         'SEND_READY','SEND_DISPATCHED','USER_TURN_OBSERVED'
     ]);
+    /** @param {unknown} value @param {number} [upper] */
     const safeInt = (value, upper = Number.MAX_SAFE_INTEGER) =>
-        Number.isSafeInteger(value) && value >= 0 && value <= upper
+        typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= upper
             ? value : null;
     const events = (Array.isArray(eventItems) ? eventItems : [])
         .filter(event => event && typeof event === 'object' &&
-            allowedCodes.has(event.code))
+            typeof event.code === 'string' && allowedCodes.has(event.code))
         .map(event => ({
             seq: safeInt(event.seq),
             at: safeInt(event.at),
@@ -3259,7 +3813,7 @@ function developmentLogBody(state, eventItems, kind) {
             code: event.code,
             disposition: [
                 'OBSERVED','OPEN','REMEDIATED','UNRESOLVED','BLOCKED'
-            ].includes(event.disposition) ? event.disposition : 'UNRESOLVED',
+            ].includes(event.disposition ?? '') ? event.disposition : 'UNRESOLVED',
             promptChars: safeInt(event.promptChars),
             sendAttempt: safeInt(event.sendAttempt),
             composerWaitMs: safeInt(event.composerWaitMs,120000),
@@ -3284,13 +3838,12 @@ function developmentLogBody(state, eventItems, kind) {
         events
     }, null, 2);
 }
+/** @param {string} relativePath @param {string} body */
 async function writeSkipeonDevLogFile(relativePath, body) {
     if (typeof body !== 'string' || body.length > 1500000 ||
         !/^(?:snapshot|run-[a-zA-Z0-9-]{1,64}\/turn-[0-9]{1,12}-[0-9]{1,12})\.json$/.test(relativePath))
         throw new Error('DEVELOPMENT_LOG_PATH_OR_SIZE_DENIED');
-    await developmentLogHost({
-        op: 'write', file: relativePath, content: body
-    });
+    await developmentLogHost();
     return true;
 }
 
@@ -3302,6 +3855,7 @@ let developmentFileMirrorPromise = Promise.resolve();
 // retained events for that occurrence. Coalesce redundant writes while a
 // native host is busy, so one stalled host cannot create an unbounded
 // promise chain or consume memory with obsolete diagnostic snapshots.
+const SKIPEON_DEV_LOG_TIMEOUT_MS = 12000;
 const DEVELOPMENT_LOG_MIRROR_PENDING_CAP = 32;
 const developmentPendingMirrorWrites = new Map();
 let developmentMirrorDrainActive = false;
@@ -3310,12 +3864,13 @@ function drainDevelopmentMirrorWrites() {
     developmentMirrorDrainActive = true;
     developmentFileMirrorPromise = (async () => {
         while (developmentPendingMirrorWrites.size) {
-            const [relative, payload] =
-                developmentPendingMirrorWrites.entries().next().value;
+            const entry = developmentPendingMirrorWrites.entries().next();
+            if (entry.done) break;
+            const [relative, payload] = entry.value;
             developmentPendingMirrorWrites.delete(relative);
             try {
                 await writeSkipeonDevLogFile(relative, payload);
-            } catch (_) {
+            } catch {
                 console.warn('Development log mirror failed: DEV_LOG_WRITE_UNVERIFIED');
             }
         }
@@ -3326,6 +3881,7 @@ function drainDevelopmentMirrorWrites() {
 }
 // Per-turn diagnostics are bound to the exact canonical occurrence identity.
 // Never sanitize a malformed epoch into a different on-disk run directory.
+/** @param {string} runEpoch @param {number} cycle @param {number} ordinal @param {string} occurrenceId */
 function developmentTurnLogFile(runEpoch, cycle, ordinal, occurrenceId) {
     if (typeof runEpoch !== 'string' ||
         !/^[a-zA-Z0-9-]{1,64}$/.test(runEpoch) ||
@@ -3336,6 +3892,9 @@ function developmentTurnLogFile(runEpoch, cycle, ordinal, occurrenceId) {
         return null;
     return 'run-' + runEpoch + '/turn-' + cycle + '-' + ordinal + '.json';
 }
+/** @param {{runEpoch: string, developmentTurnEventLog?: Array<{
+ * cycle: number, ordinal: number, occurrenceId: string, runEpoch: string,
+ * seq?: number, at?: number, code?: string, disposition?: string}>}} state */
 function queueDevelopmentTurnFileMirror(state) {
     const history = Array.isArray(state.developmentTurnEventLog)
         ? state.developmentTurnEventLog : [];
@@ -3360,16 +3919,9 @@ function queueDevelopmentTurnFileMirror(state) {
     }
     drainDevelopmentMirrorWrites();
 }
-async function exportSkipeonDevLogs() {
-    const saved = await chrome.storage.local.get(AUTOMATION_STATE_KEY);
-    const state = saved[AUTOMATION_STATE_KEY] || {};
-    const records = Array.isArray(state.developmentTurnEventLog)
-        ? state.developmentTurnEventLog : [];
-    await writeSkipeonDevLogFile('snapshot.json',
-        developmentLogBody(state, records, 'USER_REQUESTED_SNAPSHOT'));
-    return {ok:true,
-        message:'Updated the existing development log snapshot in place.'};
-}
+/** @param {{runEpoch: string, developmentDiagnosticsEnabled?: boolean,
+ * developmentTurnEventLog?: QA1719DevelopmentEvent[]}} state
+ * @param {{id: string, cycle: number, ordinal: number, kind: string} | null | undefined} receipt */
 async function exportCompletedDevelopmentTurn(state, receipt) {
     if (!state || state.developmentDiagnosticsEnabled !== true ||
         !receipt || typeof receipt.id !== 'string' ||
@@ -3395,28 +3947,19 @@ async function exportCompletedDevelopmentTurn(state, receipt) {
                     SKIPEON_DEV_LOG_TIMEOUT_MS);
                 })
             ]);
-        } catch (_) {
+        } catch {
             console.warn('Development log prior mirror wait timed out: DEV_LOG_MIRROR_WAIT_TIMEOUT');
         } finally {
             if (waitTimer !== undefined) clearTimeout(waitTimer);
         }
         await writeSkipeonDevLogFile(
             relative, developmentLogBody(state, events, receipt.kind));
-    } catch (_) {
+    } catch {
         // The occurrence already has a durable canonical receipt. A failed
         // external log file must be reported, not block safe queue progress.
         console.warn('Development turn-file export failed: DEV_TURN_LOG_IO');
     }
 }
-async function openSkipeonDevLogFolder() {
-    await developmentLogHost({op:'open'});
-    return {ok:true, message:'Opened the development log folder.'};
-}
-async function deleteSkipeonDevLogFiles() {
-    const result = await developmentLogHost({op:'delete_all'});
-    return {ok:true, message:'Development log files removed from their folder.'};
-}
-
 // DEVELOPMENT ONLY: independent, one-shot ChatGPT diagnostic maintenance.
 // The ordinary automationState/queue, Send receipts and tab binding are never
 // changed by this workflow. An uncertain side effect is a permanent hold,
@@ -3478,8 +4021,9 @@ const SELF_REPAIR_UNRESOLVED_KINDS = new Set([
 ]);
 let selfRepairTickActive = false;
 
+/** @param {unknown} value @returns {number} */
 function selfRepairSafeNumber(value) {
-    return Number.isSafeInteger(value) && value >= 0
+    return typeof value==='number' && Number.isSafeInteger(value) && value >= 0
         ? Math.min(value, 1000000) : 0;
 }
 // Only canonical, independently returned no-click page evidence increments
@@ -3493,17 +4037,30 @@ const REPAIRABLE_PRECLICK_STAGE_KINDS = new Set([
     'TEXT_CHANGED_BEFORE_CLICK','SEND_CONTROL_UNAVAILABLE',
     'FORM_VALIDATION_BLOCKED'
 ]);
+/** @param {string} kind */
 function observePreClickFailureWitness(next, previous, kind) {
     if (!next || !previous ||
         next.status !== 'RUNNING' || next.phase !== 'SUBMITTING' ||
         typeof next.currentMessage !== 'string' ||
         !Array.isArray(next.queue) ||
+        !Object.hasOwn(next,'queue') ||
+        !Object.hasOwn(next,'currentMessage') ||
+        !Object.hasOwn(next.queue,0) ||
         next.currentMessage !== next.queue[0] ||
         !REPAIRABLE_PRECLICK_STAGE_KINDS.has(kind)) return false;
     const prior=previous.preClickFailureWitness;
     const attempt=Number.isSafeInteger(previous.sendAttempt)
         ? previous.sendAttempt : 0;
-    const same=Boolean(prior && prior.kind===kind &&
+    // A witness counter cannot be inherited through a storage record's
+    // prototype. Require complete OWN evidence before accumulating strikes.
+    const priorFields=['kind','runEpoch','sourceTabId','sendAttempt',
+        'promptChars','count','observedAt'];
+    const stateFields=['runEpoch','tabId','sendAttempt',
+        'currentMessage','preClickFailureWitness'];
+    const same=Boolean(prior &&
+        stateFields.every(field=>Object.hasOwn(previous,field)) &&
+        priorFields.every(field=>Object.hasOwn(prior,field)) &&
+        prior.kind===kind &&
         prior.runEpoch===previous.runEpoch &&
         prior.sourceTabId===previous.tabId &&
         prior.sendAttempt===attempt &&
@@ -3526,9 +4083,19 @@ function selfRepairIncident(state) {
     const preClick = state.phase === 'SUBMITTING' &&
         !state.submissionClickLatchedAt && !state.safetyHold &&
         Array.isArray(state.queue) && state.queue.length > 0 &&
+        Object.hasOwn(state,'queue') &&
+        Object.hasOwn(state,'currentMessage') &&
+        Object.hasOwn(state.queue,0) &&
         typeof state.currentMessage === 'string' &&
         state.currentMessage === state.queue[0] &&
-        state.preSendStage &&
+        Object.hasOwn(state,'preSendStage') && state.preSendStage &&
+        ['runEpoch','sourceTabId','observedAt','kind'].every(field=>
+            Object.hasOwn(state.preSendStage,field)) &&
+        Object.hasOwn(state,'preClickFailureWitness') &&
+        state.preClickFailureWitness &&
+        ['kind','runEpoch','sourceTabId','sendAttempt',
+         'promptChars','count','observedAt'].every(field=>
+            Object.hasOwn(state.preClickFailureWitness,field)) &&
         state.preSendStage.runEpoch === state.runEpoch &&
         state.preSendStage.sourceTabId === state.tabId &&
         Number.isSafeInteger(state.preSendStage.observedAt) &&
@@ -3570,27 +4137,37 @@ function selfRepairIncident(state) {
         return 'UNOBTAINABLE_FIRST_SEND_PROOF';
     if (state.safetyHold || !state.conversationRollover) return null;
     const detail = state.rolloverDiagnostic;
-    const code = detail && SELF_REPAIR_ISSUES.has(detail.kind)
-        ? detail.kind : null;
+    const code = detail && Object.hasOwn(detail,'kind') &&
+        SELF_REPAIR_ISSUES.has(detail.kind) ? detail.kind : null;
     return code && selfRepairSafeNumber(state.recoveryAttempt) >= 3
         ? code : null;
 }
+/** @param {{
+ * rolloverDiagnostic?: (Record<string,unknown> & {reason?: string}),
+ * developmentTurnEventLog?: Array<{code: string, cycle?: unknown, ordinal?: unknown, sendAttempt?: unknown}>,
+ * unresolvedSubmissions?: Array<{kind?: string, replayAllowed?: boolean}>,
+ * phase?: string, conversationRollover?: {reason?: string},
+ * recoveryAttempt?: unknown, cyclesCompleted?: unknown, queue?: unknown[]
+ * }} state
+ * @param {string} incident */
 function selfRepairEvidencePacket(state, incident) {
     if (!SELF_REPAIR_ISSUES.has(incident)) return null;
     const diag = state.rolloverDiagnostic || {};
-    const safeFlags = {};
+    const safeFlags=/** @type {Record<string, boolean>} */ ({});
     for (const name of SELF_REPAIR_FLAG_NAMES) {
-        if (typeof diag[name] === 'boolean') safeFlags[name] = diag[name];
+        if (Object.hasOwn(diag,name) && typeof diag[name] === 'boolean')
+            safeFlags[name] = diag[name];
     }
     const permittedKinds = SELF_REPAIR_UNRESOLVED_KINDS;
     const events = Array.isArray(state.developmentTurnEventLog)
         ? state.developmentTurnEventLog.slice(-24)
-            .filter(e => e && SELF_REPAIR_EVENTS.has(e.code))
+            .filter(e => e && Object.hasOwn(e,'code') &&
+                typeof e.code === 'string' && SELF_REPAIR_EVENTS.has(e.code))
             .map(e => ({
                 code:e.code,
-                cycle:selfRepairSafeNumber(e.cycle),
-                ordinal:selfRepairSafeNumber(e.ordinal),
-                attempt:selfRepairSafeNumber(e.sendAttempt)
+                cycle:selfRepairSafeNumber(Object.hasOwn(e,'cycle') ? e.cycle : null),
+                ordinal:selfRepairSafeNumber(Object.hasOwn(e,'ordinal') ? e.ordinal : null),
+                attempt:selfRepairSafeNumber(Object.hasOwn(e,'sendAttempt') ? e.sendAttempt : null)
             }))
         : [];
     const ledger = Array.isArray(state.unresolvedSubmissions)
@@ -3601,9 +4178,11 @@ function selfRepairEvidencePacket(state, incident) {
         developmentVersion:chrome.runtime.getManifest().version,
         incidentCode:incident,
         phase:['READY','WAITING','RECOVERING','SUBMITTING',
-            'RESPONSE','RECONCILING'].includes(state.phase)
+            'RESPONSE','RECONCILING'].includes(state.phase ?? '')
             ? state.phase : 'OTHER',
         rolloverReason:state.conversationRollover &&
+            Object.hasOwn(state.conversationRollover,'reason') &&
+            typeof state.conversationRollover.reason === 'string' &&
             SELF_REPAIR_ROLLOVER_REASONS.has(
                 state.conversationRollover.reason)
             ? state.conversationRollover.reason : null,
@@ -3613,9 +4192,12 @@ function selfRepairEvidencePacket(state, incident) {
         queuedCount:Array.isArray(state.queue)
             ? Math.min(state.queue.length,1000000) : 0,
         unresolvedCount:Math.min(ledger.length,1000000),
-        lastUnresolvedKind:last && permittedKinds.has(last.kind)
+        lastUnresolvedKind:last && Object.hasOwn(last,'kind') &&
+            typeof last.kind === 'string' &&
+            permittedKinds.has(last.kind)
             ? last.kind : 'OTHER',
         lastUnresolvedReplayForbidden:Boolean(last &&
+            Object.hasOwn(last,'replayAllowed') &&
             last.replayAllowed === false),
         latestEventCodes:events,
         omittedRawPrompts:true,
@@ -3658,6 +4240,8 @@ function selfRepairValidatedPacket(packet) {
         typeof packet.lastUnresolvedReplayForbidden !== 'boolean' ||
         !Array.isArray(packet.latestEventCodes) ||
         packet.latestEventCodes.length > 24 ||
+        !Array.from({length:packet.latestEventCodes.length},(_,index)=>index)
+            .every(index=>Object.hasOwn(packet.latestEventCodes,index)) ||
         !packet.latestEventCodes.every(event => event &&
             typeof event === 'object' && !Array.isArray(event) &&
             Object.keys(event).length === 4 &&
@@ -3717,6 +4301,8 @@ function selfRepairChatPrompt(packet) {
         'Do not treat this prompt itself as proof any repair was completed.'
     ].join('\n');
 }
+/** @param {string} taskId @param {string} expectedPhase
+ * @param {Record<string, unknown> & {phase?: string}} update */
 async function selfRepairDurableChange(taskId, expectedPhase, update) {
     return serializedStorageMutation(async () => {
         const data = await chrome.storage.local.get([
@@ -3724,13 +4310,17 @@ async function selfRepairDurableChange(taskId, expectedPhase, update) {
             AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,'skipeonUpdateAdmissionFenceV1'
         ]);
         if(updateFenceBlocksAdmission(data.skipeonUpdateAdmissionFenceV1)&&
-            ['SEND_RESERVED','TAB_CREATE_RESERVED'].includes(update?.phase)) return null;
-        const old = data[SELF_REPAIR_TASK_KEY];
-        const active = data[AUTOMATION_STATE_KEY];
+            typeof update?.phase === 'string' &&
+            ['SEND_RESERVED','TAB_CREATE_RESERVED'].includes(update.phase)) return null;
+        const old=/** @type {{id: string, phase: string, sourceRunEpoch: string, packet: {incidentCode: string}} | null} */
+            (data[SELF_REPAIR_TASK_KEY] ?? null);
+        const active=/** @type {{runEpoch: string} | null} */
+            (data[AUTOMATION_STATE_KEY] ?? null);
         if (!old || old.id !== taskId || old.phase !== expectedPhase ||
             data[SELF_REPAIR_PREF_KEY] === false ||
             data[AUTOMATION_STOP_KEY] === true ||
             !active || active.runEpoch !== old.sourceRunEpoch ||
+            !selfRepairValidatedPacket(old.packet) ||
             selfRepairIncident(active) !== old.packet.incidentCode)
             return null;
         const next = {...old,...update};
@@ -3742,24 +4332,40 @@ const SELF_REPAIR_SESSION_TAB_KEY = 'skipeonSelfRepairSessionTabProofV1';
 // A durable Chrome tab ID is not an identity after a browser restart. The
 // separately held session proof survives MV3 worker suspension but is erased
 // when the browser session ends. Never reconstruct it from tab ID or URL.
+/** @param {{id?: string, sourceRunEpoch?: string, tabId?: number, windowId?: number, tabCreatedAt?: number} | null | undefined} task
+ * @param {unknown} receipt */
 function selfRepairMatchingSessionTabProof(task, receipt) {
     if (!task || !receipt ||
         typeof task.id !== 'string' || !task.id ||
         typeof task.sourceRunEpoch !== 'string' ||
         !task.sourceRunEpoch ||
-        !Number.isInteger(task.tabId) ||
-        !Number.isInteger(task.windowId) ||
-        !Number.isFinite(task.tabCreatedAt) ||
+        typeof task.tabId !== 'number' ||
+        !Number.isSafeInteger(task.tabId) || task.tabId < 0 ||
+        typeof task.windowId !== 'number' ||
+        !Number.isSafeInteger(task.windowId) || task.windowId < 0 ||
+        typeof task.tabCreatedAt !== 'number' ||
+        !Number.isSafeInteger(task.tabCreatedAt) ||
+        task.tabCreatedAt <= 0 ||
+        task.tabCreatedAt > Date.now() + 3000 ||
         typeof receipt !== 'object' || Array.isArray(receipt) ||
         Object.keys(receipt).length !== 7)
         return false;
-    return receipt.schema === 1 &&
-        receipt.owner === 'SKIPEON_DEVELOPMENT_MAINTENANCE_TAB' &&
-        receipt.taskId === task.id &&
-        receipt.runEpoch === task.sourceRunEpoch &&
-        receipt.tabId === task.tabId &&
-        receipt.windowId === task.windowId &&
-        receipt.createdAt === task.tabCreatedAt;
+    // Session attestation is seven OWN fields, not inherited properties.
+    // A forged prototype witness must never authorize a maintenance tab.
+    const requiredFields=['schema','owner','taskId','runEpoch','tabId','windowId','createdAt'];
+    if (!requiredFields.every(field=>Object.hasOwn(receipt,field))) return false;
+    // A task identity obtained from storage must also be its OWN evidence,
+    // not a forged prototype carrying a foreign owner or physical tab.
+    const taskFields=['id','sourceRunEpoch','tabId','windowId','tabCreatedAt'];
+    if (!taskFields.every(field=>Object.hasOwn(task,field))) return false;
+    const evidence=/** @type {Record<string, unknown>} */ (receipt);
+    return evidence.schema === 1 &&
+        evidence.owner === 'SKIPEON_DEVELOPMENT_MAINTENANCE_TAB' &&
+        evidence.taskId === task.id &&
+        evidence.runEpoch === task.sourceRunEpoch &&
+        evidence.tabId === task.tabId &&
+        evidence.windowId === task.windowId &&
+        evidence.createdAt === task.tabCreatedAt;
 }
 async function selfRepairReadSessionTabProof(task) {
     // Any missing, failed or untrusted session read is a permanent
@@ -3768,13 +4374,24 @@ async function selfRepairReadSessionTabProof(task) {
         if (!chrome.storage || !chrome.storage.session ||
             typeof chrome.storage.session.get !== 'function') return false;
         const item=await chrome.storage.session.get(SELF_REPAIR_SESSION_TAB_KEY);
+        // The storage reply itself must own the requested session key.
+        if (!item || typeof item !== 'object' || Array.isArray(item) ||
+            !Object.hasOwn(item,SELF_REPAIR_SESSION_TAB_KEY)) return false;
         return selfRepairMatchingSessionTabProof(
-            task,item && item[SELF_REPAIR_SESSION_TAB_KEY]);
-    } catch (_) { return false; }
+            task,item[SELF_REPAIR_SESSION_TAB_KEY]);
+    } catch { return false; }
 }
+/** @param {{id?: number, windowId?: number, incognito?: boolean, status?: string, url?: string, pendingUrl?: string} | null | undefined} tab
+ * @param {{tabId?: number, windowId?: number} | null | undefined} task */
 function selfRepairAdmissibleTab(tab, task) {
-    return Boolean(tab && task && tab.id === task.tabId &&
-        Number.isInteger(tab.windowId) &&
+    return Boolean(tab && task &&
+        typeof tab.id === 'number' &&
+        Number.isSafeInteger(tab.id) && tab.id >= 0 &&
+        typeof task.tabId === 'number' &&
+        Number.isSafeInteger(task.tabId) && task.tabId >= 0 &&
+        tab.id === task.tabId &&
+        typeof tab.windowId === 'number' &&
+        Number.isSafeInteger(tab.windowId) && tab.windowId >= 0 &&
         tab.windowId === task.windowId &&
         tab.incognito !== true &&
         tab.status === 'complete' &&
@@ -3793,11 +4410,17 @@ async function selfRepairResumeTabCreateReservation(task) {
         if (!chrome.storage || !chrome.storage.session ||
             typeof chrome.storage.session.get !== 'function') return null;
         const data=await chrome.storage.session.get(SELF_REPAIR_SESSION_TAB_KEY);
-        const receipt=data && data[SELF_REPAIR_SESSION_TAB_KEY];
+        if (!data || typeof data !== 'object' || Array.isArray(data) ||
+            !Object.hasOwn(data,SELF_REPAIR_SESSION_TAB_KEY)) return null;
+        const receipt=/** @type {{tabId?: number, windowId?: number, createdAt?: number} | null} */
+            (data[SELF_REPAIR_SESSION_TAB_KEY] ?? null);
         if (!receipt || typeof receipt !== 'object' ||
             Array.isArray(receipt) ||
+            typeof receipt.tabId !== 'number' ||
             !Number.isSafeInteger(receipt.tabId) || receipt.tabId < 0 ||
+            typeof receipt.windowId !== 'number' ||
             !Number.isSafeInteger(receipt.windowId) || receipt.windowId < 0 ||
+            typeof receipt.createdAt !== 'number' ||
             !Number.isSafeInteger(receipt.createdAt) ||
             receipt.createdAt < task.reservedAt ||
             receipt.createdAt > Date.now() + 3000) return null;
@@ -3814,19 +4437,23 @@ async function selfRepairResumeTabCreateReservation(task) {
                 phase:'TAB_CREATED',tabId:receipt.tabId,
                 windowId:receipt.windowId,tabCreatedAt:receipt.createdAt
             });
-    } catch (_) { return null; }
+    } catch { return null; }
 }
 
+/** @param {{action?: string, taskId?: string, tabId?: number} | null | undefined} request
+ * @param {{id?: string, frameId?: number, url?: string, tab?: {id?: number, windowId?: number} | null} | null | undefined} sender */
 async function selfRepairVerifyInjectedSendRequest(request, sender) {
     // Final page-script click authorization comes from independent worker
     // session provenance, not the durable reservation alone.
     if (!request || request.action !== 'verifySelfRepairSendProvenance' ||
         typeof request.taskId !== 'string' || !request.taskId ||
-        !Number.isInteger(request.tabId) ||
+        typeof request.tabId !== 'number' ||
+        !Number.isSafeInteger(request.tabId) || request.tabId < 0 ||
         !sender || sender.id !== chrome.runtime.id ||
         sender.frameId !== 0 || !sender.tab ||
         sender.tab.id !== request.tabId ||
-        !Number.isInteger(sender.tab.windowId) ||
+        typeof sender.tab.windowId !== 'number' ||
+        !Number.isSafeInteger(sender.tab.windowId) || sender.tab.windowId < 0 ||
         normalizeChatTargetUrl(sender.url) !== SELF_REPAIR_CHAT_ROOT)
         return false;
     try {
@@ -3834,8 +4461,8 @@ async function selfRepairVerifyInjectedSendRequest(request, sender) {
             SELF_REPAIR_TASK_KEY,SELF_REPAIR_PREF_KEY,
             AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY
         ]);
-        const task=data[SELF_REPAIR_TASK_KEY];
-        const active=data[AUTOMATION_STATE_KEY];
+        const task=/** @type {{id:string,phase:string,tabId:number,windowId:number,packet:{incidentCode:string},sourceRunEpoch:string}|null} */ (data[SELF_REPAIR_TASK_KEY] ?? null);
+        const active=/** @type {{status:string,runEpoch:string,admittedStopPriorityNonce?:string|null}|null} */ (data[AUTOMATION_STATE_KEY] ?? null);
         if (!task || task.id !== request.taskId ||
             task.phase !== 'SEND_RESERVED' ||
             task.tabId !== request.tabId ||
@@ -3872,15 +4499,21 @@ async function selfRepairVerifyInjectedSendRequest(request, sender) {
                 if (!current || typeof current!=='object' ||
                     Array.isArray(current))
                     return false;
-                const marker=current.skipeonStopPriorityIntentV1;
+                const marker=/** @type {{schema?:string,recordedAt?:number,nonce?:string}|null} */ (current.skipeonStopPriorityIntentV1 ?? null);
                 if (marker!==null && marker!==undefined &&
-                    (!marker || typeof marker!=='object' ||
+                    (!Object.hasOwn(current,'skipeonStopPriorityIntentV1') ||
+                     !marker || typeof marker!=='object' ||
+                     !['schema','recordedAt','nonce'].every(key=>
+                         Object.hasOwn(marker,key)) ||
                      marker.schema!=='skipeon-stop-priority-intent-v1' ||
+                     typeof marker.recordedAt!=='number' ||
                      !Number.isSafeInteger(marker.recordedAt) ||
+                     marker.recordedAt<=0 ||
+                     marker.recordedAt>Date.now()+3000 ||
                      typeof marker.nonce!=='string' || !marker.nonce))
                     return false;
-                const owner=current[AUTOMATION_STATE_KEY];
-                const reserved=current[SELF_REPAIR_TASK_KEY];
+                const owner=/** @type {{status?:string,runEpoch?:string,admittedStopPriorityNonce?:string|null}|null} */ (current[AUTOMATION_STATE_KEY] ?? null);
+                const reserved=/** @type {{id?:string,phase?:string,tabId?:number,windowId?:number}|null} */ (current[SELF_REPAIR_TASK_KEY] ?? null);
                 return current[AUTOMATION_STOP_KEY]!==true &&
                     current[SELF_REPAIR_PREF_KEY]!==false &&
                     (marker?.nonce ?? null)===
@@ -3894,7 +4527,7 @@ async function selfRepairVerifyInjectedSendRequest(request, sender) {
                     reserved.tabId===task.tabId &&
                     reserved.windowId===task.windowId &&
                     selfRepairIncident(owner)===task.packet.incidentCode;
-            } catch (_) {return false;}
+            } catch {return false;}
         };
         if (!await stopAdmissionStillClear()) return false;
         const tab=await readAutomationTabWithDeadline(task.tabId,'selfRepairVerifySendTabRead',8000);
@@ -3902,7 +4535,7 @@ async function selfRepairVerifyInjectedSendRequest(request, sender) {
             tab.windowId !== sender.tab.windowId ||
             !await selfRepairReadSessionTabProof(task)) return false;
         return await stopAdmissionStillClear();
-    } catch (_) { return false; }
+    } catch { return false; }
 }
 
 async function selfRepairAdvanceTask(task) {
@@ -3926,7 +4559,7 @@ async function selfRepairAdvanceTask(task) {
         if (!selfRepairAdmissibleTab(first,task)) return;
         await sleep(500);
         second = await readAutomationTabWithDeadline(task.tabId,'selfRepairAfterDelayTabRead',8000);
-    } catch (_) { return; }
+    } catch { return; }
     if (!selfRepairAdmissibleTab(second,task) ||
         !await selfRepairReadSessionTabProof(task)) return;
     const prompt = selfRepairChatPrompt(task.packet);
@@ -3937,7 +4570,7 @@ async function selfRepairAdvanceTask(task) {
             await inspectConversation(task.tabId,prompt),
             await inspectConversation(task.tabId,prompt)
         ];
-    } catch (_) { return; }
+    } catch { return; }
     // A maintenance prompt may have been inserted before a worker restart.
     // Reuse ONLY the exact original prompt in the same receipted physical
     // tab, not some unrelated draft; no Send has yet been reserved.
@@ -3981,7 +4614,7 @@ async function selfRepairAdvanceTask(task) {
     if (!await selfRepairReadSessionTabProof(latched)) return;
     let postLatchTab;
     try { postLatchTab=await readAutomationTabWithDeadline(latched.tabId,'selfRepairPostLatchTabRead',8000); }
-    catch (_) { return; }
+    catch { return; }
     if (!selfRepairAdmissibleTab(postLatchTab,latched) ||
         !await selfRepairReadSessionTabProof(latched)) return;
     let response = null;
@@ -3995,7 +4628,7 @@ async function selfRepairAdvanceTask(task) {
             selfRepairTaskId:task.id,
             selfRepairTabId:task.tabId
         },{verifiedOnly:true});
-    } catch (_) {}
+    } catch { /* The pre-click reservation remains non-replayable even if the verification request fails. */ }
     // Once the pre-click latch was saved, no subsequent worker may attempt
     // this Send again, even if Chrome or ChatGPT never acknowledged it.
     await selfRepairDurableChange(task.id,'SEND_RESERVED',{
@@ -4087,8 +4720,8 @@ async function selfRemediationTick() {
                 if(updateFenceBlocksAdmission(data.skipeonUpdateAdmissionFenceV1)) return;
                 if (data[SELF_REPAIR_PREF_KEY] === false ||
                     data[AUTOMATION_STOP_KEY] === true) return;
-                const state = data[AUTOMATION_STATE_KEY];
-                const previous = data[SELF_REPAIR_TASK_KEY];
+                const state=/** @type {(Parameters<typeof selfRepairEvidencePacket>[0] & {runEpoch:string}) | null} */ (data[AUTOMATION_STATE_KEY] ?? null);
+                const previous=/** @type {{phase?:string,fingerprint?:string,finishedAt?:number}|null} */ (data[SELF_REPAIR_TASK_KEY] ?? null);
                 if (previous && (previous.phase === 'PREPARED' ||
                     previous.phase === 'TAB_CREATE_RESERVED' ||
                     previous.phase === 'TAB_CREATED')) {
@@ -4101,14 +4734,16 @@ async function selfRemediationTick() {
                 }
                 // Every uncertain physical Create or Send is a persistent
                 // HOLD. Even a changed incident never allows a retry.
-                if (previous && ![
+                if (previous && (typeof previous.phase !== 'string' || ![
                     'PROMPT_ACKNOWLEDGED'
-                ].includes(previous.phase)) return;
+                ].includes(previous.phase))) return;
+                if (!state) return;
                 const incident = selfRepairIncident(state);
                 if (!incident) return;
                 const version = chrome.runtime.getManifest().version;
                 const fingerprint = version + ':' + incident;
                 if (previous && (previous.fingerprint === fingerprint ||
+                    typeof previous.finishedAt !== 'number' ||
                     !Number.isFinite(previous.finishedAt) ||
                     Date.now() - previous.finishedAt < 6 * 60 * 60 * 1000))
                     return;
@@ -4126,7 +4761,7 @@ async function selfRemediationTick() {
                         AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,'skipeonUpdateAdmissionFenceV1'
                     ]);
                     if(updateFenceBlocksAdmission(live.skipeonUpdateAdmissionFenceV1)) return false;
-                    const owned=live[AUTOMATION_STATE_KEY];
+                    const owned=/** @type {{runEpoch?:string}|null} */ (live[AUTOMATION_STATE_KEY] ?? null);
                     const earlier=live[SELF_REPAIR_TASK_KEY];
                     if(live[SELF_REPAIR_PREF_KEY]===false ||
                         live[AUTOMATION_STOP_KEY]===true ||
@@ -4141,7 +4776,7 @@ async function selfRemediationTick() {
                 });
                 if (saved) await selfRepairAdvanceTask(next);
             });
-    } catch (_) {
+    } catch {
         console.warn('Self-remediation maintenance held: SELF_REPAIR_NO_REPLAY');
     } finally { selfRepairTickActive = false; }
 }
@@ -4182,6 +4817,7 @@ function ackPathScope(s) {
     return {epoch:s.runEpoch,tabId:s.tabId,target:s.targetUrl,token:s.dispatchObservationToken,
         intentAt:s.dispatchObservationIntentAt};
 }
+/** @param {string} extensionId */
 function ackPathSenderMatches(scope,sender,extensionId) {
     return Boolean(scope && sender && sender.id===extensionId && sender.frameId===0 &&
         sender.origin==='https://chatgpt.com' && sender.url===scope.target &&
@@ -4191,6 +4827,7 @@ function ackPathSenderMatches(scope,sender,extensionId) {
         typeof sender.documentId==='string' && sender.documentId.length>0 && sender.documentId.length<=128 &&
         (!sender.documentLifecycle || sender.documentLifecycle==='active'));
 }
+/** @param {string} code @param {number} now */
 function ackPathNextRecord(prior,scope,code,now) {
     const same=prior && ['epoch','tabId','target','token','intentAt'].every(k=>prior[k]===scope[k]);
     const events=same && Array.isArray(prior.events)?prior.events.filter(e=>e && ACK_PATH_CODES.has(e.code) && Number.isSafeInteger(e.at)).slice(-31):[];
@@ -4203,7 +4840,9 @@ function ackPathProjection(prior,s) {
     return {status:'CURRENT_OCCURRENCE_TRACE',rounds:Number.isSafeInteger(prior.rounds)?Math.max(0,Math.min(20,prior.rounds)):0,
         events:Array.isArray(prior.events)?prior.events.filter(e=>e && ACK_PATH_CODES.has(e.code) && Number.isSafeInteger(e.at)).slice(-32).map(e=>({code:e.code,at:e.at})):[]};
 }
+/** @param {number} rounds @returns {number} */
 function ackPathBackoffMs(rounds) {return Math.min(15000,5000*2**Math.min(2,Math.max(0,(Number.isSafeInteger(rounds)?rounds:1)-1)));}
+/** @param {string} code */
 async function appendAckPathDiagnostic(scope,code,sender=null) {
     if(!ACK_PATH_CODES.has(code) || (sender && (!ACK_PAGE_CODES.has(code) ||
         !ackPathSenderMatches(scope,sender,chrome.runtime.id))))return null;
@@ -4214,7 +4853,7 @@ async function appendAckPathDiagnostic(scope,code,sender=null) {
         const next=ackPathNextRecord(d[ACK_PATH_DIAGNOSTIC_KEY],scope,code,Date.now());
         await chrome.storage.local.set({[ACK_PATH_DIAGNOSTIC_KEY]:next});
         return next.rounds;
-    });}catch(_){return null;}
+    });}catch{return null;}
 }
 
 function validDispatchEvidenceRecord(r,s,now=Date.now()) {
@@ -4251,11 +4890,13 @@ function validDispatchEvidenceRecord(r,s,now=Date.now()) {
         typeof s.currentMessage==='string' && s.currentMessage &&
         Array.isArray(s.queue) && s.queue[0]===s.currentMessage);
 }
+/** @param {string} prompt */
 async function dispatchEvidenceDigest(prompt) {
     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(prompt));
     return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
 }
 async function storeDispatchEvidence(request,sender,note=()=>{}) {
+    /** @param {string} code */
     const reject=code=>{note(code);return false;};
     const r=request && request.receipt;
     if (!r || !sender || sender.id!==chrome.runtime.id ||
@@ -4308,7 +4949,7 @@ async function readDurableDispatchEvidence(s) {
             await dispatchEvidenceDigest(s.currentMessage)!==r.digest ||
             (r.renderTransform!==undefined && await dispatchEvidenceDigest(s.currentMessage.slice(0,-1))!==r.renderDigest)) return null;
         return r;
-    } catch (_) { return null; }
+    } catch { return null; }
 }
 
 // Production diagnostic projection. The durable snapshot is read only;
@@ -4385,7 +5026,8 @@ function diagnosticPublisherProjection(r) {
         attemptedAt:diagnosticInt(r?.attemptedAt),lastSuccessfulWriteAt:diagnosticInt(r?.lastSuccessfulWriteAt)};
 }
 let liveJournalChain=Promise.resolve(),liveJournalFailure=false;
-const diagnosticInt=x=>Number.isSafeInteger(x)&&x>=0?x:null;
+/** @param {unknown} x @returns {number | null} */
+const diagnosticInt=x=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0?x:null;
 const diagnosticEnum=(x,values)=>values.includes(x)?x:null;
 function diagnosticStateProjection(s) {
     if(!s || typeof s!=='object') return null;
@@ -4426,7 +5068,9 @@ function diagnosticReceiptRows(s) {
     return rows;
 }
 function projectLiveDiagnosticChanges(changes,at=Date.now()) {
-    const rows=[],state=changes[AUTOMATION_STATE_KEY];
+    /** @type {Array<Record<string, unknown>>} */
+    const rows=[];
+    const state=changes[AUTOMATION_STATE_KEY];
     if(state) {
         const o=state.oldValue,n=state.newValue,before=diagnosticStateProjection(o),after=diagnosticStateProjection(n);
         const epochChanged=o?.runEpoch!==n?.runEpoch;
@@ -4454,22 +5098,26 @@ function projectLiveDiagnosticChanges(changes,at=Date.now()) {
         rows.push({type:'STOP_LATCH_CHANGED',at,stopped:changes[AUTOMATION_STOP_KEY].newValue===true});
     return rows;
 }
+/** @param {Record<string, unknown> | null | undefined} r */
 function sanitizeDiagnosticJournalEvent(r) {
     if(!r || typeof r!=='object') return null;
     const type=diagnosticEnum(r.type,['STATE_TRANSITION','PIPELINE','OCCURRENCE','CYCLE','NATIVE_BOUNDARY_RECORD_WRITTEN','DISPATCH_EVIDENCE_RECORD_WRITTEN','STOP_LATCH_CHANGED','DIAGNOSTICS_ENABLED']);
     if(!type) return null;
+    /** @type {Record<string, unknown>} */
     const out={type};
     for(const k of ['sequence','at','observedAt','attempt','cycle','ordinal','responseObservedAt','verifiedResponses','unresolved','intentAt','nativeAt'])
         if(Object.hasOwn(r,k)) out[k]=diagnosticInt(r[k]);
     for(const k of ['epochChanged','renderLoss','stopped'])
         if(Object.hasOwn(r,k)) out[k]=r[k]===true;
+    /** @type {Record<string, readonly string[]>} */
     const kinds={PIPELINE:[...SEND_PIPELINE_STAGE_ALLOWLIST],OCCURRENCE:['VERIFIED_RESPONSE','UNRESOLVED','UNVERIFIED_ADVANCE'],CYCLE:['VERIFIED_SUCCESS','PROCESSED_WITHOUT_COMPLETE_SUCCESS_PROOF'],NATIVE_BOUNDARY_RECORD_WRITTEN:['PRECLICK_RETURNED_NO_CALL','NATIVE_CALL_RETURNED','NATIVE_CALL_THROWN','FORM_INVALID_NO_SUBMIT_EVENT','FORM_NO_OBSERVABLE_EVENT']};
     if(kinds[type]) out.kind=diagnosticEnum(r.kind,kinds[type]);
     if(Object.hasOwn(r,'method')) out.method=diagnosticEnum(r.method,['SEND_BUTTON_CLICK','FORM_REQUEST_SUBMIT']);
     if(Object.hasOwn(r,'source')) out.source=diagnosticEnum(r.source,['COMMITTED_STATE_CHANGE','RETAINED_PREDECESSOR','ENABLE_BASELINE']);
     for(const k of ['before','after']) if(Object.hasOwn(r,k)){
-        const s=r[k];
+        const s=/** @type {Record<string, unknown> | null} */ (r[k] ?? null);
         if(!s || typeof s!=='object'){out[k]=null;continue;}
+        /** @type {Record<string, unknown>} */
         const p={status:diagnosticEnum(s.status,['RUNNING','STOPPED','PAUSED','CANCELLED','COMPLETED','ATTENTION_REQUIRED']),
             phase:diagnosticEnum(s.phase,['READY','SUBMITTING','WAITING','RECOVERING','STOPPED','COMPLETED','REVIEW_REQUIRED']),
             stage:diagnosticEnum(s.stage,[...SEND_PIPELINE_STAGE_ALLOWLIST])};
@@ -4478,9 +5126,11 @@ function sanitizeDiagnosticJournalEvent(r) {
     }
     return out;
 }
+/** @param {unknown} rows */
 function sanitizeDiagnosticJournalEvents(rows) {
     return Array.isArray(rows)?rows.map(sanitizeDiagnosticJournalEvent).filter(Boolean):[];
 }
+/** @param {Array<Record<string, unknown>>} rows */
 function appendLiveDiagnosticJournal(rows) {
     if(!rows.length) return Promise.resolve();
     const job=liveJournalChain.then(async()=>{
@@ -4510,7 +5160,10 @@ async function captureLiveDiagnosticChanges(changes) {
     }
     await appendLiveDiagnosticJournal(rows);
 }
-let liveDiagnosticPending=null,liveDiagnosticDirty=false;
+/** @type {Promise<unknown> | null} */
+let liveDiagnosticPending=null;
+let liveDiagnosticDirty=false;
+/** @type {{status: string, attemptedAt?: number, lastSuccessfulWriteAt?: number | null}} */
 let liveDiagnosticLastResult={status:'NOT_RUN'};
 function liveDiagnosticTick() {
     liveDiagnosticDirty=true;
@@ -4529,7 +5182,7 @@ function liveDiagnosticTick() {
                 liveDiagnosticLastResult={status,attemptedAt:Date.now(),
                     lastSuccessfulWriteAt:status==='WRITTEN'?diagnosticInt(result.writtenAt):prior.lastSuccessfulWriteAt};
                 await chrome.storage.local.set({[LIVE_DIAGNOSTIC_STATUS_KEY]:liveDiagnosticLastResult});
-            } catch (_) {liveDiagnosticLastResult={status:'FILE_ACCESS_UNAVAILABLE',attemptedAt:Date.now(),lastSuccessfulWriteAt:liveDiagnosticLastResult.lastSuccessfulWriteAt??null};}
+            } catch {liveDiagnosticLastResult={status:'FILE_ACCESS_UNAVAILABLE',attemptedAt:Date.now(),lastSuccessfulWriteAt:liveDiagnosticLastResult.lastSuccessfulWriteAt??null};}
         } while(liveDiagnosticDirty);
         return liveDiagnosticLastResult;
     })();
@@ -4542,6 +5195,11 @@ function liveDiagnosticTick() {
 }
 
 // Read-only classification; no relaxation of the acceptance validators.
+/**
+ * @param {boolean} epochMatches
+ * @param {boolean} stopped
+ * @param {number} at
+ */
 function diagnosticReceiptBindingReason(r,s,epochMatches,stopped,validator,at) {
     if (r == null) return 'ABSENT';
     if (stopped) return 'STOP_LATCHED';
@@ -4562,11 +5220,54 @@ async function productionDiagnosticSnapshot() {
     const d = await chrome.storage.local.get([
         AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY,DISPATCH_EVIDENCE_KEY,NATIVE_BOUNDARY_KEY,LIVE_JOURNAL_KEY,LIVE_DIAGNOSTIC_STATUS_KEY,ACK_PATH_DIAGNOSTIC_KEY,'skipeonDetailedDiagnostics','isRunning'
     ]);
-    const s = d[AUTOMATION_STATE_KEY] || {}, r = d[DISPATCH_EVIDENCE_KEY];
-    const safeInt = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
+    /**
+     * Read-only shape projections for diagnostic output. All actual
+     * dispatch/receipt authorization remains in existing runtime validators.
+     * @typedef {{
+     *  preSendStage: {kind:string}|null, runEpoch:string,
+     *  submittedUserTurnCommitted:boolean, submissionClickLatchedAt:number,
+     *  currentMessage:string, queue:string[],
+     *  acknowledgementReviewHold:boolean,
+     *  sendPipelineHistory:Array<{
+     *    runEpoch:string, stage:string, attempt:number,
+     *    at:number, dispatchMethod:string
+     *  }>,
+     *  lastSendPipelineReceipt:{
+     *    runEpoch:string,stage:string
+     *  }|null, status:string, phase:string, tabId:number,
+     *  sendAttempt:number, recoveryAttempt:number,
+     *  submittedUserTurnKey:string,
+     *  userCountBefore:number,userTurnKeysBefore:string[],
+     *  unresolvedSubmissions:unknown[],
+     *  repeatContinuously:boolean, cyclesCompleted:number,
+     *  lastProgressAt:number,dispatchObservationToken:string,
+     *  dispatchObservationIntentAt:number,
+     *  acknowledgementExpansionAttempt:{count:number}|null,
+     *  recoveryReason:string,safetyHold:unknown
+     * }} ProductionDiagnosticSnapshotState
+     * @typedef {{
+     *  documentId:string,epoch:string,token:string,intentAt:number,
+     *  tabId:number,target:string,digest:string,renderTransform?:string,
+     *  renderDigest:string,observedAt:number
+     * }} ProductionDiagnosticEvidence
+     * @typedef {{
+     *  documentId:string,digest:string,kind:string
+     * }} ProductionDiagnosticNativeBoundary
+     * @typedef {{ dropped:number,events:unknown[] }} ProductionDiagnosticJournal
+     */
+    const s = /** @type {ProductionDiagnosticSnapshotState} */
+        (d[AUTOMATION_STATE_KEY] || {}),
+        r = /** @type {ProductionDiagnosticEvidence|null} */
+        (d[DISPATCH_EVIDENCE_KEY]);
+    /** @type {(value: number|undefined)=>number|null} */
+    const safeInt = v => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null;
+    /** @type {(value: unknown)=>number|null} */
     const count = v => Array.isArray(v) ? v.length : null;
-    const age = v => Number.isSafeInteger(v) && v > 0 && v <= at ? at-v : null;
-    const enumValue = (v,allowed) => allowed.includes(v) ? v : null;
+    /** @type {(value: number|undefined)=>number|null} */
+    const age = v => typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v <= at ? at-v : null;
+    /** @type {(value: string|undefined,allowed: readonly string[])=>string|null} */
+    const enumValue = (v,allowed) => typeof v === 'string' && allowed.includes(v) ? v : null;
+    /** @type {(value: string)=>string|null} */
     const stage = v => SEND_PIPELINE_STAGE_ALLOWLIST.has(v) ? v : null;
     const preStage = enumValue(s.preSendStage?.kind,[
         'COMPOSER_VERIFIED','COMPOSER_NOT_FOUND','COMPOSER_DRAFT_CONFLICT',
@@ -4592,15 +5293,16 @@ async function productionDiagnosticSnapshot() {
                 await dispatchEvidenceDigest(s.currentMessage.slice(0,-1)) === r.renderDigest;
             receiptStatus = promptDigestMatches && renderDigestMatches
                 ? 'BOUND_DURABLE_RECEIPT_PRESENT' : 'DIGEST_MISMATCH';
-        } catch (_) { receiptStatus = 'VALIDATION_UNAVAILABLE'; }
+        } catch { receiptStatus = 'VALIDATION_UNAVAILABLE'; }
     }
-    const boundary=d[NATIVE_BOUNDARY_KEY];
+    const boundary=/** @type {ProductionDiagnosticNativeBoundary|null} */
+        (d[NATIVE_BOUNDARY_KEY]);
     let boundaryStatus=boundary==null?'ABSENT':'INVALID_OR_STALE';
     if(boundary && epochMatches && d[AUTOMATION_STOP_KEY]!==true &&
         typeof boundary.documentId==='string' && boundary.documentId && boundary.documentId.length<=128 &&
         validNativeBoundaryRecord(boundary,s,at)) {
         try { boundaryStatus=await dispatchEvidenceDigest(s.currentMessage)===boundary.digest
-            ? boundary.kind:'DIGEST_MISMATCH'; } catch (_) { boundaryStatus='VALIDATION_UNAVAILABLE'; }
+            ? boundary.kind:'DIGEST_MISMATCH'; } catch { boundaryStatus='VALIDATION_UNAVAILABLE'; }
     }
     const history = (Array.isArray(s.sendPipelineHistory) ? s.sendPipelineHistory : [])
         .slice(-48).filter(x => x && x.runEpoch === s.runEpoch && stage(x.stage))
@@ -4627,7 +5329,8 @@ async function productionDiagnosticSnapshot() {
             generation:safeInt(controllerGeneration),epochMatches,
             durableRunning:d.isRunning===true,stopLatched:d[AUTOMATION_STOP_KEY]===true,
             durableTabBound:Number.isSafeInteger(s.tabId)&&s.tabId>=0,
-            memoryTabBound:Number.isSafeInteger(lockedTabId)&&lockedTabId>=0,
+            memoryTabBound:typeof lockedTabId==='number'&&
+                Number.isSafeInteger(lockedTabId)&&lockedTabId>=0,
             tabBindingMatches:Number.isSafeInteger(s.tabId)&&s.tabId>=0&&s.tabId===lockedTabId,
             startInFlight:Boolean(startInFlight),restoreInFlight:Boolean(restoreInFlight),
             stopInFlightCount:safeInt(stopInFlightCount)},
@@ -4650,8 +5353,8 @@ async function productionDiagnosticSnapshot() {
             receiptBindingReason:diagnosticReceiptBindingReason(r,s,epochMatches,d[AUTOMATION_STOP_KEY]===true,validDispatchEvidenceRecord,at),
             nativeBoundaryBindingReason:diagnosticReceiptBindingReason(boundary,s,epochMatches,d[AUTOMATION_STOP_KEY]===true,validNativeBoundaryRecord,at),
             tokenPresent:typeof s.dispatchObservationToken==='string'&&!!s.dispatchObservationToken,
-            receiptObservedAgeMs:receiptStatus==='BOUND_DURABLE_RECEIPT_PRESENT'?age(r.observedAt):null,
-            measuredRenderLoss:receiptStatus==='BOUND_DURABLE_RECEIPT_PRESENT'&&r.renderTransform==='TRAILING_LF_OMITTED_V1',
+            receiptObservedAgeMs:receiptStatus==='BOUND_DURABLE_RECEIPT_PRESENT'&&r?age(r.observedAt):null,
+            measuredRenderLoss:receiptStatus==='BOUND_DURABLE_RECEIPT_PRESENT'&&r?.renderTransform==='TRAILING_LF_OMITTED_V1',
             expansionAttemptCount:safeInt(s.acknowledgementExpansionAttempt?.count),
             volatileReceiptStatus:ackPathProjection(d[ACK_PATH_DIAGNOSTIC_KEY],s).events.some(e=>e.code==='ACK_VOLATILE_PROBED')?'PROBE_ATTEMPT_RECORDED':'NO_CURRENT_PROBE_RECORDED',nativeBoundaryStatus:boundaryStatus,reason,
             originalRecoveryReasonPresent:typeof s.recoveryReason==='string'&&!!s.recoveryReason},
@@ -4659,8 +5362,8 @@ async function productionDiagnosticSnapshot() {
         publisher:diagnosticPublisherProjection(d[LIVE_DIAGNOSTIC_STATUS_KEY]),
         journal:{enabled:d.skipeonDetailedDiagnostics===true,retentionLimit:LIVE_JOURNAL_LIMIT,
             captureStatus:liveJournalFailure?'WRITE_FAILURE_OBSERVED':'NO_WRITE_FAILURE_OBSERVED',
-            dropped:diagnosticInt(d[LIVE_JOURNAL_KEY]?.dropped)||0,
-            events:sanitizeDiagnosticJournalEvents(d[LIVE_JOURNAL_KEY]?.events).slice(-LIVE_JOURNAL_LIMIT),
+            dropped:diagnosticInt((/** @type {ProductionDiagnosticJournal|null} */ (d[LIVE_JOURNAL_KEY]))?.dropped)||0,
+            events:sanitizeDiagnosticJournalEvents((/** @type {ProductionDiagnosticJournal|null} */ (d[LIVE_JOURNAL_KEY]))?.events).slice(-LIVE_JOURNAL_LIMIT),
             currentRetainedReceipts:diagnosticReceiptRows(s)}
     };
 }
@@ -4668,15 +5371,17 @@ async function productionDiagnosticSnapshot() {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (!request || typeof request.action !== 'string') return false;
     if (request.action === 'storeNativeBoundaryEvidence') {
-        storeNativeBoundaryEvidence(request,sender).then(async ok=>{
-            if(ok===true) {
-                // Optional QA132 report of the ACTUAL native call. No
-                // legacy queue change when no QA132 owner was reserved.
-                try { await QA132_NATIVE_OCCURRENCE.recordNativeBoundaryCAS(
-                    request.receipt,sender); } catch (_) {}
-            }
-            sendResponse({ok:ok===true});
-        }).catch(()=>sendResponse({ok:false}));
+        // A legacy evidence writer may commit then reject its Promise.
+        // Still attempt the independent, owner-fenced, one-use native
+        // report in every outcome. This never grants a Send or credit.
+        /** @param {boolean} legacyOK */
+        const recordAndRespond=async legacyOK=>{
+            try { await QA132_NATIVE_OCCURRENCE.recordNativeBoundaryCAS(
+                request.receipt,sender); } catch { /* The secondary native report cannot override the legacy response or authorize Send. */ }
+            sendResponse({ok:legacyOK===true});
+        };
+        storeNativeBoundaryEvidence(request,sender)
+            .then(recordAndRespond,()=>recordAndRespond(false));
         return true;
     }
     if (request.action === 'recordAckPathDiagnostic') {
@@ -4690,6 +5395,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         let reason='ACK_STORAGE_UNAVAILABLE';
         const receipt=request.receipt;
         const scope=receipt && {epoch:receipt.epoch,tabId:receipt.tabId,target:receipt.target,token:receipt.token,intentAt:receipt.intentAt};
+        /** @param {boolean} ok */
         const finish=ok=>{
             if(ackPathSenderMatches(scope,sender,chrome.runtime.id)) void appendAckPathDiagnostic(scope,reason);
             sendResponse({ok:ok===true,reason});
@@ -4791,7 +5497,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             return false;
         }
         void ensureAutomationInfrastructure()
-            .catch((error) => {
+            .catch(() => {
                 // A temporary infrastructure failure must not strand the
                 // canonical RUNNING queue or produce an unhandled rejection.
                 console.warn('Status probe infrastructure unavailable:',
@@ -4820,7 +5526,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         void chrome.storage.local.set({
             lastWatchdogHeartbeat: Date.now(),
             lastWatchdogReason: heartbeatReason
-        }).catch((error) => {
+        }).catch(() => {
             console.warn('Unable to persist watchdog heartbeat:',
                 'WATCHDOG_HEARTBEAT_PERSIST_FAILURE');
         }).then(() => ensureExecution());
@@ -4833,6 +5539,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         }
         (async () => {
             let offscreenHasDocument = false;
+            /** @type {chrome.runtime.ExtensionContext[]} */
             let offscreenContexts = [];
             let alarm = null;
             let alarmError = null;
@@ -4850,7 +5557,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                         });
                     }
                 }
-            } catch (error) {
+            } catch {
                 offscreenError = 'OFFSCREEN_STATUS_FAILURE';
             }
 
@@ -4858,7 +5565,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                 if (chrome.alarms) {
                     alarm = await chrome.alarms.get(AUTOMATION_ALARM);
                 }
-            } catch (error) {
+            } catch {
                 alarmError = 'ALARM_STATUS_FAILURE';
             }
 
@@ -4877,7 +5584,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                             lock.name === 'skipeon-native-diagnostic-lock-v1' &&
                             lock.mode === 'exclusive'
                             ? 'ACQUIRED' : 'UNAVAILABLE_OR_BUSY');
-                } catch (_) {
+                } catch {
                     workerLockDiagnostic = 'REQUEST_FAILED';
                 }
             }
@@ -5161,7 +5868,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                         ? stored[AUTOMATION_STATE_KEY].lastAttemptOutcome.kind
                         : null
             });
-        })().catch((error) => {
+        })().catch(() => {
             sendResponse({
                 ok: false,
                 probeError: 'STATUS_PROBE_FAILURE'
@@ -5180,7 +5887,7 @@ chrome.runtime.onStartup.addListener(() => {
     })
         .then(() => ensureAutomationInfrastructure())
         .then(() => reconcileTargetTabBindingFromStorage())
-        .catch((error) => {
+        .catch(() => {
             console.error('Startup controller bootstrap failed:', 'STARTUP_BOOTSTRAP_FAILURE');
         })
         .finally(() => ensureExecution());
@@ -5190,7 +5897,7 @@ chrome.runtime.onInstalled.addListener(() => {
     void liveDiagnosticTick(true);
     ensureAutomationInfrastructure()
         .then(() => reconcileTargetTabBindingFromStorage())
-        .catch((error) => {
+        .catch(() => {
             console.error('Install/update controller bootstrap failed:', 'INSTALL_BOOTSTRAP_FAILURE');
         })
         .finally(() => ensureExecution());
@@ -5206,7 +5913,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     void recoverStalePreclickController();
     ensureAutomationInfrastructure()
         .then(() => reconcileTargetTabBindingFromStorage())
-        .catch((error) => {
+        .catch(() => {
             console.error('Watchdog controller bootstrap failed:', 'ALARM_BOOTSTRAP_FAILURE');
         })
         .finally(() => {
@@ -5237,7 +5944,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 void productionUpdateTick();
 ensureAutomationInfrastructure()
     .then(() => reconcileTargetTabBindingFromStorage())
-    .catch((error) => {
+    .catch(() => {
         console.error('Initial controller bootstrap failed:', 'INITIAL_BOOTSTRAP_FAILURE');
     })
     .finally(() => ensureExecution());
@@ -5258,11 +5965,13 @@ async function startSequence(request) {
     // Stop requests must change the nonce; do not infer event order from
     // cross-worker wall clocks, whose time can jump or share milliseconds.
     let preflightPriorityEstablished=false;
+    /** @type {string | null} */
     let preflightPriorityNonce=null;
     // Stable semantic cancellation type: no correctness decision depends
     // on future diagnostic error-message wording.
+    /** @param {string} reason */
     const stopAdmissionCancellation = (reason) => {
-        const failure = new Error(reason);
+        const failure = /** @type {Error & {skipeonStopAdmissionCancelled?: boolean}} */ (new Error(reason));
         failure.skipeonStopAdmissionCancelled = true;
         return failure;
     };
@@ -5282,7 +5991,7 @@ async function startSequence(request) {
             if (!rec || typeof rec !== 'object' || Array.isArray(rec))
                 throw new Error('STOP_RECOVERY_FENCE_UNAVAILABLE');
             stopFence = rec.skipeonStopRecoveryFenceV1;
-        } catch (_) {
+        } catch {
             throw new Error('STOP_RECOVERY_FENCE_UNAVAILABLE');
         }
         // Only absent or explicit null tombstone proves that the
@@ -5294,13 +6003,13 @@ async function startSequence(request) {
         // distinguish old history from a new in-flight Stop request.
         const priority=await chrome.storage.local.get(
             'skipeonStopPriorityIntentV1');
-        const marker=priority?.skipeonStopPriorityIntentV1;
+        const marker=/** @type {Record<string, unknown> | null} */ (priority?.skipeonStopPriorityIntentV1 ?? null);
         if (marker !== null && marker !== undefined &&
             (!marker || marker.schema!=='skipeon-stop-priority-intent-v1' ||
              !Number.isSafeInteger(marker.recordedAt) ||
              typeof marker.nonce!=='string' || !marker.nonce))
             throw new Error('START_STOP_PRIORITY_MALFORMED');
-        const observedNonce=marker?.nonce ?? null;
+        const observedNonce=typeof marker?.nonce==='string' ? marker.nonce : null;
         if (!preflightPriorityEstablished) {
             preflightPriorityEstablished=true;
             preflightPriorityNonce=observedNonce;
@@ -5327,7 +6036,7 @@ async function startSequence(request) {
             {mode:'exclusive'},async()=>{
                 const priorityBefore=await chrome.storage.local.get(
                     'skipeonStopPriorityIntentV1');
-                const beforeMarker=priorityBefore?.skipeonStopPriorityIntentV1;
+                const beforeMarker=/** @type {Record<string, unknown> | null} */ (priorityBefore?.skipeonStopPriorityIntentV1 ?? null);
                 if (beforeMarker!==null && beforeMarker!==undefined &&
                     (!beforeMarker ||
                      beforeMarker.schema!=='skipeon-stop-priority-intent-v1' ||
@@ -5353,7 +6062,7 @@ async function startSequence(request) {
                     // under the mutually exclusive session-write lock.
                     // Rejected / silently dropped writes still fail closed.
                     try { await session.set({[key]:null}); }
-                    catch (_) {
+                    catch {
                         throw new Error('START_STOP_SESSION_NULL_WRITE_FAILED');
                     }
                     value=await session.get(key);
@@ -5376,8 +6085,9 @@ async function startSequence(request) {
         !Number.isInteger(request.tabId) ||
         !Array.isArray(request.messages) ||
         request.messages.length === 0 ||
-        request.messages.some((message) =>
-            typeof message !== 'string' || !message.trim()
+        request.messages.some(
+            /** @param {unknown} message */
+            (message) => typeof message !== 'string' || !message.trim()
         )
     ) {
         throw new Error('Automation requires a target tab and nonempty text prompts.');
@@ -5479,7 +6189,23 @@ async function startSequence(request) {
         ]);
         if(updateFenceBlocksAdmission(existing.skipeonUpdateAdmissionFenceV1))
             throw new Error('Qualified update pending; new Start deferred.');
-        const previous = existing[AUTOMATION_STATE_KEY];
+        /**
+         * A predecessor is untrusted durable storage, never admission.
+         * These fields are observational and optional, including historical
+         * payloads written by older extension revisions.
+         * @typedef {{
+         * status?: string, phase?: string, runEpoch?: string,
+         * currentMessage?: string | null, requiresReview?: boolean,
+         * submissionClickLatchedAt?: number | null, sendAttempt?: number,
+         * stopPriorityIntentNonce?: string | null,
+         * admittedStopPriorityNonce?: string | null,
+         * lastAttemptOutcome?: {kind?: string} | null,
+         * queue?: string[], sourceSequence?: string[],
+         * unresolvedSubmissions?: Array<Record<string, unknown>>
+         * }} QA1746ObservedPrior
+         */
+        const previous = /** @type {QA1746ObservedPrior | null} */ (
+            existing[AUTOMATION_STATE_KEY] ?? null);
         // The baseline first observed AFTER a Chrome promise may already
         // contain a NEW Stop. Its nonce is only completed-Stop history if
         // the preceding canonical durable owner was stopped WITH that same
@@ -5501,7 +6227,16 @@ async function startSequence(request) {
         // the complete selected sequence. Previous delivery errors are historical.
         const manuallyStoppedPredecessor = Boolean(previous &&
             (existing[AUTOMATION_STOP_KEY] === true || previous.status !== 'RUNNING'));
-        state.unresolvedSubmissions = [];
+        // G16 research prototype: the predecessor's unresolved deliveries
+        // remain immutable historical debt, never fresh Send authority.
+        /** @type {Array<Record<string, unknown>>} */
+        const inheritedUnresolved = Array.isArray(previous?.unresolvedSubmissions)
+            ? previous.unresolvedSubmissions.map(receipt => ({
+                ...receipt, replayAllowed:false,
+                inheritedRunEpoch:previous.runEpoch || null,
+                inheritedByRunEpoch:runEpoch
+            })) : [];
+        state.unresolvedSubmissions = inheritedUnresolved;
         state.archivedObservationReceipts = [];
         state.lifecycleControlReceipts = [];
         const missingBindings = [];
@@ -5525,6 +6260,87 @@ async function startSequence(request) {
                 resolvedQueue.push(resolved.text);
             }
         }
+        // G16 research prototype: reject a previously clicked, possibly
+        // submitted occurrence without throwing away an earlier duplicate.
+        // Never infer delivery success from historical text alone.
+        let supersededOccurrenceOrdinal=-1;
+        // A legacy STOPPED possible-Send can lose currentMessage while
+        // retaining its durable queue and explicit in-flight review receipt.
+        // A missing message identity is never proof that the head is unsent.
+        // Only this exact historical evidence permits the queue-head
+        // fallback. Later matching still requires a unique occurrence.
+        const legacyInFlightHead = previous &&
+            (previous.currentMessage === null ||
+             previous.currentMessage === undefined) &&
+            previous.status === 'STOPPED' &&
+            previous.requiresReview === true &&
+            previous.lastAttemptOutcome?.kind === 'STOPPED_IN_FLIGHT' &&
+            Array.isArray(previous.queue) &&
+            typeof previous.queue[0] === 'string' &&
+            previous.queue[0].trim()
+                ? previous.queue[0] : '';
+        const possiblePriorMessage =
+            typeof previous?.currentMessage === 'string' &&
+            previous.currentMessage.trim()
+                ? previous.currentMessage : legacyInFlightHead;
+        const possiblySubmitted = Boolean(previous &&
+            possiblePriorMessage &&
+            (previous.submissionClickLatchedAt ||
+             previous.requiresReview === true ||
+             previous.phase === 'WAITING' ||
+             previous.lastAttemptOutcome?.kind === 'STOPPED_IN_FLIGHT'));
+        if (possiblySubmitted && previous) {
+            const priorSource=Array.isArray(previous.sourceSequence)
+                ? previous.sourceSequence : null;
+            const priorPending=Array.isArray(previous.queue)
+                ? previous.queue : null;
+            if (priorSource && priorPending && priorPending.length &&
+                priorSource.length>=priorPending.length &&
+                priorSource.slice(priorSource.length-priorPending.length)
+                    .every((prompt,index)=>prompt===priorPending[index])) {
+                const ordinal=priorSource.length-priorPending.length;
+                if (resolvedQueue[ordinal]===possiblePriorMessage &&
+                    request.messages.length===priorSource.length &&
+                    request.messages.every(
+                        /** @param {string} prompt @param {number} index */
+                        (prompt,index)=>prompt===priorSource[index]))
+                    supersededOccurrenceOrdinal=ordinal;
+                else if (typeof possiblePriorMessage==='string' &&
+                    resolvedQueue.includes(possiblePriorMessage))
+                    throw new Error('START_SUPERSEDED_OCCURRENCE_LINEAGE_UNPROVEN');
+            } else if (previous.sourceSequence!=null &&
+                typeof possiblePriorMessage==='string' &&
+                resolvedQueue.includes(possiblePriorMessage)) {
+                // A malformed source/pending suffix cannot identify which
+                // same-text Send might already have happened. No dispatch.
+                throw new Error('START_SUPERSEDED_OCCURRENCE_LINEAGE_UNPROVEN');
+            } else if (!priorSource) {
+                // A legacy record without occurrence identity is admissible
+                // only when exactly one current prompt matches its clicked head.
+                /** @type {number[]} */
+                const candidates=[];
+                resolvedQueue.forEach((prompt,index)=>{
+                    if (prompt===possiblePriorMessage) candidates.push(index);
+                });
+                if (candidates.length===1)
+                    supersededOccurrenceOrdinal=candidates[0];
+                else if (candidates.length>1)
+                    throw new Error('START_SUPERSEDED_OCCURRENCE_AMBIGUOUS');
+            }
+            if (supersededOccurrenceOrdinal>=0) {
+                inheritedUnresolved.push({
+                    kind:'SUPERSEDED_IN_FLIGHT',
+                    message:possiblePriorMessage,
+                    runEpoch:previous.runEpoch || null,
+                    inheritedByRunEpoch:runEpoch,
+                    sourceOrdinal:supersededOccurrenceOrdinal,
+                    replayAllowed:false, possibleSubmission:true,
+                    reason:'PRIOR_OCCURRENCE_UNCERTAIN_NOT_DISPATCHED',
+                    recordedAt:Date.now()
+                });
+                resolvedQueue.splice(supersededOccurrenceOrdinal,1);
+            }
+        }
         state.queue = resolvedQueue;
         // A new explicit Start selects the requested ChatGPT tab.
         // Superseded stopped work is archived, and potentially submitted
@@ -5542,7 +6358,15 @@ async function startSequence(request) {
             automationStopChangedAt: Date.now(),
             [AUTOMATION_STATE_KEY]: state,
             [SELF_REPAIR_TASK_KEY]: null,
-            automationSupersededRuns: [],
+            // Retain bounded predecessor record for explicit replacement
+            // audit only; this data never authorizes Send, queue recovery,
+            // or a delivered-success count.
+            automationSupersededRuns: previous &&
+                (!possiblySubmitted || supersededOccurrenceOrdinal>=0) ? [
+                ...(Array.isArray(existing.automationSupersededRuns)
+                    ? existing.automationSupersededRuns.slice(-7) : []),
+                {...previous, replayAllowed:false}
+            ] : [],
             isRunning: true
         };
         if (previous && previous.runEpoch) {
@@ -5612,7 +6436,7 @@ async function startSequence(request) {
                         SELF_REPAIR_SESSION_TAB_KEY,
                         'skipeon-rollover-physical-receipt-v1'
                     ]);
-            } catch (_) {
+            } catch {
                 // Tab evidence is separately epoch-fenced, and the Stop
                 // fence must never be removed as a cleanup side effect.
             }
@@ -5655,7 +6479,7 @@ async function startSequence(request) {
         // Fail closed even if the write appeared successful; only the EXACT
         // complete committed state, epoch, historical no-replay receipts,
         // and false Stop latch may start the controller.
-        let verifiedStart = false;
+        let verifiedStart;
         try {
             const savedStart = await chrome.storage.local.get(
                 Object.keys(expectedStartPostimage));
@@ -5678,7 +6502,7 @@ async function startSequence(request) {
                     sameStoredStartValue(state,
                         expectedStartPostimage[AUTOMATION_STATE_KEY]);
             }
-        } catch (_) {
+        } catch {
             verifiedStart = false;
         }
         if (!verifiedStart)
@@ -5727,6 +6551,41 @@ async function startSequence(request) {
             // this superseded asynchronous Start continuation.
             if (error?.skipeonStopAdmissionCancelled === true)
                 return;
+            // A post-commit startup error is NOT permission to bypass Stop.
+            // Emergency Stop can preempt this continuation after the Start
+            // lock has released; no recovery controller may be scheduled
+            // without fresh session Stop, priority nonce and durable owner
+            // evidence. Preserve liveness only for an unchanged RUNNING owner.
+            if (stopRequestRevision!==startStopRevision ||
+                state.status!=='RUNNING') return;
+            let fallbackOwnerValid;
+            try {
+                await requireResolvedStopBeforeStart();
+                const observed=await chrome.storage.local.get([
+                    AUTOMATION_STATE_KEY,AUTOMATION_EPOCH_KEY,
+                    AUTOMATION_STOP_KEY,'isRunning'
+                ]);
+                // The asynchronous local-storage readback can return the
+                // PRE-Stop owner while a newer emergency Stop or priority
+                // intent is published during its await. Re-attest both
+                // independent fences after that read, before recovery.
+                await requireResolvedStopBeforeStart();
+                fallbackOwnerValid=Boolean(observed &&
+                    observed[AUTOMATION_STOP_KEY]===false &&
+                    observed.isRunning===true &&
+                    observed[AUTOMATION_EPOCH_KEY]===runEpoch &&
+                    observed[AUTOMATION_STATE_KEY]?.runEpoch===runEpoch &&
+                    observed[AUTOMATION_STATE_KEY]?.status==='RUNNING' &&
+                    sameDurableSerializedOwners(
+                        durableStateFingerprint(
+                            observed[AUTOMATION_STATE_KEY],true),
+                        durableStateFingerprint(state,true)) &&
+                    state.status==='RUNNING' &&
+                    stopRequestRevision===startStopRevision);
+            } catch {
+                fallbackOwnerValid=false;
+            }
+            if (!fallbackOwnerValid) return;
             console.error('Committed automation launch deferred:', 'COMMITTED_LAUNCH_FAILURE');
             ensureExecution();
         }
@@ -5738,6 +6597,12 @@ async function startSequence(request) {
 
 // Audit only the control origin reported by Chrome; never imply that a
 // popup-context receipt proves the identity of a particular human.
+/**
+ * @param {string} action
+ * @param {string | null} source
+ * @param {number} pendingCount
+ * @param {number} at
+ */
 function appendLifecycleControlReceipt(state, action, source, pendingCount, at) {
     if (!state) return;
     const previous = Array.isArray(state.lifecycleControlReceipts)
@@ -5756,7 +6621,7 @@ function appendLifecycleControlReceipt(state, action, source, pendingCount, at) 
     ];
 }
 
-async function stopSequence(origin = null) {
+async function stopSequence() {
     stopInFlightCount += 1;
     try {
     // Stop is a manual cancellation and controller RESET. The next Start is
@@ -5793,7 +6658,7 @@ async function stopSequence(origin = null) {
         await chrome.storage.local.set({
             skipeonStopPriorityIntentV1:stopPriorityIntent
         });
-    } catch (_) {
+    } catch {
         // A rejected emergency write is unproven, NOT a reason to replay
         // work. Session and single-bit early Stop paths remain independent.
     }
@@ -5833,7 +6698,7 @@ async function stopSequence(origin = null) {
                     {mode:'exclusive'},publishEmergency);
             else
                 await publishEmergency();
-        } catch (_) {
+        } catch {
             prelockSessionFenceProven=false;
         }
     }
@@ -5844,7 +6709,7 @@ async function stopSequence(origin = null) {
         // qualified fresh Start; it cannot authorize any Send or replay.
         try {
             await chrome.storage.local.set({[AUTOMATION_STOP_KEY]:true});
-        } catch (_) {
+        } catch {
             // A dual storage failure cannot prove cross-worker preemption;
             // the canonical Stop commit remains mandatory and fail-closed.
         }
@@ -5861,7 +6726,7 @@ async function stopSequence(origin = null) {
             await chrome.storage.local.set({
                 [AUTOMATION_STOP_KEY]: true
             });
-        } catch (_) {
+        } catch {
             // No early persistent proof. Preserve the independent session
             // fence and attempt the canonical STOPPED commit below.
         }
@@ -5926,7 +6791,7 @@ async function stopSequence(origin = null) {
                 } catch (error) {
                     historicalRestoreError=error;
                 }
-                let historicalRestored=false;
+                let historicalRestored;
                 try {
                     const receipt=await chrome.storage.local.get(
                         'skipeonStoppedUncertainReceiptsV1');
@@ -5934,7 +6799,7 @@ async function stopSequence(origin = null) {
                         sameStoredStopValue(
                             receipt.skipeonStoppedUncertainReceiptsV1,
                             historicalAnchor));
-                } catch (_) {
+                } catch {
                     historicalRestored=false;
                 }
                 if (!historicalRestored)
@@ -5989,7 +6854,7 @@ async function stopSequence(origin = null) {
                 // The complete independent readback is authoritative.
                 precommitError=error;
             }
-            let precommitProven=false;
+            let precommitProven;
             try {
                 const proof=await chrome.storage.local.get(
                     'skipeonStoppedUncertainReceiptsV1');
@@ -5997,7 +6862,7 @@ async function stopSequence(origin = null) {
                     sameStoredStopValue(
                         proof.skipeonStoppedUncertainReceiptsV1,
                         exactStoppedHistoricalReceipts));
-            } catch (_) {
+            } catch {
                 precommitProven=false;
             }
             if (!precommitProven)
@@ -6137,7 +7002,7 @@ async function stopSequence(origin = null) {
                         update, 'messages') ||
                      sameStoredStopValue(proof.messages, update.messages))
                 );
-            } catch (_) {
+            } catch {
                 durableStopProven = false;
             }
             // Retry only this SAME inert Stop transaction, at most once.
@@ -6179,7 +7044,7 @@ async function stopSequence(origin = null) {
                     !Array.isArray(proof) &&
                     currentSessionRetirementKeys.every(key =>
                         proof[key] === undefined || proof[key] === null));
-            } catch (_) {
+            } catch {
                 return false;
             }
         };
@@ -6192,7 +7057,7 @@ async function stopSequence(origin = null) {
                 currentSessionProofsRetired =
                     await sessionRetirementProven();
             }
-        } catch (_) {
+        } catch {
             // Try the same scoped keys via set; no alternate actor.
         }
         if (!currentSessionProofsRetired) {
@@ -6207,7 +7072,7 @@ async function stopSequence(origin = null) {
                     currentSessionProofsRetired =
                         await sessionRetirementProven();
                 }
-            } catch (_) {
+            } catch {
                 // A remaining emergency fence still fails closed.
             }
         }
@@ -6219,8 +7084,8 @@ async function stopSequence(origin = null) {
 
     // The durable reset above is authoritative. Infrastructure maintenance
     // or an unavailable popup must not turn a successful Stop into an error.
-    try { void stopHeartbeat().catch(() => {}); } catch (_) {}
-    try { notifyPopup('automationStopped'); } catch (_) {}
+    try { void stopHeartbeat().catch(() => {}); } catch { /* Heartbeat cleanup cannot revoke an already durable Stop. */ }
+    try { notifyPopup('automationStopped'); } catch { /* Popup notification failure cannot revoke an already durable Stop. */ }
     return {reset:true,sessionEvidenceCleared};
     } finally {
         stopInFlightCount -= 1;
@@ -6424,22 +7289,24 @@ async function recoverStalePreclickController() {
                 await chrome.storage.local.set({
                     [AUTOMATION_STATE_KEY]:next
                 });
-            } catch (_) {
+            } catch {
                 // Unknown write outcome: reconcile rather than retry.
             }
-            let durableRecovered = false;
+            let durableRecovered;
             try {
                 const proof = await chrome.storage.local.get([
                     AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,
                     AUTOMATION_EPOCH_KEY,'isRunning'
                 ]);
                 // Real Chrome storage may reorder recursive JSON keys.
+                /** @param {unknown} value @returns {string | undefined} */
                 const canonicalJSON = value => {
+                    /** @param {unknown} item @returns {unknown} */
                     const sorted = item => Array.isArray(item)
                         ? item.map(sorted)
                         : item && typeof item === 'object'
                             ? Object.fromEntries(Object.keys(item).sort()
-                                .map(key=>[key,sorted(item[key])]))
+                                .map(key=>[key,sorted((/** @type {Record<string, unknown>} */ (item))[key])]))
                             : item;
                     return JSON.stringify(sorted(value));
                 };
@@ -6455,7 +7322,7 @@ async function recoverStalePreclickController() {
                     (stopRevisionAtAdmission===null ||
                         (typeof stopRequestRevision==='number' &&
                          stopRequestRevision===stopRevisionAtAdmission));
-            } catch (_) {
+            } catch {
                 durableRecovered = false;
             }
             return durableRecovered
@@ -6475,7 +7342,7 @@ async function recoverStalePreclickController() {
         lastStateWrittenAt = 0;
         ensureExecution();
         return true;
-    } catch (_) {
+    } catch {
         return false;
     } finally {
         stalePreclickWatchdogActive = false;
@@ -6509,7 +7376,7 @@ function ensureExecution() {
                 lastPersistenceGate = 'STOP_DURABLE_COMMIT_UNPROVEN';
                 return false;
             }
-        } catch (_) {
+        } catch {
             lastPersistenceGate = 'STOP_RECOVERY_FENCE_UNAVAILABLE';
             return false;
         }
@@ -6526,7 +7393,7 @@ function ensureExecution() {
             // The first check blocks ordinary restart immediately; the
             // second catches a Stop admitted during a yielded update gate.
             if (!await restoreStopFenceStillClear()) return;
-            if(await yieldAtUpdateBoundary(state)) return;
+            if(await yieldAtUpdateBoundary(/** @type {SkipeonUpdateBoundaryState | null} */ (state ?? null))) return;
             if (!await restoreStopFenceStillClear()) return;
             // Migrate queues paused by older versions' ATTENTION_REQUIRED
             // contract. This is NOT an explicit user Stop: the dedicated
@@ -6544,11 +7411,13 @@ function ensureExecution() {
                     ? controllerGeneration : null;
                 const resumeStopRevision = typeof stopRequestRevision === 'number'
                     ? stopRequestRevision : null;
+                /** @param {unknown} value @returns {string | undefined} */
                 const stablePausedJSON = value => {
+                    /** @param {unknown} item @returns {unknown} */
                     const sorted = item => Array.isArray(item) ? item.map(sorted)
                         : item && typeof item==='object'
                             ? Object.fromEntries(Object.keys(item).sort()
-                                .map(key=>[key,sorted(item[key])]))
+                                .map(key=>[key,sorted((/** @type {Record<string, unknown>} */ (item))[key])]))
                             : item;
                     return JSON.stringify(sorted(value));
                 };
@@ -6660,7 +7529,7 @@ function ensureExecution() {
                             AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
                             AUTOMATION_EPOCH_KEY, 'isRunning'
                         ]);
-                    } catch (_) {
+                    } catch {
                         if (rejectedWriteError) throw rejectedWriteError;
                         return null;
                     }
@@ -6740,11 +7609,13 @@ function ensureExecution() {
                 const mirrorStopRevision =
                     typeof stopRequestRevision === 'number'
                         ? stopRequestRevision : null;
+                /** @param {unknown} value @returns {string | undefined} */
                 const stableMirrorJSON = value => {
+                    /** @param {unknown} item @returns {unknown} */
                     const sorted = item => Array.isArray(item) ? item.map(sorted)
                         : item && typeof item === 'object'
                             ? Object.fromEntries(Object.keys(item).sort()
-                                .map(key=>[key,sorted(item[key])]))
+                                .map(key=>[key,sorted((/** @type {Record<string, unknown>} */ (item))[key])]))
                             : item;
                     return JSON.stringify(sorted(value));
                 };
@@ -6815,7 +7686,7 @@ function ensureExecution() {
                             AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
                             AUTOMATION_EPOCH_KEY, 'isRunning'
                         ]);
-                    } catch (_) {
+                    } catch {
                         if (rejectedMirrorWrite) throw rejectedMirrorWrite;
                         return null;
                     }
@@ -6876,11 +7747,13 @@ function ensureExecution() {
                         ? stopRequestRevision : null;
                 // Chrome serialization need not preserve object-key order.
                 // Array order remains meaningful for queue/receipt identity.
+                /** @param {unknown} value @returns {string | undefined} */
                 const stableSchemaJSON = value => {
+                    /** @param {unknown} item @returns {unknown} */
                     const sorted = item => Array.isArray(item) ? item.map(sorted)
                         : item && typeof item==='object'
                             ? Object.fromEntries(Object.keys(item).sort()
-                                .map(key=>[key,sorted(item[key])]))
+                                .map(key=>[key,sorted((/** @type {Record<string, unknown>} */ (item))[key])]))
                             : item;
                     return JSON.stringify(sorted(value));
                 };
@@ -6964,7 +7837,7 @@ function ensureExecution() {
                             AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
                             AUTOMATION_EPOCH_KEY, 'isRunning'
                         ]);
-                    } catch (_) {
+                    } catch {
                         if (rejectedWriteError) throw rejectedWriteError;
                         return null;
                     }
@@ -7096,7 +7969,7 @@ function ensureExecution() {
                 return true;
             });
         })
-        .catch((error) => {
+        .catch(() => {
             console.error('Restore failed; heartbeat will retry:', 'RESTORE_FAILURE');
         })
         .finally(() => {
@@ -7199,7 +8072,7 @@ function runState(state) {
                         });
                     }
                 }
-            } catch (_) {
+            } catch {
                 if (generation === controllerGeneration)
                     console.error('Unable to persist controller self-recovery state: RECOVERY_PERSIST_FAILURE');
             }
@@ -7399,6 +8272,10 @@ async function resolveTargetTab(state) {
                 if (!await persistState(retired, true) ||
                     retired.status !== 'RUNNING' ||
                     !stillExactReservationOwner()) return null;
+                // A later Manual Stop, priority Stop, emergency Stop or
+                // successor run can revoke the tab-receipt retirement.
+                if (!await exactReadyPostwriteOwner(retired, stillExactReservationOwner))
+                    return null;
                 Object.assign(state, retired);
                 return null;
             }
@@ -7424,6 +8301,10 @@ async function resolveTargetTab(state) {
                 return null;
             if (boundAlready) {
                 if (!stillExactReservationOwner()) return null;
+                // A fulfilled pre-Stop storage snapshot cannot reactivate a
+                // receipted physical tab after another owner published Stop.
+                if (!await exactReadyPostwriteOwner(current, stillExactReservationOwner))
+                    return null;
                 Object.assign(state, current);
                 lockedTabId = physical.id;
                 return physical;
@@ -7439,10 +8320,14 @@ async function resolveTargetTab(state) {
             if (!await persistState(next, true) ||
                 next.status !== 'RUNNING' ||
                 !stillExactReservationOwner()) return null;
+            // Never activate a receipted physical tab using stale canonical
+            // ownership after the binding write returned.
+            if (!await exactReadyPostwriteOwner(next, stillExactReservationOwner))
+                return null;
             Object.assign(state, next);
             lockedTabId = physical.id;
             return physical;
-        } catch (_) {
+        } catch {
             return null;
         }
     };
@@ -7472,7 +8357,7 @@ async function resolveTargetTab(state) {
                     return recoverMissingTabWhileLocked();
                 }
             );
-        } catch (_) {
+        } catch {
             return null;
         }
     };
@@ -7527,6 +8412,99 @@ async function resolveTargetTab(state) {
                 expectedChat !== storedChat) return false;
             if (!stillInvocationOwner() ||
                 !stillExactStorageOwner()) return false;
+            // A fulfilled local.get can contain a pre-Stop/pre-successor
+            // snapshot. Do not adopt its tab ID while the durable Stop,
+            // epoch, queue tail, or any other saved owner field has changed.
+            // This is a read-only binding reconciliation, never a Send.
+            let confirmed;
+            try {
+                confirmed = await chrome.storage.local.get([
+                    AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
+                    AUTOMATION_EPOCH_KEY
+                ]);
+            } catch {
+                return false;
+            }
+            if (!stillInvocationOwner() ||
+                !stillExactStorageOwner() ||
+                !confirmed ||
+                data[AUTOMATION_STOP_KEY] !== false ||
+                confirmed[AUTOMATION_STOP_KEY] !== false ||
+                confirmed[AUTOMATION_EPOCH_KEY] !== state.runEpoch ||
+                !sameDurableBindingOwner(
+                    confirmed[AUTOMATION_STATE_KEY], stored, new Set()))
+                return false;
+            // Durable local ownership alone is not an emergency Stop proof:
+            // an independent popup can publish the session Stop fence and
+            // priority intent before its canonical STOPPED commit acquires
+            // the local Web Lock. Never adopt another tab in that interval.
+            const stopSession = chrome.storage?.session;
+            const stopFenceKey = 'skipeonStopRecoveryFenceV1';
+            if (!stopSession || typeof stopSession.get !== 'function')
+                return false;
+            const exactNullStopFence = record => Boolean(
+                record && typeof record === 'object' &&
+                !Array.isArray(record) &&
+                Object.hasOwn(record, stopFenceKey) &&
+                record[stopFenceKey] === null);
+            const firstFence = await stopSession.get(stopFenceKey);
+            if (!exactNullStopFence(firstFence)) return false;
+            const priorityRecord = await chrome.storage.local.get(
+                'skipeonStopPriorityIntentV1');
+            const priorityMarker = priorityRecord?.skipeonStopPriorityIntentV1;
+            if (priorityMarker !== undefined && priorityMarker !== null &&
+                (!priorityMarker ||
+                 priorityMarker.schema !== 'skipeon-stop-priority-intent-v1' ||
+                 !Number.isSafeInteger(priorityMarker.recordedAt) ||
+                 typeof priorityMarker.nonce !== 'string' ||
+                 !priorityMarker.nonce)) return false;
+            if ((priorityMarker?.nonce ?? null) !==
+                (state.admittedStopPriorityNonce ?? null))
+                return false;
+            // A session Stop could arrive during the priority read itself.
+            // A revoked owner must not publish a stale tab binding.
+            const secondFence = await stopSession.get(stopFenceKey);
+            if (!exactNullStopFence(secondFence)) return false;
+            const finalOwner = await chrome.storage.local.get([
+                AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
+                AUTOMATION_EPOCH_KEY
+            ]);
+            if (!stillInvocationOwner() ||
+                !stillExactStorageOwner() ||
+                !finalOwner ||
+                finalOwner[AUTOMATION_STOP_KEY] !== false ||
+                finalOwner[AUTOMATION_EPOCH_KEY] !== state.runEpoch ||
+                !sameDurableBindingOwner(
+                    finalOwner[AUTOMATION_STATE_KEY], stored, new Set()))
+                return false;
+            // Stop may publish during the last local owner read. Re-attest
+            // the independent priority and full canonical owner AFTER that
+            // await, and reject an emergency session Stop published in the
+            // intervening interval. No Send or navigation is authorized.
+            const admission = await chrome.storage.local.get([
+                AUTOMATION_STATE_KEY, AUTOMATION_STOP_KEY,
+                AUTOMATION_EPOCH_KEY, 'skipeonStopPriorityIntentV1'
+            ]);
+            const latestPriority = admission?.skipeonStopPriorityIntentV1;
+            if (latestPriority !== undefined && latestPriority !== null &&
+                (!latestPriority ||
+                 latestPriority.schema !== 'skipeon-stop-priority-intent-v1' ||
+                 !Number.isSafeInteger(latestPriority.recordedAt) ||
+                 typeof latestPriority.nonce !== 'string' ||
+                 !latestPriority.nonce))
+                return false;
+            if (!admission ||
+                admission[AUTOMATION_STOP_KEY] !== false ||
+                admission[AUTOMATION_EPOCH_KEY] !== state.runEpoch ||
+                (latestPriority?.nonce ?? null) !==
+                    (priorityMarker?.nonce ?? null) ||
+                !sameDurableBindingOwner(
+                    admission[AUTOMATION_STATE_KEY], stored, new Set()))
+                return false;
+            const finalSessionFence = await stopSession.get(stopFenceKey);
+            if (!exactNullStopFence(finalSessionFence) ||
+                !stillInvocationOwner() || !stillExactStorageOwner())
+                return false;
             let changed = false;
             if (stored.tabId && stored.tabId !== state.tabId) {
                 state.tabId = stored.tabId;
@@ -7543,7 +8521,7 @@ async function resolveTargetTab(state) {
                 lockedTabId = state.tabId || lockedTabId;
             }
             return changed;
-        } catch (_) {
+        } catch {
             return false;
         }
     };
@@ -7603,7 +8581,7 @@ async function resolveTargetTab(state) {
             if (!reconcileObservedChatTarget(state, tab.url)) return null;
             lockedTabId = tab.id;
             return tab;
-        } catch (_) {
+        } catch {
             return null;
         }
     };
@@ -7715,9 +8693,11 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
     const results = await withPageReadDeadline(chrome.scripting.executeScript({
         target: { tabId: tabId },
         func: (expected, failureCatalog, expansion) => {
+            /** @param {unknown} value */
             const normalize = (value) =>
                 String(value || '').replace(/\s+/g, ' ').trim();
 
+            /** @param {Element | null} element */
             const isVisible = (element) => {
                 if (!element) return false;
                 const style = window.getComputedStyle(element);
@@ -7730,8 +8710,10 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                 return rect.width > 0 && rect.height > 0;
             };
 
+            /** @param {string} role */
             const speakerLabel = (role) =>
                 role === 'user' ? 'You said:' : 'ChatGPT said:';
+            /** @param {Element | null} heading */
             const isSpeakerHeading = (heading) => Boolean(
                 heading && (!heading.closest || !heading.closest(
                     '.markdown, [data-testid="message-content"], ' +
@@ -7740,6 +8722,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                 ))
             );
 
+            /** @param {string} role */
             const speakerTurns = (role) => {
                 // Prefer semantic message roles; accessibility headings are
                 // localized and not guaranteed to exist in every layout.
@@ -7769,6 +8752,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                 return turns;
             };
 
+            /** @param {string} role */
             const turnVariants = (turn, role) => {
                 if (!turn) return [];
                 const prefix = speakerLabel(role);
@@ -7798,6 +8782,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                 return [...new Set(values)];
             };
 
+            /** @param {string} role @param {string | null | undefined} expectedNormalized */
             const bestTurnText = (turn, role, expectedNormalized) => {
                 const variants = turnVariants(turn, role);
                 if (expectedNormalized) {
@@ -7935,9 +8920,10 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                 ];
                 const nodes = specific.map(selector => {
                     try { return turn.querySelector(selector); }
-                    catch (_) { return null; }
-                }).filter(Boolean);
+                    catch { return null; }
+                }).filter((node) => node !== null);
                 nodes.push(turn);
+                /** @type {string[]} */
                 const exact = [];
                 for (const node of nodes) {
                     const explicit = node !== turn && node.getAttribute
@@ -8172,7 +9158,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                         code: match[0], text: match[1],
                         category: match[2], blocksSend: match[3] === true
                     } : null;
-                }).filter(Boolean)
+                }).filter((entry) => entry !== null)
                 // A transient ancillary toast must not hide an independent
                 // session, submission, or rate-limit fence behind it.
                 .sort((a, b) => Number(b.blocksSend) -
@@ -8450,7 +9436,7 @@ async function inspectConversation(tabId, expectedMessage, expansionRequest = nu
                             Number.isFinite(m.jsHeapSizeLimit) && m.usedJSHeapSize > 0 &&
                             m.jsHeapSizeLimit >= m.usedJSHeapSize
                             ? {usedBytes:m.usedJSHeapSize,limitBytes:m.jsHeapSizeLimit} : null;
-                    } catch (_) { return null; }
+                    } catch { return null; }
                 })(),
                 conversationHasTurns: userTurns.length > 0 || assistantTurns.length > 0,
                 href: location.href
@@ -8554,6 +9540,7 @@ function deferredIdleContinuationCandidate(state, snapshot, allowRepeated = fals
 // whitespace-normalized userTexts cannot establish original prompt bytes.
 // This pure verifier admits only an exact original string observed on that
 // turn; no normalized-equivalent text is promoted to positive evidence.
+/** @param {number} index */
 function exactRenderedUserTextMatches(snapshot, index, expected, receipt=null) {
     if (!snapshot || !Number.isSafeInteger(index) || index < 0 ||
         typeof expected !== 'string' || !expected) return false;
@@ -8586,6 +9573,7 @@ function exactRenderedUserTextMatches(snapshot, index, expected, receipt=null) {
 // prematurely discarded multiline submissions whose page/React DOM was
 // still hydrating. One durable click timestamp owns this conservative
 // budget across crashes; no expiry itself permits a second Send.
+/** @param {string} message */
 function latchedSendNegativeObservationBudgetMs(message) {
     const size = typeof message === 'string' ? message.length : 0;
     if (size <= 2048) return 60000;
@@ -8614,6 +9602,7 @@ function rolloverSafeReady(state) {
 // tab/window IDs and restore old conversation URLs. Never manufacture a
 // positive archived first-Send observation without a non-persistent exact
 // nonce that was written at the original physical Create, not at recovery.
+/** @param {string} nonce */
 function archivedTabSessionProofKey(nonce) {
     return typeof nonce === 'string' &&
         /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(nonce)
@@ -8653,13 +9642,14 @@ async function archivedTabSessionEvidence(item) {
             Number.isFinite(proof.createdAt) &&
             proof.createdAt >= proof.requestedAt &&
             proof.createdAt <= item.sourceTabAdoptedAt);
-    } catch (_) { return false; }
+    } catch { return false; }
 }
 
 // An existing durable newTabId is not a physical browser identity. A tab
 // number may be reused after Chrome restarts even when its URL/window match.
 // Bind a prepared Create only to the original volatile nonce and its exact
 // source intent, then let the ordinary physical/owner checks decide.
+/** @param {number} tabId */
 async function rolloverCreatedTabSessionEvidence(intent, tabId) {
     const key = intent && archivedTabSessionProofKey(
         intent.creationReceiptNonce);
@@ -8684,7 +9674,7 @@ async function rolloverCreatedTabSessionEvidence(intent, tabId) {
             Number.isFinite(proof.createdAt) &&
             proof.createdAt >= proof.requestedAt &&
             proof.createdAt <= Date.now());
-    } catch (_) { return false; }
+    } catch { return false; }
 }
 
 function archivedFirstSendReceiptProof(state, item) {
@@ -9052,14 +10042,14 @@ async function inspectOwnedArchivedUserTurn(state, item) {
                 normalizeChatTargetUrl(tab.url) === source &&
                 (!tab.pendingUrl ||
                     normalizeChatTargetUrl(tab.pendingUrl) === source));
-        } catch (_) { return false; }
+        } catch { return false; }
     };
     if (!await archivedTabSessionEvidence(item) ||
         !await physicalMatches()) return null;
     let first;
     try {
         first = await inspectConversation(item.sourceTabId, item.message);
-    } catch (_) { return null; }
+    } catch { return null; }
     const key = qualifyArchivedUserTurn(item, first);
     if (!key) return null;
     await sleep(1200);
@@ -9068,11 +10058,11 @@ async function inspectOwnedArchivedUserTurn(state, item) {
     let second;
     try {
         second = await inspectConversation(item.sourceTabId, item.message);
-    } catch (_) { return null; }
+    } catch { return null; }
     if (qualifyArchivedUserTurn(item, second) !== key) return null;
     let sourceMessageSha256;
     try { sourceMessageSha256 = await sha256OccurrenceMessage(item.message); }
-    catch (_) { return null; }
+    catch { return null; }
     if (!/^[a-f0-9]{64}$/.test(sourceMessageSha256)) return null;
     return {
         kind: 'EXACT_USER_TURN_OBSERVED_RESPONSE_UNVERIFIED',
@@ -9133,7 +10123,7 @@ async function inspectOwnedArchivedTerminalResponse(state, item, user) {
                 (!tab.pendingUrl ||
                     normalizeChatTargetUrl(tab.pendingUrl) ===
                         item.sourceObservedUrl));
-        } catch (_) { return false; }
+        } catch { return false; }
     };
     const query = {
         tabId: item.sourceTabId,
@@ -9147,7 +10137,7 @@ async function inspectOwnedArchivedTerminalResponse(state, item, user) {
         !await matchesPhysical()) return null;
     let first;
     try { first = await observeResponse(query); }
-    catch (_) { return null; }
+    catch { return null; }
     if (!qualifiesArchivedTerminalResponse(item, user, first))
         return null;
     // Post-response controls qualify a shorter independent quiet window;
@@ -9158,7 +10148,7 @@ async function inspectOwnedArchivedTerminalResponse(state, item, user) {
         !await matchesPhysical()) return null;
     let second;
     try { second = await observeResponse(query); }
-    catch (_) { return null; }
+    catch { return null; }
     if (!qualifiesArchivedTerminalResponse(item, user, second) ||
         first.ownedTurnKey !== second.ownedTurnKey ||
         first.signature !== second.signature) return null;
@@ -9180,7 +10170,7 @@ async function inspectOwnedArchivedTerminalResponse(state, item, user) {
         hash = Array.from(new Uint8Array(digest))
             .map((byte) => byte.toString(16).padStart(2, '0'))
             .join('');
-    } catch (_) {
+    } catch {
         // A transient WebCrypto fault is not response evidence, and
         // must not restart the controller or write a partial receipt.
         return null;
@@ -9326,11 +10316,11 @@ async function reconcileOwnedArchivedTabWithoutSending(state) {
     // Response inspection is strictly optional and non-authorizing.
     // An exception or worker crash after the first commit leaves the
     // user observation in durable storage for a new canonical owner.
-    let response = null;
+    let response;
     try {
         response = await inspectOwnedArchivedTerminalResponse(
             state, candidate, user);
-    } catch (_) {
+    } catch {
         return stillArchivedReceiptOwner() ? storedUser : false;
     }
     if (!stillArchivedReceiptOwner()) return false;
@@ -9402,7 +10392,7 @@ async function exactArchivedFirstSendMessageDigests(state, candidates) {
         if (matched.length !== 1) return false;
         let digest;
         try { digest = await sha256OccurrenceMessage(item.message); }
-        catch (_) { return false; }
+        catch { return false; }
         if (typeof digest !== 'string' ||
             !/^[a-f0-9]{64}$/.test(digest) ||
             matched[0].sourceMessageSha256 !== digest) return false;
@@ -9711,7 +10701,7 @@ async function quarantineUnreachableFirstSendsToSuccessor(state) {
             proof=await chrome.storage.local.get([
                 ...keys,'isRunning'
             ]);
-        } catch (_) {
+        } catch {
             if (writeRejection) throw writeRejection;
             return false;
         }
@@ -9817,6 +10807,7 @@ async function retainUnverifiedNewChatSafetyHold(state, force = false) {
 // conversation are retained, including unresolved submission evidence.
 // Missing physical tabs are confirmed only by the specific Chrome error and
 // two complete tab inventories. A generic API fault is never loss evidence.
+/** @param {number} tabId */
 async function independentlyConfirmClosedTab(tabId) {
     if (!Number.isInteger(tabId)) return false;
     const absent = async () => {
@@ -9833,7 +10824,7 @@ async function independentlyConfirmClosedTab(tabId) {
             const tabs = await withPageReadDeadline(chrome.tabs.query({}), 'physicalClosedTabInventory', 8000);
             return Array.isArray(tabs) &&
                 !tabs.some((tab) => tab && tab.id === tabId);
-        } catch (_) {
+        } catch {
             return false;
         }
     };
@@ -9847,6 +10838,7 @@ var productionHealthMonitor=null;
 function productionHeapRatio(m) {
     return m && Number.isFinite(m.usedBytes) && m.usedBytes>0 && Number.isFinite(m.limitBytes) && m.limitBytes>=m.usedBytes ? m.usedBytes/m.limitBytes:null;
 }
+/** @param {string | null | undefined} href */
 function productionHealthSourceMatches(state,href) {
     const a=normalizeChatTargetUrl(state.targetUrl),b=normalizeChatTargetUrl(href);
     return Boolean(a&&b&&(a===b||(a==='https://chatgpt.com/'&&/^https:\/\/chatgpt\.com\/(?:c\/[^/]+|uc\/[0-9a-fA-F-]{36})$/.test(b))));
@@ -9876,6 +10868,7 @@ function productionRendererHeartbeat() {
     const fullNotice=Array.from(document.querySelectorAll('main div, main p, main span, [role="alert"], [role="status"]')).some(n=>visible(n)&&!n.closest(excluded)&&!n.querySelector(excluded)&&warning.test(String(n.innerText||n.textContent||'').replace(/\s+/g,' ').trim()));
     return {href:location.href,busy,composerReady,fullNotice,signature:[assistants.length,text.length,hash>>>0,content?.querySelectorAll('img,video,canvas,svg').length||0].join(':'),heap:m?{usedBytes:m.usedJSHeapSize,limitBytes:m.jsHeapSizeLimit}:null};
 }
+/** @param {number} now */
 function productionHealthUpdate(h,sample,now,cfg=PRODUCTION_HEALTH_DEFAULTS) {
     if(sample.documentId&&h.documentId&&sample.documentId!==h.documentId) {
         h.highSince=null;h.criticalSince=null;h.progressAt=now;h.signature=null;h.completedUnderPressure=false;h.busy=false;
@@ -9893,6 +10886,7 @@ function productionHealthUpdate(h,sample,now,cfg=PRODUCTION_HEALTH_DEFAULTS) {
     if(h.busy===true&&sample.busy===false&&h.criticalSince!=null&&now-h.criticalSince>=cfg.criticalMs&&h.highSince!=null&&now-h.highSince>=cfg.highMs)h.completedUnderPressure=true;
     h.busy=sample.busy===true;h.lastGoodAt=now;
 }
+/** @param {number} now */
 function productionHealthDecision(h,now,cfg=PRODUCTION_HEALTH_DEFAULTS) {
     if(['CHROME_OOM','CHROME_CRASH','TAB_CLOSED'].includes(h.failureCode))return h.failureCode;
     if(h.failures>=cfg.heartbeatFailures&&h.criticalSince!=null&&h.highSince!=null&&h.lastGoodAt-h.criticalSince>=cfg.criticalMs&&h.lastGoodAt-h.highSince>=cfg.highMs&&now-h.progressAt>=cfg.inactivityMs)return 'CORROBORATED_RENDERER_FAILURE';
@@ -9926,6 +10920,7 @@ function productionResetRecovery(next) {
         // Archive only bounded, schema-shaped identity/provenance; raw prompt,
         // DOM text, user URL and opaque prior fields must never be retained.
         // Retired receipts never carry dispatch or replay authority.
+        /** @param {unknown} value */
         const validOccurrence=value=>typeof value==='string' &&
             /^[A-Za-z0-9_-]{1,72}\/[0-9]{1,14}\/[0-9]{1,14}$/.test(value)
                 ? value : null;
@@ -9949,8 +10944,10 @@ function productionResetRecovery(next) {
             'ERROR_CANDIDATE','DEFERRED_IDLE','FOREIGN_USER_TURN_WHILE_WAITING',
             'NEW_CHAT','LEGACY'
         ]);
+        /** @param {string} value */
         const validKind=value=>knownRetiredKinds.has(value)
             ? value : 'LEGACY_UNCLASSIFIED';
+        /** @param {unknown} value */
         const validRunEpoch=value=>typeof value==='string' &&
             (/^r[0-9]{0,12}$/.test(value) ||
              /^[0-9a-fA-F]{8}-[0-9a-fA-F-]{27,40}$/.test(value))
@@ -10034,7 +11031,7 @@ async function productionHealthCheckpoint(state,generation=null) {
         if(!active()||!tab||!Number.isInteger(tab.windowId))return false;
         let current;
         try{current=await readAutomationTabWithDeadline(state.tabId,'healthOwnerTab');}
-        catch(_){return false;}
+        catch{return false;}
         return Boolean(active()&&current&&current.id===state.tabId&&
             current.windowId===tab.windowId&&current.incognito!==true&&
             current.discarded!==true&&current.frozen!==true&&
@@ -10100,6 +11097,7 @@ async function productionFailureStillOwned(state,intent) {
         return Boolean(tab&&tab.id===p.tabId&&tab.windowId===p.windowId&&!tab.incognito&&!tab.discarded&&!tab.frozen&&normalizeChatTargetUrl(tab.url)===canonicalObserved&&(!tab.pendingUrl||normalizeChatTargetUrl(tab.pendingUrl)===canonicalObserved));
     }catch(error){return /No tab with id\b/i.test(String(error?.message||error))&&await independentlyConfirmClosedTab(intent.sourceTabId);}
 }
+/** @param {number | null | undefined} newTabId */
 async function productionRetireOldTab(state,intent,newTabId) {
     if(!['PRODUCTION_TAB_FAILURE','HIGH_RENDERER_MEMORY'].includes(intent.reason)||intent.sourceTabId===newTabId)return;
     try{
@@ -10136,7 +11134,7 @@ async function productionRetireOldTab(state,intent,newTabId) {
             bound?.runEpoch!==retirementEpoch||
             bound?.tabId!==newTabId)return;
         await chrome.tabs.remove(intent.sourceTabId);
-    }catch(_){}
+    }catch { /* Tab retirement is optional; a failure must not authorize a successor Send. */ }
 }
 async function stageConversationLengthRollover(state, reason = 'CONVERSATION_LENGTH_LIMIT') {
     if (!rolloverSafeReady(state) || !state.runEpoch || !['CONVERSATION_LENGTH_LIMIT','HIGH_RENDERER_MEMORY'].includes(reason)) return false;
@@ -10159,7 +11157,7 @@ async function stageConversationLengthRollover(state, reason = 'CONVERSATION_LEN
         readyWaitStartedAt: null
     };
     if (!stillRolloverOwner()) return false;
-    if (!await persistState(next, true) || next.status !== 'RUNNING') return false;
+    if (!await persistState(next, true, true) || next.status !== 'RUNNING') return false;
     // Stop, a successor Start, or another queue owner may supersede this write.
     if (!stillRolloverOwner()) return false;
     Object.assign(state, next);
@@ -10295,14 +11293,15 @@ function completedCycleRolloverProof(state, intent, prior, sequence) {
 // expose its old newtab URL while loading ChatGPT. Check the SAME Chrome
 // tab/window again, never issue another Create during this uncertainty.
 // No Send, no tab binding and no queued occurrence is changed here.
+/** @param {number} tabId @param {number} windowId */
 async function observeProductionLoadedRolloverRoot(tabId, windowId) {
     const root = 'https://chatgpt.com/';
     if (!Number.isInteger(tabId) || tabId < 0 ||
         !Number.isInteger(windowId) || windowId < 0) return null;
     for (let attempt = 0; attempt < 8; attempt += 1) {
-        let tab = null;
+        let tab;
         try { tab = await readAutomationTabWithDeadline(tabId,'rolloverRootPhysicalTab'); }
-        catch (_) { return null; }
+        catch { return null; }
         if (!tab || tab.id !== tabId || tab.windowId !== windowId ||
             tab.incognito === true) return null;
         const actual = normalizeChatTargetUrl(tab.url);
@@ -10333,7 +11332,7 @@ async function completeConversationLengthRollover(state) {
                     lock.mode !== 'exclusive') return false;
                 return completeConversationLengthRolloverWhileLocked(state);
             });
-    } catch (_) {
+    } catch {
         if (state && state.conversationRollover)
             state.rolloverDiagnostic = {kind:'ROLLOVER_WEB_LOCK_REQUEST_FAILED'};
         return false;
@@ -10433,7 +11432,7 @@ async function reconcileProductionMalformedOriginalHandoff(state, issue) {
         if (!stillExactHandoffOwner() || !tabValid(two) ||
             two.windowId !== one.windowId) return false;
         second = await inspectConversation(state.tabId, state.queue[0]);
-    } catch (_) {
+    } catch {
         return false;
     }
     if (!stillExactHandoffOwner() || !viewValid(second)) return false;
@@ -10595,7 +11594,7 @@ async function verifiedInlineLimitBeforePhysicalCreate(state,intent) {
             return stillOwner() && state.conversationRollover === intent &&
                 readyBusyTurnFingerprint(state.queue) === intent.queueSHA256 &&
                 sameTab(finalTab,firstTab);
-        } catch (_) { return false; }
+        } catch { return false; }
     }
 
     if (!state || !intent ||
@@ -10635,7 +11634,7 @@ async function verifiedInlineLimitBeforePhysicalCreate(state,intent) {
         if (!visible(second) || (intent.reason === 'HIGH_RENDERER_MEMORY' && first.observerDocumentId !== second.observerDocumentId)) return false;
         const finalTab=await readAutomationTabWithDeadline(intent.sourceTabId,'preCreatePhysicalOwner');
         return same(finalTab,firstTab);
-    } catch (_) { return false; }
+    } catch { return false; }
 }
 
 // QA263 distinct held-idle successor: the original uncertain Send is
@@ -10931,12 +11930,13 @@ async function adoptPreparedHeldIdleDistinctSuccessorWhileLocked(state,intent) {
             message:'Original uncertain Send held; next queued prompt bound to the independently verified new chat.'
         });
         return true;
-    } catch (_) {return false;}
+    } catch {return false;}
 }
 
 // One canonical, exact-owner transaction retires a contradicted rollover
 // intent. Never erase a successor's Stop, queue or physical-tab reservation
 // when a delayed notice check completes after another controller has won.
+/** @param {string} reason */
 async function retireUnconfirmedRolloverNoticeCanonicalOwner(state,reason) {
     if (!state || state.status !== 'RUNNING' ||
         !state.conversationRollover || typeof reason !== 'string' ||
@@ -10964,7 +11964,7 @@ async function persistOwnedRolloverTransition(state,next) {
         !state.conversationRollover) return false;
     const ownsExactRollover = rolloverExactOwnerFence(state);
     if (!ownsExactRollover()) return false;
-    if (!await persistState(next,true) || next.status!=='RUNNING')
+    if (!await persistState(next,true,true) || next.status!=='RUNNING')
         return false;
     if (!ownsExactRollover()) return false;
     Object.assign(state,next);
@@ -10982,26 +11982,31 @@ async function completeConversationLengthRolloverWhileLocked(state) {
         try {
             a=JSON.parse(left);
             b=JSON.parse(right);
-        } catch (_) {
+        } catch {
             return false;
         }
+        /** @param {unknown} x @param {unknown} y @returns {boolean} */
         const equal=(x,y)=>{
             if (x===y) return true;
             if (!x || !y || typeof x !== 'object' ||
                 typeof y !== 'object' ||
                 Array.isArray(x)!==Array.isArray(y)) return false;
             if (Array.isArray(x)) {
-                if (x.length!==y.length) return false;
-                for (let i=0;i<x.length;i++) {
-                    if (!equal(x[i],y[i])) return false;
+                const leftItems=/** @type {unknown[]} */ (x);
+                const rightItems=/** @type {unknown[]} */ (y);
+                if (leftItems.length!==rightItems.length) return false;
+                for (let i=0;i<leftItems.length;i++) {
+                    if (!equal(leftItems[i],rightItems[i])) return false;
                 }
                 return true;
             }
-            const keys=Object.keys(x);
-            if (keys.length!==Object.keys(y).length) return false;
+            const leftObject=/** @type {Record<string, unknown>} */ (x);
+            const rightObject=/** @type {Record<string, unknown>} */ (y);
+            const keys=Object.keys(leftObject);
+            if (keys.length!==Object.keys(rightObject).length) return false;
             for (const key of keys) {
-                if (!Object.prototype.hasOwnProperty.call(y,key) ||
-                    !equal(x[key],y[key])) return false;
+                if (!Object.prototype.hasOwnProperty.call(rightObject,key) ||
+                    !equal(leftObject[key],rightObject[key])) return false;
             }
             return true;
         };
@@ -11125,7 +12130,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                 return false;
             finalTab=await readAutomationTabWithDeadline(
                 intent.sourceTabId,'legacyUnsignedBusyRetire');
-        } catch (_) { return false; }
+        } catch { return false; }
         if (!stillUnsignedOwner() || !tabSafe(finalTab,firstTab))
             return false;
         const retired={
@@ -11264,7 +12269,9 @@ async function completeConversationLengthRolloverWhileLocked(state) {
             // still requires the normal durable epoch-fenced commit.
             if (rolloverUncommittedTab &&
                 rolloverUncommittedTab.key === candidateKey) {
-                if (!Number.isInteger(rolloverUncommittedTab.tabId) ||
+                if (typeof rolloverUncommittedTab.tabId!=='number' ||
+                    !Number.isInteger(rolloverUncommittedTab.tabId) ||
+                    typeof rolloverUncommittedTab.windowId!=='number' ||
                     !Number.isInteger(rolloverUncommittedTab.windowId) ||
                     rolloverUncommittedTab.windowId < 0 ||
                     rolloverUncommittedTab.incognito === true) {
@@ -11296,7 +12303,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                              pendingRoot)))) {
                         newTabId = candidateTab.id;
                     }
-                } catch (_) {}
+                } catch { /* Unverified physical tab identity is handled by the fail-closed branch below. */ }
                 if (!Number.isInteger(newTabId)) {
                     // An already-created tab is an uncertain physical side
                     // effect. Never clear this identity and Create again
@@ -11362,7 +12369,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                 if (Number.isInteger(intent.sourceTabId)) {
                     try {
                         original = await readAutomationTabWithDeadline(intent.sourceTabId,'rolloverPhysicalOwner');
-                    } catch (_) {
+                    } catch {
                         // The original user-owned draft tab may be closed.
                     }
                 }
@@ -11893,7 +12900,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                         let currentTab = null;
                         try {
                             currentTab = await readAutomationTabWithDeadline(intent.sourceTabId,'rolloverPhysicalOwner');
-                        } catch (_) {}
+                        } catch { /* The next owner check rejects an unreadable physical tab. */ }
                         if (!currentTab ||
                             !original ||
                             currentTab.id !== original.id ||
@@ -11956,7 +12963,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                     let sameTab = null;
                     try {
                         sameTab = await readAutomationTabWithDeadline(intent.sourceTabId,'rolloverPhysicalOwner');
-                    } catch (_) {}
+                    } catch { /* Unverified navigation fails the explicit same-destination check below. */ }
                     const sameDestination = sameTab &&
                         normalizeChatTargetUrl(
                             sameTab.url || sameTab.pendingUrl) ===
@@ -11985,7 +12992,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                                 tabOptions.windowId = oldTab.windowId;
                             }
                         }
-                    } catch (_) {
+                    } catch {
                         // The old tab may have been closed independently;
                         // never close it from the automation.
                     }
@@ -12045,10 +13052,42 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                     JSON.stringify(state.conversationRollover) === originalRolloverValue;
                 if (!stillExactRolloverReservationOwner() ||
                     !stillQueueDigestOwner()) return false;
-                if (!await persistState(held,true) || held.status !== 'RUNNING')
+                if (!await persistState(held,true,true) || held.status !== 'RUNNING')
                     return false;
                 if (!stillExactRolloverReservationOwner() ||
                     !stillQueueDigestOwner()) return false;
+                // The reservation write can complete after Manual Stop or a
+                // successor run commits on another browser context. Recheck
+                // both durable Stop stores AND the exact queued owner before
+                // any irreversible Chrome Create; never retry after an
+                // ambiguous reservation readback.
+                if (!await exactReadyPostwriteOwner(held,
+                        () => stillExactRolloverReservationOwner() &&
+                              stillQueueDigestOwner())) return false;
+                // A Stop can publish its priority marker after the last
+                // canonical read but before the independent session read.
+                // Observe both once more at this exact irreversible edge.
+                let finalStop, finalSession;
+                try {
+                    finalStop = await chrome.storage.local.get([
+                        AUTOMATION_STOP_KEY,'skipeonStopPriorityIntentV1',
+                        AUTOMATION_EPOCH_KEY
+                    ]);
+                    if (!stillExactRolloverReservationOwner() ||
+                        !stillQueueDigestOwner() ||
+                        finalStop[AUTOMATION_STOP_KEY] !== false ||
+                        !Object.hasOwn(finalStop,'skipeonStopPriorityIntentV1') ||
+                        finalStop.skipeonStopPriorityIntentV1 !== null ||
+                        finalStop[AUTOMATION_EPOCH_KEY] !== state.runEpoch)
+                        return false;
+                    finalSession = await chrome.storage.session.get(
+                        'skipeonStopRecoveryFenceV1');
+                } catch { return false; }
+                if (!stillExactRolloverReservationOwner() ||
+                    !stillQueueDigestOwner() || !finalSession ||
+                    !Object.hasOwn(finalSession,'skipeonStopRecoveryFenceV1') ||
+                    finalSession.skipeonStopRecoveryFenceV1 !== null)
+                    return false;
                 Object.assign(state,held);
                 Object.assign(intent,heldIntent);
                 if (!stillQueueDigestOwner()) return false;
@@ -12131,9 +13170,9 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                         ? intent.tabCreationPending.receiptNonce
                         : intent.creationReceiptNonce || null,
                     tabCreationPending:null,
-                    newWindowId: Number.isInteger(
-                        rolloverUncommittedTab &&
-                        rolloverUncommittedTab.windowId)
+                    newWindowId: rolloverUncommittedTab &&
+                        typeof rolloverUncommittedTab.windowId==='number' &&
+                        Number.isInteger(rolloverUncommittedTab.windowId)
                         ? rolloverUncommittedTab.windowId :
                         intent.newWindowId
                 }
@@ -12149,7 +13188,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                 state.conversationRollover === postCreateIntentRef &&
                 JSON.stringify(state.conversationRollover) === postCreateIntentValue;
             if (!stillExactPostCreateOwner()) return false;
-            if (!await persistState(pending, true) ||
+            if (!await persistState(pending, true, true) ||
                 pending.status !== 'RUNNING') return false;
             if (!stillExactPostCreateOwner()) return false;
             Object.assign(state, pending);
@@ -12211,7 +13250,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
             // one canonical owner predicate used for all rollover writes.
             const ownsMissingTabRetry = rolloverExactOwnerFence(state);
             if (!ownsMissingTabRetry()) return false;
-            if (!await persistState(retry, true) ||
+            if (!await persistState(retry, true, true) ||
                 retry.status !== 'RUNNING') return false;
             if (!ownsMissingTabRetry()) return false;
             Object.assign(state, retry);
@@ -12270,7 +13309,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
                 if(!Array.isArray(probe)||probe.length!==1||probe[0].frameId!==0||
                     probe[0].result?.composerReady!==true||probe[0].result?.busy!==false||
                     normalizeChatTargetUrl(probe[0].result?.href)!=='https://chatgpt.com/')return false;
-            }catch(_){return false;}
+            }catch{return false;}
         }
         if (state.heldIdleDistinctSuccessorOwner) {
             const heldOwner=state.heldIdleDistinctSuccessorOwner;
@@ -12323,7 +13362,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
         // changed queue or superseding rollover before publishing lockedTabId.
         const ownsFinalBoundTab = rolloverExactOwnerFence(state);
         if (!ownsFinalBoundTab()) return false;
-        if (!await persistState(next, true) ||
+        if (!await persistState(next, true, true) ||
             next.status !== 'RUNNING') return false;
         if (!ownsFinalBoundTab()) return false;
         Object.assign(state, next);
@@ -12343,7 +13382,7 @@ async function completeConversationLengthRolloverWhileLocked(state) {
             message: intent.reason==='PRODUCTION_ACK_TIMEOUT' ? 'Acknowledgement expired; original prompt not replayed, continuing in a fresh chat.' : intent.reason==='PRODUCTION_TAB_FAILURE' ? 'Failed chat replaced; queue resumed.' : intent.reason==='HIGH_RENDERER_MEMORY' ? 'Critical memory pressure after response completion; queue moved to a fresh chat.' : 'The old conversation is full. Queue moved to a new ChatGPT tab without closing the old one.'
         });
         return true;
-    } catch (error) {
+    } catch {
         // processQueue owns the single canonical recovery persistence.
         // No nested enterRecovery on the same predecessor/epoch.
         if (state && state.conversationRollover)
@@ -12503,6 +13542,51 @@ function readyObservationOwner(state) {
         !state.conversationRollover && (state.sendAttempt || 0)===0 &&
         rolloverSafeReady(state));
 }
+/**
+ * @param {{status?: string, runEpoch?: string} | null | undefined} next
+ * @param {() => boolean} stillOwned
+ * @returns {Promise<boolean>}
+ */
+async function exactReadyPostwriteOwner(next, stillOwned) {
+        // Equal absent/blank durable epochs are not evidence of a running
+        // owner. Reject malformed postimages before any Chrome read.
+        if (!next || next.status !== 'RUNNING' ||
+            typeof next.runEpoch !== 'string' || !next.runEpoch ||
+            next.runEpoch !== next.runEpoch.trim() ||
+            typeof stillOwned !== 'function') return false;
+        if (typeof chrome === 'undefined' || !chrome?.storage?.local?.get ||
+            !chrome?.storage?.session?.get || !stillOwned()) return false;
+        const keys=[AUTOMATION_STATE_KEY,AUTOMATION_EPOCH_KEY,
+            AUTOMATION_STOP_KEY,'skipeonStopPriorityIntentV1','isRunning'];
+        /** @param {{isRunning?: boolean, automationUserStop?: boolean, automationRunEpoch?: string, automationState?: {runEpoch?: string}, skipeonStopPriorityIntentV1?: unknown} | null | undefined} control */
+        const validLocal=control => Boolean(control &&
+            control.isRunning===true &&
+            control[AUTOMATION_STOP_KEY]===false &&
+            Object.hasOwn(control,'skipeonStopPriorityIntentV1') &&
+            control.skipeonStopPriorityIntentV1===null &&
+            control[AUTOMATION_EPOCH_KEY]===next.runEpoch &&
+            control[AUTOMATION_STATE_KEY]?.runEpoch===next.runEpoch &&
+            sameDurableSerializedOwners(
+                durableStateFingerprint(control[AUTOMATION_STATE_KEY],true),
+                durableStateFingerprint(next,true)) && stillOwned());
+        /** @param {{skipeonStopRecoveryFenceV1?: unknown} | null | undefined} record */
+        const validSession=record => Boolean(record &&
+            Object.hasOwn(record,'skipeonStopRecoveryFenceV1') &&
+            record.skipeonStopRecoveryFenceV1===null && stillOwned());
+        try {
+            for(let check=0;check<2;check++) {
+                if(!validLocal(await chrome.storage.local.get(keys)) ||
+                    !validSession(await chrome.storage.session.get(
+                        'skipeonStopRecoveryFenceV1'))) return false;
+            }
+            if (!validLocal(await chrome.storage.local.get(keys))) return false;
+            // Stop can arrive during the final asynchronous local-owner read;
+            // fail closed on the independently durable session Stop fence.
+            return validSession(await chrome.storage.session.get(
+                'skipeonStopRecoveryFenceV1'));
+        }catch{return false;}
+}
+
 async function recordBusyReadyObservation(state, snapshot) {
     if (!rolloverSafeReady(state) || !state.runEpoch ||
         !state.queue.length || (state.sendAttempt || 0) !== 0 ||
@@ -12597,9 +13681,18 @@ async function recordBusyReadyObservation(state, snapshot) {
         readyBusyFingerprint: readyBusyFingerprint(confirmed),
         readyBusyTurnFingerprint: readyBusyTurnFingerprint(confirmed)
     };
+    // The awaited physical-tab and DOM reads can outlive another local
+    // writer. Prove the COMPLETE canonical queue/epoch and independent
+    // session Stop before publishing a replacement READY receipt; the
+    // postwrite guard alone cannot detect an overwritten successor tail.
+    if (!stillOwned() ||
+        !await exactReadyPostwriteOwner(state, stillOwned)) return null;
     if (!stillOwned() || !await persistState(next, true) || !stillOwned() ||
         next.status !== 'RUNNING')
         return false;
+    // An independently published Stop or newer run can invalidate the
+    // just-persisted busy READY handoff before in-memory adoption.
+    if (!await exactReadyPostwriteOwner(next, stillOwned)) return null;
     Object.assign(state, next);
     return true;
 }
@@ -12654,8 +13747,22 @@ async function recordUnstableReadyAssistantObservation(state, first) {
         readyStableSignature: null,
         readyStableSince: null
     };
+    // Physical-tab and DOM observations can outlive a newer durable queue
+    // writer without changing this controller snapshot. A postwrite owner
+    // proof cannot detect an overwritten successor tail; verify the full
+    // canonical owner and independent session Stop BEFORE persistence too.
+    if (!stillOwned() ||
+        !await exactReadyPostwriteOwner(state, stillOwned)) return null;
     if (!stillOwned() || !await persistState(next, true) ||
         !stillOwned() || next.status !== 'RUNNING') return false;
+    // Stop can be written independently while a READY observation persists.
+    // The in-memory owner fence alone does not see that new Stop or successor
+    // Start. Re-adopt a refreshed READY receipt only after both physical Stop
+    // stores and the complete newly committed canonical state agree twice.
+    // Shared exact postwrite READY proof covers both busy and unstable observations.
+    if (!await exactReadyPostwriteOwner(next, stillOwned)) return null;
+    // Distinguish a revoked durable writer from an ordinary ineligible
+    // observation: READY must abort instead of spinning on stale storage.
     Object.assign(state, next);
     return true;
 }
@@ -12698,6 +13805,9 @@ async function waitForSafeSubmissionWindow(state) {
         const initialWindow = {...state, readyWaitStartedAt: observationStartedAt};
         if (!stillReadyOwner() || !await persistState(initialWindow, true) || !stillReadyOwner() ||
             initialWindow.status !== 'RUNNING') return null;
+        // The initial READY clock must never outlive a durable Stop or a
+        // successor run published during the same asynchronous write.
+        if (!await exactReadyPostwriteOwner(initialWindow, stillReadyOwner)) return null;
         Object.assign(state, initialWindow);
     }
     let stableSince = Number.isFinite(state.readyStableSince) &&
@@ -12711,6 +13821,9 @@ async function waitForSafeSubmissionWindow(state) {
         const next = {...state, ...updates};
         if (!stillReadyOwner() || !await persistState(next, true) || !stillReadyOwner() || next.status !== 'RUNNING')
             return false;
+        // An external Stop or successor Start can follow the canonical write.
+        // Never publish a READY receipt from a revoked durable owner.
+        if (!await exactReadyPostwriteOwner(next, stillReadyOwner)) return false;
         Object.assign(state, next);
         return true;
     };
@@ -12731,7 +13844,7 @@ async function waitForSafeSubmissionWindow(state) {
         try {
             snapshot = await inspectConversation(state.tabId, state.queue[0]);
             if (!stillReadyOwner()) return null;
-        } catch (error) {
+        } catch {
             if (!await publishObservation({recoveryReason:
                 'Cannot inspect ChatGPT before submission; retrying safely.'})) return null;
             await sleep(1000);
@@ -12821,9 +13934,9 @@ async function waitForSafeSubmissionWindow(state) {
             // without overwriting it with a generic ACTIVE_STALL receipt
             // or writing an unchanged READY window on every DOM poll.
             const priorBusyObservation = state.lastPreSubmissionOutcome;
-            if (await recordBusyReadyObservation(state, snapshot)) {
-                return {kind: 'PRE_SEND_OBSERVATION_PENDING'};
-            }
+            const busyObservation = await recordBusyReadyObservation(state,snapshot);
+            if (busyObservation === null) return null; // revoked durable owner
+            if (busyObservation) return {kind:'PRE_SEND_OBSERVATION_PENDING'};
             if (identicalPriorBusySnapshot && priorBusyObservation &&
                 ['PRE_SUBMISSION_UNCHANGED_GENERATION',
                  'PRE_SUBMISSION_CONTINUOUS_GENERATION'].includes(
@@ -12881,6 +13994,11 @@ async function waitForSafeSubmissionWindow(state) {
             clearRecovery(newChat);
             if (!stillReadyOwner() || !await persistState(newChat, true) || !stillReadyOwner() ||
                 newChat.status !== 'RUNNING') return null;
+            // The empty-chat READY path also admits future physical Sends.
+            // Never adopt this state after Stop, priority Stop, a session
+            // emergency fence, or a successor changes the durable owner.
+            if (!await exactReadyPostwriteOwner(newChat, stillReadyOwner))
+                return null;
             Object.assign(state, newChat);
             return { snapshot: snapshot, kind: 'NEW_CHAT', signature: 'NEW_CHAT' };
         }
@@ -12930,6 +14048,8 @@ async function waitForSafeSubmissionWindow(state) {
                     };
                     if (!stillReadyOwner() || !await persistState(next, true) || !stillReadyOwner() ||
                         next.status !== 'RUNNING') return null;
+                    // A durable Stop or successor may revoke this READY admission after persistence.
+                    if (!await exactReadyPostwriteOwner(next, stillReadyOwner)) return null;
                     Object.assign(state, next);
                     return {
                         snapshot: finalSnapshot,
@@ -12997,6 +14117,8 @@ async function waitForSafeSubmissionWindow(state) {
                         };
                         if (!stillReadyOwner() || !await persistState(next, true) || !stillReadyOwner() ||
                             next.status !== 'RUNNING') return null;
+                        // A durable Stop or successor may revoke this READY admission after persistence.
+                        if (!await exactReadyPostwriteOwner(next, stillReadyOwner)) return null;
                         Object.assign(state, next);
                         return {kind: 'PRE_SEND_OBSERVATION_PENDING'};
                     }
@@ -13033,9 +14155,11 @@ async function waitForSafeSubmissionWindow(state) {
             : (snapshot.latestAssistantPostResponseAction ? 15000 : 60000);
 
         if (signature !== lastSignature) {
-            if (!errorTerminal && lastSignature &&
-                await recordUnstableReadyAssistantObservation(state, snapshot)) {
-                return {kind: 'PRE_SEND_OBSERVATION_PENDING'};
+            if (!errorTerminal && lastSignature) {
+                const result=await recordUnstableReadyAssistantObservation(
+                    state,snapshot);
+                if (result===null) return null; // independently revoked owner
+                if (result) return {kind:'PRE_SEND_OBSERVATION_PENDING'};
             }
             // A changing error card can never satisfy the ordinary
             // stable-error gate. After the bounded READY deadline, move
@@ -13078,6 +14202,8 @@ async function waitForSafeSubmissionWindow(state) {
                     };
                     if (!stillReadyOwner() || !await persistState(next, true) || !stillReadyOwner() ||
                         next.status !== 'RUNNING') return null;
+                    // A durable Stop or successor may revoke this READY admission after persistence.
+                    if (!await exactReadyPostwriteOwner(next, stillReadyOwner)) return null;
                     Object.assign(state, next);
                     return {kind: 'PRE_SEND_OBSERVATION_PENDING'};
                 }
@@ -13167,6 +14293,8 @@ async function waitForSafeSubmissionWindow(state) {
                 clearRecovery(acceptedWindow);
                 if (!stillReadyOwner() || !await persistState(acceptedWindow, true) || !stillReadyOwner() ||
                     acceptedWindow.status !== 'RUNNING') return null;
+                // A durable Stop or successor may revoke this READY admission after persistence.
+                if (!await exactReadyPostwriteOwner(acceptedWindow, stillReadyOwner)) return null;
                 Object.assign(state, acceptedWindow);
                 return {
                     snapshot: finalSnapshot,
@@ -13176,9 +14304,11 @@ async function waitForSafeSubmissionWindow(state) {
                 };
             }
 
-            if (!errorTerminal && finalSignature !== signature &&
-                await recordUnstableReadyAssistantObservation(state, finalSnapshot)) {
-                return {kind: 'PRE_SEND_OBSERVATION_PENDING'};
+            if (!errorTerminal && finalSignature !== signature) {
+                const result=await recordUnstableReadyAssistantObservation(
+                    state,finalSnapshot);
+                if (result===null) return null; // never spin on revoked owner
+                if (result) return {kind:'PRE_SEND_OBSERVATION_PENDING'};
             }
             stableSince = null;
             lastSignature = null;
@@ -13189,6 +14319,8 @@ async function waitForSafeSubmissionWindow(state) {
             };
             if (!stillReadyOwner() || !await persistState(clearedWindow, true) || !stillReadyOwner() ||
                 clearedWindow.status !== 'RUNNING') return null;
+            // A durable Stop or successor may revoke this READY admission after persistence.
+            if (!await exactReadyPostwriteOwner(clearedWindow, stillReadyOwner)) return null;
             Object.assign(state, clearedWindow);
         }
 
@@ -13274,7 +14406,7 @@ async function establishSubmissionBaseline(state, safeWindow) {
     next.readyBusyFingerprint = null;
     clearRecovery(next);
     if (!stillBaselineOwner()) return false;
-    const committed = await persistState(next, true);
+    const committed = await persistState(next, true, true);
     if (!committed || next.status !== 'RUNNING') {
         if (!stillBaselineOwner()) return false;
         // Diagnostic is nonauthorizing: never change the canonical run or
@@ -13320,13 +14452,14 @@ function adoptSubmissionIdentityBaseline(state, snapshot) {
 // literal Markdown hyperlink. This is NOT whitespace normalization or a
 // general-purpose Markdown parser: only this full-string, evidenced,
 // deterministic native display transform is admitted after a durable Send.
+/** @param {string} expected @param {string} rendered */
 function exactSignedInMarkdownLinkRender(expected, rendered) {
     if (typeof expected !== 'string' || typeof rendered !== 'string' ||
         expected.length < 1 || expected.length > 100000 ||
         rendered.length <= expected.length || rendered.length > 130000) return false;
     let seen = 0;
     const result = expected.replace(
-        /\[([^\[\]\r\n]{1,256})\]\((https?:\/\/[^\s()[\]<>]{1,2048})\)/g,
+        /\[([^[\]\r\n]{1,256})\]\((https?:\/\/[^\s()[\]<>]{1,2048})\)/g,
         (_, label, url) => {
             seen += 1;
             return '[' + label + ']\\([' + url + '](' + url + '))';
@@ -13342,7 +14475,7 @@ function exactSignedInMarkdownLinkRender(expected, rendered) {
     const originalLines = expected.split('\n');
     let inlineEscapes = 0;
     const escaped = result.split('\n').map((line, index) => {
-        if (!/\[[^\[\]\r\n]{1,256}\]\(https?:\/\/[^\s()[\]<>]{1,2048}\)/.test(
+        if (!/\[[^[\]\r\n]{1,256}\]\(https?:\/\/[^\s()[\]<>]{1,2048}\)/.test(
             originalLines[index] || '')) return line;
         return line
             .replace(/\*\*([^*\r\n]{1,256})\*\*/g, (_, inner) => {
@@ -13364,6 +14497,7 @@ function exactSignedInMarkdownLinkRender(expected, rendered) {
 // A substituted visible string is never evidence before physical dispatch.
 // The separately verified original composer, stable new identity, original
 // named conversation, and latched occurrence must all remain bound.
+/** @param {number} index @param {boolean} heldBound */
 function attributableRenderedMarkdownUserTurn(state, snapshot, index, key, heldBound) {
     if (heldBound !== true || !state || !snapshot ||
         !state.preSendStage ||
@@ -13413,6 +14547,7 @@ function findSubmissionEvidence(state, snapshot, allowExpansion = false) {
         /^https:\/\/chatgpt\.com\/(?:c\/[^/?#]+|uc\/[0-9a-fA-F-]{36})$/.test(state.targetUrl) &&
         snapshot.href === state.targetUrl &&
         Array.isArray(state.queue) && state.queue[0] === state.currentMessage;
+    /** @param {unknown} key @param {number} index */
     const expansionEvidence = (key, index, proofKind) =>
         allowExpansion === true && heldBound &&
         index === keys.length - 1 && key === snapshot.latestUserTurnKey &&
@@ -13623,6 +14758,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
         func: async (msg, baselineUserCount, baselineUserTurnKeys, baselineMaxUserTurnOrdinal, forceEditorResync, expectedRunEpoch, expectedTargetUrl, failureCatalog, selfRepairTaskId, selfRepairTabId, prepareOnly, verifiedOnly, receiptTabId, receiptIntentAt, receiptToken) => {
             let nativeCallEntered=false;
             let nativeBoundaryPublished=false;
+            /** @param {string} kind */
             const publishNativeBoundary=(kind,method=null,nativeAt=null,preparedDigest=null)=>{
                 if (nativeBoundaryPublished || prepareOnly || !verifiedOnly || selfRepairTaskId ||
                     !receiptToken || !Number.isSafeInteger(receiptTabId) ||
@@ -13642,7 +14778,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                             epoch:expectedRunEpoch,tabId:receiptTabId,target:expectedTargetUrl,
                             token:receiptToken,intentAt:receiptIntentAt,observedAt,nativeAt,
                             digest,kind,method}}).catch(()=>{});
-                    } catch (_) { /* missing diagnostic evidence proves nothing */ }
+                    } catch { /* missing diagnostic evidence proves nothing */ }
                 };
                 if(typeof preparedDigest==='string' && /^[a-f0-9]{64}$/.test(preparedDigest)) {
                     publish(preparedDigest);
@@ -13651,16 +14787,18 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         try {
                             const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(msg));
                             publish(Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join(''));
-                        } catch (_) { /* missing diagnostic evidence proves nothing */ }
+                        } catch { /* missing diagnostic evidence proves nothing */ }
                     })();
                 }
             };
             const executeOccurrence=async()=>{
+            /** @param {number} ms */
             const pause = (ms) =>
                 new Promise((resolve) => setTimeout(resolve, ms));
             // The observer marks only completed page actions. Missing
             // milestones remain NOT OBSERVED in the exported turn file.
             const diagnosticStages = [];
+            /** @param {unknown} value */
             const normalize = (value) =>
                 String(value || '').replace(/\s+/g, ' ').trim();
 
@@ -13668,11 +14806,12 @@ async function clickOrConfirmSubmission(state, options = {}) {
                 try {
                     const live = new URL(location.href);
                     const expected = new URL(expectedTargetUrl);
+                    /** @param {URL} url */
                     const path = (url) => url.pathname.replace(/\/+$/, '') || '/';
                     return live.origin === 'https://chatgpt.com' &&
                         expected.origin === 'https://chatgpt.com' &&
                         path(live) === path(expected);
-                } catch (_) {
+                } catch {
                     return false;
                 }
             };
@@ -13683,6 +14822,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                 };
             }
 
+            /** @param {Element | null} element */
             const isVisible = (element) => {
                 if (!element) return false;
                 const style = window.getComputedStyle(element);
@@ -13759,9 +14899,10 @@ async function clickOrConfirmSubmission(state, options = {}) {
                 ];
                 const nodes = selectors.map(selector => {
                     try { return turn.querySelector(selector); }
-                    catch (_) { return null; }
-                }).filter(Boolean);
+                    catch { return null; }
+                }).filter((node) => node !== null);
                 nodes.push(turn);
+                /** @type {string[]} */
                 const values = [];
                 for (const node of nodes) {
                     const explicit = node !== turn && node.getAttribute
@@ -13893,6 +15034,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         const selection = window.getSelection();
                         const range = document.createRange();
                         range.selectNodeContents(input);
+                        if (!selection) return false;
                         selection.removeAllRanges();
                         selection.addRange(range);
                         const chunks = value.match(/[\s\S]{1,2048}/g) || [''];
@@ -13910,7 +15052,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                                     input.isConnected === false) return false;
                             }
                         }
-                    } catch (_) {
+                    } catch {
                         return false;
                     }
                 }
@@ -13921,7 +15063,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         inputType: 'insertText',
                         data: value.length <= 2048 ? value : null
                     }));
-                } catch (_) {
+                } catch {
                     input.dispatchEvent(
                         new Event('input', { bubbles: true })
                     );
@@ -14011,7 +15153,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         code: match[0], text: match[1],
                         category: match[2], blocksSend: match[3] === true
                     } : null;
-                }).filter(Boolean)
+                }).filter((entry) => entry !== null)
                 // A transient ancillary toast must not hide an independent
                 // session, submission, or rate-limit fence behind it.
                 .sort((a, b) => Number(b.blocksSend) -
@@ -14134,11 +15276,6 @@ async function clickOrConfirmSubmission(state, options = {}) {
                 return editor.innerText;
             };
             const expected = msg;
-            const baselineKeys = new Set(
-                Array.isArray(baselineUserTurnKeys)
-                    ? baselineUserTurnKeys.filter(Boolean)
-                    : []
-            );
             const observeSubmittedTurn = (allowMeasuredRenderLoss=false) => {
                 // Match the exact indexed baseline instead of scanning any
                 // previously unseen same-text turn. Identical historical
@@ -14161,6 +15298,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                 if (keys.length && identity.key &&
                     keys.includes(identity.key)) return null;
                 if (Number.isSafeInteger(baselineMaxUserTurnOrdinal) &&
+                    typeof identity.ordinal === 'number' &&
                     Number.isSafeInteger(identity.ordinal) &&
                     identity.ordinal<=baselineMaxUserTurnOrdinal)
                     return null;
@@ -14414,7 +15552,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
             // Compute the prompt digest before the final canonical Stop/epoch
             // read. No raw prompt is retained in the observation receipt.
             let receiptPromptDigest=null;
-            let receiptScopeVerified=false;
+            let receiptScopeVerified;
             let receiptRenderDigest=null;
             if (verifiedOnly && !selfRepairTaskId &&
                 Number.isSafeInteger(receiptTabId) && Number.isFinite(receiptIntentAt) &&
@@ -14426,7 +15564,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         const render=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(msg.slice(0,-1)));
                         receiptRenderDigest=Array.from(new Uint8Array(render),x=>x.toString(16).padStart(2,'0')).join('');
                     }
-                } catch (_) { /* ordinary anchored path remains available */ }
+                } catch { /* ordinary anchored path remains available */ }
             }
             // A durable user Stop can be requested while this asynchronous
             // injected routine is waiting for ChatGPT's Send control.
@@ -14438,8 +15576,35 @@ async function clickOrConfirmSubmission(state, options = {}) {
                     'skipeonSelfRemediationTaskV1',
                     'automationState'
                 ]);
-                const maintenance = control.skipeonSelfRemediationTaskV1;
-                const canonical = control.automationState;
+                // Runtime values remain untrusted Chrome storage; every
+                // dispatch-authorization predicate below still validates
+                // ownership, epoch, queue, Stop, and physical Send intent.
+                /**
+                 * @typedef {{
+                 *   id?: string, tabId?: number, phase?: string,
+                 *   packet?: {incidentCode: string}
+                 * }} StoredPreclickMaintenance
+                 * @typedef {{
+                 *   runEpoch?: string, tabId?: number, targetUrl?: string,
+                 *   status?: string, phase?: string,
+                 *   submissionClickLatchedAt?: number | null,
+                 *   dispatchObservationToken?: string | null,
+                 *   dispatchObservationIntentAt?: number | null,
+                 *   currentMessage?: string | null, queue?: string[],
+                 *   userCountBefore?: number, userTurnKeysBefore?: string[],
+                 *   safetyHold?: {kind: string, runEpoch: string} | null,
+                 *   preSendStage?: {runEpoch: string, sourceTabId: number, kind: string} | null,
+                 *   preClickFailureWitness?: {count: number, kind: string} | null,
+                 *   sendAttempt?: number, conversationRollover?: unknown,
+                 *   rolloverDiagnostic?: {kind: string} | null
+                 * }} StoredPreclickCanonical
+                 */
+                const maintenance =
+                    /** @type {StoredPreclickMaintenance | null} */
+                    (control.skipeonSelfRemediationTaskV1);
+                const canonical =
+                    /** @type {StoredPreclickCanonical | null} */
+                    (control.automationState);
                 receiptScopeVerified=Boolean(receiptPromptDigest && canonical &&
                     control.automationUserStop!==true && control.automationRunEpoch===expectedRunEpoch &&
                     canonical.runEpoch===expectedRunEpoch && canonical.tabId===receiptTabId &&
@@ -14512,6 +15677,9 @@ async function clickOrConfirmSubmission(state, options = {}) {
                       maintenance.tabId !== selfRepairTabId ||
                       maintenance.phase !== 'SEND_RESERVED' ||
                       !maintenance.packet ||
+                      // Null canonical ownership already implies no safe
+                      // rollover; make the fail-closed check explicit.
+                      !canonical ||
                       !quietRollover ||
                       !(quietPreclick ||
                         (maintenance.packet.incidentCode === 'UNOBTAINABLE_FIRST_SEND_PROOF'
@@ -14526,7 +15694,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         reason: 'User stop acknowledged before submission.'
                     };
                 }
-            } catch (error) {
+            } catch {
                 return {
                     submitted: false,
                     uncertain: true,
@@ -14610,7 +15778,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         taskId:selfRepairTaskId,tabId:selfRepairTabId
                     });
                     attested=Boolean(proof && proof.ok === true);
-                } catch (_) {}
+                } catch { /* Absent maintenance provenance is rejected by the fail-closed attestation check. */ }
                 if (!attested || !matchesLockedTarget()) {
                     return {
                         submitted:false,clicked:false,uncertain:true,
@@ -14659,7 +15827,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                             task?.id===selfRepairTaskId &&
                             task.phase==='SEND_RESERVED' &&
                             task.tabId===selfRepairTabId;
-                    } catch (_) {return false;}
+                    } catch {return false;}
                 };
                 if (!await pageStopStillClear() || !matchesLockedTarget()) {
                     return {submitted:false,clicked:false,uncertain:true,
@@ -14690,10 +15858,12 @@ async function clickOrConfirmSubmission(state, options = {}) {
             // Only a stable exact appended turn seen after this native dispatch
             // can populate it. A later remount alone cannot establish delivery.
             let dispatchReceipt = null;
+            /** @type {MutationObserver | null} */
             let dispatchObserver = null;
             let dispatchSucceeded = false;
             const ackScope={epoch:expectedRunEpoch,tabId:receiptTabId,target:expectedTargetUrl,token:receiptToken,intentAt:receiptIntentAt};
-            const noteAck=code=>{try{void chrome.runtime.sendMessage({action:'recordAckPathDiagnostic',scope:ackScope,code}).catch(()=>{});}catch(_){}};
+            /** @param {string} code */
+            const noteAck=code=>{try{void chrome.runtime.sendMessage({action:'recordAckPathDiagnostic',scope:ackScope,code}).catch(()=>{});}catch { /* ACK diagnostics are best-effort; they never authorize dispatch or mutate receipt state. */ }};
             const publishAckWitness=async record=>{
                 // Retry only receipt transport/storage; never invoke Send again.
                 for(let attempt=0;attempt<2;attempt++) {
@@ -14703,7 +15873,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                     let timeout;
                     try{result=await Promise.race([chrome.runtime.sendMessage({action:'storeDispatchEvidence',receipt:record}),
                         new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('Receipt transport deadline')),1500);})]);}
-                    catch(_){noteAck('ACK_PUBLICATION_TRANSPORT_FAILED');}
+                    catch{noteAck('ACK_PUBLICATION_TRANSPORT_FAILED');}
                     finally{if(timeout!==undefined)clearTimeout(timeout);}
                     if(result?.ok===true){noteAck('ACK_PUBLICATION_ACCEPTED');return;}
                     if(result && result.reason!=='ACK_STORAGE_UNAVAILABLE' && result.reason!=='ACK_PERSISTENCE_READBACK_FAILED'){
@@ -14787,7 +15957,7 @@ async function clickOrConfirmSubmission(state, options = {}) {
                         dispatchObserver?.disconnect();
                         if(dispatchReceipt && !dispatchReceipt.witness)noteAck('OBSERVER_WINDOW_EXPIRED_NO_WITNESS');
                     },20100);
-                } catch (_) {
+                } catch {
                     dispatchObserver?.disconnect();
                     dispatchReceipt=null;
                     noteAck('OBSERVER_ATTACH_FAILED');
@@ -14860,10 +16030,10 @@ async function clickOrConfirmSubmission(state, options = {}) {
                     };
                 }
                 dispatchSucceeded=true;
-                try { captureDispatchTurn(); } catch (_) { /* ordinary confirmation remains */ }
+                try { captureDispatchTurn(); } catch { /* ordinary confirmation remains */ }
                 diagnosticStages.push('CLICK_INVOKED');
                 diagnosticStages.push('SEND_DISPATCHED');
-            } catch (error) {
+            } catch {
                 publishNativeBoundary('NATIVE_CALL_THROWN',useNativeFormSubmit?'FORM_REQUEST_SUBMIT':'SEND_BUTTON_CLICK',clickedAt,receiptPromptDigest);
                 return {
                     submitted: false,
@@ -15112,7 +16282,7 @@ async function enrollActiveContinuousCycle(state) {
             proof = await chrome.storage.local.get([
                 AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY
             ]);
-        } catch (_) {
+        } catch {
             if (writeRejection) throw writeRejection;
             return null;
         }
@@ -15237,6 +16407,7 @@ function terminalOutcomeMatchesOccurrence(state, outcome, expectedKind = 'RESPON
 // another raw copy of the user's message. WebCrypto runs in the same MV3
 // service worker as the canonical controller. Hash failures retain the
 // original in-flight occurrence rather than inferring successful processing.
+/** @param {string} message */
 async function sha256OccurrenceMessage(message) {
     if (typeof message !== 'string') return null;
     const bytes = new TextEncoder().encode(message);
@@ -15817,13 +16988,8 @@ async function commitNextQueuedOccurrence(state, deferred = null) {
     }
 
     if (!stillOccurrenceOwner()) return false;
-    let committed;
-    try {
-        committed = await persistState(next, true);
-    } catch (error) {
-        // Original queue and its click evidence remain unmodified.
-        throw error;
-    }
+    // A rejected storage write propagates; original click evidence is untouched.
+    const committed = await persistState(next, true, true);
     if (!committed || next.status !== 'RUNNING') {
         // An obsolete writer cannot Stop a successor controller.
         if (stillOccurrenceOwner()) state.status = 'STOPPED';
@@ -15931,6 +17097,15 @@ function recoveryOwnerFence(state) {
         repeatItems=Array.isArray(repeatRef)?repeatRef.slice():repeatRef,
         sourceItems=Array.isArray(sourceRef)?sourceRef.slice():sourceRef,
         cycleCount=state.cyclesCompleted,repeatMode=state.repeatContinuously,
+        // Exact prior physical Send/turn baseline: a competing owner may
+        // change these without touching queue, tab, click latch or epoch.
+        priorUserCount=state.userCountBefore,
+        priorUserKeysRef=state.userTurnKeysBefore,
+        priorUserKeys=Array.isArray(state.userTurnKeysBefore)
+            ? state.userTurnKeysBefore.slice() : state.userTurnKeysBefore,
+        priorMaxUserOrdinal=state.maxUserTurnOrdinalBefore,
+        priorDispatchToken=state.dispatchObservationToken,
+        priorDispatchAt=state.dispatchObservationIntentAt,
         // Hold release and other durable writers must also stay bound to
         // the exact archived evidence and safety-hold admission generation.
         holdRef=state.safetyHold,unresolvedRef=state.unresolvedSubmissions,
@@ -16057,6 +17232,12 @@ function recoveryOwnerFence(state) {
         state.targetUrl===targetUrl&&
         state.currentMessage===currentMessage&&
         state.phase===phase&&state.submissionClickLatchedAt===click&&
+        state.userCountBefore===priorUserCount&&
+        state.userTurnKeysBefore===priorUserKeysRef&&
+        sameCanonicalPromptArray(state.userTurnKeysBefore,priorUserKeys)&&
+        state.maxUserTurnOrdinalBefore===priorMaxUserOrdinal&&
+        state.dispatchObservationToken===priorDispatchToken&&
+        state.dispatchObservationIntentAt===priorDispatchAt&&
         state.sendAttempt===attempt&&state.tabId===tab);
 }
 
@@ -16123,7 +17304,7 @@ async function commitPreparedSubmissionIntent(state, preparation) {
         recordDevelopmentPageTrace(candidate,preparation);
     if (typeof recordDevelopmentTurnEvent==='function')
         recordDevelopmentTurnEvent(candidate,'SEND_INTENT','OPEN');
-    const committed=await persistState(candidate,true);
+    const committed=await persistState(candidate,true,true);
     if (!committed || candidate.status!=='RUNNING') {
         if(stillPreparedIntentOwner())state.status='STOPPED';
         return false;
@@ -16170,7 +17351,7 @@ async function commitSubmissionIntent(state) {
     if (typeof recordDevelopmentTurnEvent === 'function')
         recordDevelopmentTurnEvent(candidate, 'SEND_INTENT', 'OPEN');
     if (!stillIntentOwner()) return false;
-    const committed = await persistState(candidate, true);
+    const committed = await persistState(candidate, true, true);
     if (!committed || candidate.status !== 'RUNNING') {
         if (stillIntentOwner()) state.status = 'STOPPED';
         return false;
@@ -16271,7 +17452,7 @@ async function commitSubmissionAcknowledgment(state, evidence) {
             evidence.metrics || null);
     }
     if (!ownsAcknowledgement()) return false;
-    const committed = await persistState(next, true);
+    const committed = await persistState(next, true, true);
     if (!committed || next.status !== 'RUNNING') {
         // A rejected durability write may only stop its own occurrence.
         // A successor's Stop, queue, or epoch cannot be overwritten.
@@ -16279,7 +17460,8 @@ async function commitSubmissionAcknowledgment(state, evidence) {
         return false;
     }
     // A Stop or new owner may have won while the durability write awaited.
-    if (!ownsAcknowledgement()) return false;
+    if (!ownsAcknowledgement() ||
+        !await exactReadyPostwriteOwner(next, ownsAcknowledgement)) return false;
     Object.assign(state, next);
     return true;
 }
@@ -16347,7 +17529,7 @@ async function commitPreSendObservation(state, result) {
             classifyDevelopmentRecoveryIssue(candidate.recoveryReason),
             'UNRESOLVED',result && result.metrics || null);
     if (!stillPreSendOwner()) return false;
-    if (!await persistState(candidate,true) ||
+    if (!await persistState(candidate,true,true) ||
         candidate.status !== 'RUNNING') return false;
     // A successful write cannot resurrect a stopped/successor controller.
     if (!stillPreSendOwner()) return false;
@@ -16380,7 +17562,7 @@ async function reconcilePreclickTurnConflict(state) {
         if (!stillPreclickOwner()) return 'UNRESOLVED';
         second=await inspectConversation(state.tabId,state.currentMessage);
         if (!stillPreclickOwner()) return 'UNRESOLVED';
-    } catch (_) { return 'UNRESOLVED'; }
+    } catch { return 'UNRESOLVED'; }
     const valid=v=>v && v.ok===true &&
         normalizeChatTargetUrl(v.href)===
             normalizeChatTargetUrl(state.targetUrl) &&
@@ -16451,7 +17633,7 @@ async function reconcilePreclickTurnConflict(state) {
     next.errorTextBefore=second.errorText || null;
     appendSendPipelineStages(next,['PRECLICK_BASELINE_REFRESHED']);
     if (!stillPreclickOwner()) return 'UNRESOLVED';
-    const persisted=await persistState(next,true);
+    const persisted=await persistState(next,true,true);
     // Even a durable success belongs to the previous owner if Stop,
     // queue, controller or occurrence changed while persistence awaited.
     if (!stillPreclickOwner()) return 'UNRESOLVED';
@@ -16557,7 +17739,7 @@ async function commitPageClickObservation(state, result) {
             appendSendPipelineStages(candidate,['PRECLICK_REJECTED']);
     }
     if (!stillClickOwner()) return false;
-    const committed = await persistState(candidate, true);
+    const committed = await persistState(candidate, true, true);
     if (!committed || candidate.status !== 'RUNNING') {
         // A stale callback cannot stop a successor Start.
         if (stillClickOwner()) state.status = 'STOPPED';
@@ -16674,7 +17856,7 @@ async function recoverUnverifiedNewChatPromotion(state, snapshot, ownedGeneratio
         let physicalTab;
         try {
             physicalTab = await readAutomationTabWithDeadline(state.tabId,'firstSendPromotionTab').catch(()=>null);
-        } catch (_) {
+        } catch {
             return false;
         }
         if (!samePromotedTab(physicalTab)) return false;
@@ -16959,6 +18141,73 @@ async function retainExpiredIntentForReview(s) {
     // complete owner guard shared by the Send lifecycle.
     const stillReviewOwner = recoveryOwnerFence(s);
     if (!stillReviewOwner()) return false;
+    // Every caller (restore, reconciliation and worker) must prove the same
+    // live durable owner before reusing or publishing an uncertain-Send hold.
+    // In particular, the already-held fast path cannot bypass the separate
+    // Stop-priority marker and emergency session Stop.
+    const reviewKeys=[
+        AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY,
+        'skipeonStopPriorityIntentV1','isRunning'
+    ];
+    const exactReviewOwner = async (expected, requireExact=true) => {
+        if (typeof chrome==='undefined' || !chrome.storage?.local?.get ||
+            !chrome.storage?.session?.get || !stillReviewOwner()) return false;
+        const validControl = control => {
+            const live=control?.[AUTOMATION_STATE_KEY];
+            return Boolean(live &&
+                control.isRunning===true &&
+                control[AUTOMATION_STOP_KEY]===false &&
+                Object.hasOwn(control,'skipeonStopPriorityIntentV1') &&
+                control.skipeonStopPriorityIntentV1===null &&
+                (expected.runEpoch
+                    ? control[AUTOMATION_EPOCH_KEY]===expected.runEpoch &&
+                      live.runEpoch===expected.runEpoch
+                    : !control[AUTOMATION_EPOCH_KEY] &&
+                      !live.runEpoch &&
+                      Number.isFinite(expected.startedAt) &&
+                      live.startedAt===expected.startedAt) &&
+                (requireExact
+                    // Reusing an already durable review requires complete
+                    // equality. No stale same-epoch hold may be recycled.
+                    ? sameDurableSerializedOwners(
+                        durableStateFingerprint(live,true),
+                        durableStateFingerprint(expected,true))
+                    // A fresh review write may contain newly observed but
+                    // not-yet-persisted delivery metadata. Preserve exact
+                    // queue, prompt, tab and sequence identity while the
+                    // existing serialized writer authorizes the transition.
+                    : live.status==='RUNNING' && expected.status==='RUNNING' &&
+                      live.tabId===expected.tabId &&
+                      live.targetUrl===expected.targetUrl &&
+                      live.currentMessage===expected.currentMessage &&
+                      sameDurableSerializedOwners(
+                          JSON.stringify([true,live.queue,
+                              live.sourceSequence,live.repeatSequence]),
+                          JSON.stringify([true,expected.queue,
+                              expected.sourceSequence,expected.repeatSequence]))) &&
+                stillReviewOwner());
+        };
+        const validSession = control => Boolean(control &&
+            Object.hasOwn(control,'skipeonStopRecoveryFenceV1') &&
+            control.skipeonStopRecoveryFenceV1===null && stillReviewOwner());
+        try {
+            // Read both independently ordered Stop stores twice, then
+            // independently revalidate the local canonical owner again.
+            for (let i=0;i<2;i++) {
+                if (!validControl(await chrome.storage.local.get(reviewKeys)) ||
+                    !validSession(await chrome.storage.session.get(
+                        'skipeonStopRecoveryFenceV1'))) return false;
+            }
+            if (!validControl(await chrome.storage.local.get(reviewKeys))) return false;
+            // A late emergency Stop may commit while the final local read
+            // is pending. Independently revalidate the session Stop after it.
+            return validSession(await chrome.storage.session.get(
+                'skipeonStopRecoveryFenceV1'));
+        } catch { return false; }
+    };
+    if (!await exactReviewOwner(s,
+        s.acknowledgementReviewHold===true && s.requiresReview===true))
+        return false;
     const expired=expiredUnattributedIntent(s);
     const reason=expired
         ? 'Acknowledgement window expired; checking final progress before continuing without replay.'
@@ -16972,9 +18221,10 @@ async function retainExpiredIntentForReview(s) {
         recoveryReason:reason};
     if (!stillReviewOwner()) return false;
     if (!await persistState(next,true) || next.status!=='RUNNING') return false;
-    // The successful durable write may have been superseded by Stop, Start,
-    // a changed queue tail, repeat template, tab, or active prompt.
-    if (!stillReviewOwner()) return false;
+    // A physical Stop can commit while this awaited write finishes even
+    // when the old in-memory owner has not yet received a change event.
+    // Do not adopt the new review hold after that separate revocation.
+    if (!stillReviewOwner() || !await exactReviewOwner(next)) return false;
     Object.assign(s,next); return true;
 }
 // Rebinding a lost browser tab is never authorized by URL alone. Only a
@@ -17097,7 +18347,7 @@ async function recoverDurableDispatchAfterTabLoss(s,generation=null) {
         Object.assign(s,next);
         lockedTabId=b.tabId;
         return true;
-    } catch (_) { return false; }
+    } catch { return false; }
 }
 
 /**
@@ -17230,6 +18480,7 @@ function productionDeadlineProgress(s,q,target,receipt=null) {
     if(!exact||!freshKey||(!freshOutput&&q.busy!==true))return null;
     return {key,count:q.userCount,busy:q.busy,documentId:q.observerDocumentId,progressAssumed:true};
 }
+/** @param {number} generation */
 async function settleProductionExpiredAcknowledgement(s,generation) {
     if(!s||s.status!=='RUNNING'||s.phase!=='SUBMITTING'||!s.runEpoch||
         !s.queue?.length||s.currentMessage!==s.queue[0]||!expiredUnattributedIntent(s)||
@@ -17283,7 +18534,7 @@ async function settleProductionExpiredAcknowledgement(s,generation) {
             reason:'Acknowledgement window ended without attributable progress; advancing without replay.',
             possibleSubmission:true,rollover:true,rolloverReason:'PRODUCTION_ACK_TIMEOUT',
             failureProof:proof});
-    }catch(_){return false;}
+    }catch{return false;}
 }
 async function productionAckRolloverStillOwned(state,intent) {
     const p=intent?.failureProof;
@@ -17309,7 +18560,7 @@ async function productionAckRolloverStillOwned(state,intent) {
         return same(await readAutomationTabWithDeadline(state.tabId,'ackRolloverBoundTab'))&&
             a?.observerDocumentId===b?.observerDocumentId&&
             [a,b].every(q=>productionAckDeadlineView(q,p.observedUrl)&&q.busy===false);
-    }catch(_){return false;}
+    }catch{return false;}
 }
 
 // A confirmed, unchanged terminal error can free the *untouched tail* of a
@@ -17402,7 +18653,7 @@ async function archiveExpiredHeldTerminalError(s, generation=null) {
             'on the exact original tab/document, with unchanged pre-Send ' +
             'user turns. Archiving without replay and rolling over the ' +
             'untouched suffix.',null,terminalErrorProof);
-    } catch (_) {
+    } catch {
         // Lost inspection or storage evidence must not admit a new Send.
         return false;
     }
@@ -17513,7 +18764,7 @@ async function verifyArchivalSourceGuard(state) {
                 tab.status==='complete' && tab.incognito!==true &&
                 normalizeChatTargetUrl(tab.url)===g.sourceUrl &&
                 (!tab.pendingUrl || normalizeChatTargetUrl(tab.pendingUrl)===g.sourceUrl);
-        } catch (_) {return false;}
+        } catch {return false;}
     };
     return await check() && still();
 }
@@ -17523,6 +18774,7 @@ async function verifyArchivalSourceGuard(state) {
 // read-only session request and returns ONLY a run-salted SHA-256 user subject.
 // No cookie, access token, email, account ID or session JSON leaves the page.
 // The endpoint is not a public stable API: unavailable/malformed -> deny.
+/** @param {number} tabId @param {string} runEpoch */
 async function readBoundChatGPTSessionIdentity(tabId,runEpoch) {
     if (!Number.isInteger(tabId) || tabId<1 ||
         typeof runEpoch!=='string' || !runEpoch ||
@@ -17565,7 +18817,7 @@ async function readBoundChatGPTSessionIdentity(tabId,runEpoch) {
                         return {authenticated:true,
                             origin:'https://chatgpt.com',
                             saltedSubjectDigest:digest};
-                    } catch (_) {return null;}
+                    } catch {return null;}
                     finally {clearTimeout(timer);}
                 },
                 args:[runEpoch]
@@ -17579,7 +18831,7 @@ async function readBoundChatGPTSessionIdentity(tabId,runEpoch) {
                 results[0].result.saltedSubjectDigest))
             return null;
         return results[0].result.saltedSubjectDigest;
-    } catch (_) {return null;}
+    } catch {return null;}
 }
 
 // QA253 isolated precursor. A possible original Send is NOT retired here.
@@ -17753,12 +19005,45 @@ async function prepareHeldIdleDistinctSuccessorOwner(state,sourceDocumentId) {
                         (sourceFinal.pendingUrl &&
                          normalizeChatTargetUrl(sourceFinal.pendingUrl)!==state.targetUrl))
                         return false;
+                    // A source DOM/tab snapshot cannot prove that another
+                    // worker did not commit Stop during the awaited reads.
+                    // Revalidate the exact reserved queue/run and both
+                    // durable Stop stores immediately before this irreversible
+                    // one-use Chrome Create. Unknown storage fails closed.
+                    const stillCreateOwner=()=> owns() &&
+                        state.heldIdleDistinctSuccessorReservation===reserved &&
+                        readyBusyTurnFingerprint(state.queue)===queueDigest &&
+                        readyBusyTurnFingerprint(state.sourceSequence)===sourceDigest &&
+                        readyBusyTurnFingerprint([state.queue[1]])===successorDigest;
+                    if (!await exactReadyPostwriteOwner(state,stillCreateOwner))
+                        return false;
+                    let finalCreateStop, finalCreateSession;
+                    try {
+                        finalCreateStop=await chrome.storage.local.get([
+                            AUTOMATION_STOP_KEY,'skipeonStopPriorityIntentV1',
+                            AUTOMATION_EPOCH_KEY]);
+                        if (!stillCreateOwner() ||
+                            finalCreateStop[AUTOMATION_STOP_KEY]!==false ||
+                            !Object.hasOwn(finalCreateStop,
+                                'skipeonStopPriorityIntentV1') ||
+                            finalCreateStop.skipeonStopPriorityIntentV1!==null ||
+                            finalCreateStop[AUTOMATION_EPOCH_KEY]!==state.runEpoch)
+                            return false;
+                        finalCreateSession=await chrome.storage.session.get(
+                            'skipeonStopRecoveryFenceV1');
+                    } catch { return false; }
+                    if (!stillCreateOwner() || !finalCreateSession ||
+                        !Object.hasOwn(finalCreateSession,
+                            'skipeonStopRecoveryFenceV1') ||
+                        finalCreateSession.skipeonStopRecoveryFenceV1!==null)
+                        return false;
                     const created=await chrome.tabs.create({
                         url:'https://chatgpt.com/',active:false,
                         openerTabId:state.tabId,
                         windowId:original.windowId
                     });
                     if (!owns() || !created ||
+                        typeof created.id !== 'number' ||
                         !Number.isInteger(created.id) || created.id<1 ||
                         created.id===state.tabId ||
                         !Number.isInteger(created.windowId) ||
@@ -17906,8 +19191,9 @@ async function prepareHeldIdleDistinctSuccessorOwner(state,sourceDocumentId) {
                 // This first-owner record is checked by the QA691 strict
                 // persistence gate. All other fields and the original
                 // possible-Send queue head are left untouched.
-                const {admissionStatus: ignoredPreparedStatus,
+                const {admissionStatus: preparedStatus,
                     ...ownerSourceFields}=prepared;
+                if (preparedStatus!=='PREPARED_NON_DISPATCHABLE') return false;
                 const owner={
                     ...ownerSourceFields,
                     schema:'HELD_IDLE_DISTINCT_SUCCESSOR_OWNER_V1',
@@ -17944,7 +19230,7 @@ async function prepareHeldIdleDistinctSuccessorOwner(state,sourceDocumentId) {
                     prepared.dispatchAuthorized===false &&
                     owner.dispatchAuthorized===false);
             });
-    } catch (_) {return false;}
+    } catch {return false;}
 }
 
 // QA584 isolated engineering prerequisite: exact-document, one-use,
@@ -18091,525 +19377,9 @@ async function probeQA584PreparedSuccessorDocumentOnceNoSend(request) {
             windowId:request.windowId,
             runEpoch:request.runEpoch,
             proofOnly:true,dispatchAuthorized:false};
-    } catch (_) {return deny();}
+    } catch {return deny();}
 }
 
-
-// QA630 EXPERIMENTAL UNWIRED native once-only successor prototype.
-// Current production automation NEVER calls this function. It is isolated
-// test-source work, not a newly admitted Send path. Physical clicking here
-// is intentionally constrained to a prefilled exact draft, the current
-// documentId and a prior immutable durable click-attempt receipt. It does
-// NOT retire the original unknown Send or advance the saved queue.
-async function qa630PrototypePreparedSuccessorOneShot(request) {
-    // QA637: Chrome storage.local reorders JSON object keys. Compare the
-    // exact bound eight fields instead of noncanonical JSON.stringify.
-    // An extra/missing/corrupted field is denied, not normalized away.
-    const sameAttempt=(value,expected)=>{
-        if (!value || typeof value!=='object' || Array.isArray(value) ||
-            Object.keys(value).length!==8) return false;
-        const keys=['schema','runEpoch','tabId','documentId',
-            'creationReceiptNonce','nonce','nextPromptDigest','reservedAt'];
-        return keys.every(key=>Object.hasOwn(value,key) &&
-            Object.hasOwn(expected,key) && value[key]===expected[key]);
-    };
-    const deny=reason=>({attempted:false,uncertain:true,
-        reason:'QA630_'+reason});
-    if (!request || typeof request!=='object' ||
-        request.expectedUrl!=='https://chatgpt.com/' ||
-        typeof request.runEpoch!=='string' || !request.runEpoch ||
-        !Number.isSafeInteger(request.tabId) || request.tabId<1 ||
-        !Number.isInteger(request.windowId) || request.windowId<0 ||
-        typeof request.documentId!=='string' || !request.documentId ||
-        typeof request.creationReceiptNonce!=='string' ||
-        !archivedTabSessionProofKey(request.creationReceiptNonce) ||
-        typeof request.nextPrompt!=='string' || !request.nextPrompt ||
-        typeof navigator==='undefined' ||
-        !navigator.locks?.request ||
-        typeof crypto?.randomUUID!=='function' ||
-        !chrome.storage?.local?.get || !chrome.storage?.local?.set ||
-        !chrome.storage?.session?.get || !chrome.tabs?.get ||
-        !chrome.scripting?.executeScript ||
-        !chrome.runtime?.onMessage?.addListener ||
-        !chrome.runtime?.onMessage?.removeListener)
-        return deny('INVALID_REQUEST');
-    const key='skipeon-qa630-physical-once-v1:'+
-        request.creationReceiptNonce;
-    const controlKeys=[AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,
-        AUTOMATION_EPOCH_KEY,'skipeonStopPriorityIntentV1',key];
-    const witness=async()=> {
-        const x=await chrome.storage.local.get(controlKeys);
-        if (!x || typeof x!=='object' || Array.isArray(x) ||
-            x[AUTOMATION_STOP_KEY]!==false ||
-            x[AUTOMATION_EPOCH_KEY]!==request.runEpoch)
-            return null;
-        const s=x[AUTOMATION_STATE_KEY];
-        const p=s?.heldIdleDistinctSuccessorPrepared;
-        const r=s?.heldIdleDistinctSuccessorReservation;
-        const priority=x.skipeonStopPriorityIntentV1;
-        if (priority!==null && priority!==undefined &&
-            (!priority || typeof priority!=='object' ||
-             Array.isArray(priority) ||
-             priority.schema!=='skipeon-stop-priority-intent-v1' ||
-             !Number.isSafeInteger(priority.recordedAt) ||
-             typeof priority.nonce!=='string' || !priority.nonce))
-            return null;
-        if ((priority?.nonce??null)!==
-            (s?.admittedStopPriorityNonce??null) ||
-            !s || s.status!=='RUNNING' || s.phase!=='SUBMITTING' ||
-            s.runEpoch!==request.runEpoch ||
-            s.acknowledgementReviewHold!==true ||
-            !Array.isArray(s.queue) || s.queue.length<2 ||
-            s.queue[0]!==s.currentMessage ||
-            s.queue[1]!==request.nextPrompt ||
-            !Array.isArray(s.sourceSequence) ||
-            !s.sourceSequence.length ||
-            !p || p.schema!=='HELD_IDLE_DISTINCT_SUCCESSOR_PREPARED_V1' ||
-            p.admissionStatus!=='PREPARED_NON_DISPATCHABLE' ||
-            p.dispatchAuthorized!==false ||
-            p.runEpoch!==request.runEpoch ||
-            p.newTabId!==request.tabId ||
-            p.newWindowId!==request.windowId ||
-            p.newDocumentId!==request.documentId ||
-            p.creationReceiptNonce!==request.creationReceiptNonce ||
-            p.sourceTabId!==s.tabId || p.sourceUrl!==s.targetUrl ||
-            p.sourceDocumentId!==s.archivalProvisionalIntent?.documentId ||
-            p.sourceClickIntentAt!==s.submissionClickLatchedAt ||
-            p.sourceQueueDigest!==readyBusyTurnFingerprint(s.queue) ||
-            p.sourceSequenceDigest!==
-                readyBusyTurnFingerprint(s.sourceSequence) ||
-            p.successorDigest!==readyBusyTurnFingerprint([s.queue[1]]) ||
-            !r || r.schema!=='HELD_IDLE_DISTINCT_SUCCESSOR_CREATE_V1' ||
-            r.runEpoch!==request.runEpoch ||
-            r.sourceTabId!==s.tabId || r.sourceUrl!==s.targetUrl ||
-            r.sourceDocumentId!==p.sourceDocumentId ||
-            r.sourceQueueDigest!==p.sourceQueueDigest ||
-            r.sourceSequenceDigest!==p.sourceSequenceDigest ||
-            r.successorDigest!==p.successorDigest ||
-            r.creationReceiptNonce!==p.creationReceiptNonce ||
-            r.originalAccountDigest!==p.sourceAndNewAccountDigest)
-            return null;
-        const stop=await chrome.storage.session.get(
-            'skipeonStopRecoveryFenceV1');
-        if (!Object.hasOwn(stop,'skipeonStopRecoveryFenceV1') ||
-            stop.skipeonStopRecoveryFenceV1!==null) return null;
-        const tab=await chrome.tabs.get(request.tabId);
-        if (!tab || tab.id!==request.tabId ||
-            tab.windowId!==request.windowId ||
-            tab.incognito===true || tab.status!=='complete' ||
-            tab.url!==request.expectedUrl ||
-            (tab.pendingUrl && tab.pendingUrl!==request.expectedUrl))
-            return null;
-        return {s,p,r,attempt:x[key],attemptReserved:Object.hasOwn(x,key),priority};
-    };
-    try {
-        return await navigator.locks.request(
-            'skipeon-qa630-single-native-send-v1',
-            {mode:'exclusive'},async lock=>{
-                if (!lock ||
-                    lock.name!=='skipeon-qa630-single-native-send-v1' ||
-                    lock.mode!=='exclusive') return deny('LOCK_REJECTED');
-                // QA656: Stop's emergency session writer uses this exact
-                // independent short Chrome Web Lock. Preserve ownership
-                // of the protected fence through the irreversible native
-                // click instead of releasing it after worker attestation.
-                // Manual Stop publishes its independent local priority
-                // nonce BEFORE requesting this lock, so a newer Stop
-                // attempt is observed by the final renderer local read.
-                return await navigator.locks.request(
-                    'skipeon-stop-session-emergency-write-v1',
-                    {mode:'exclusive'},async stopLock=>{
-                        if (!stopLock ||
-                            stopLock.name!==
-                                'skipeon-stop-session-emergency-write-v1' ||
-                            stopLock.mode!=='exclusive')
-                            return deny('SHARED_STOP_LOCK_REJECTED');
-                const initial=await witness();
-                if (!initial) return deny('BEFORE_INTENT_REJECTED');
-                // Own-field presence is permanent replay protection. No
-                // future worker can redispatch while the receipt exists,
-                // even if its value is empty or corrupted.
-                if (initial.attemptReserved)
-                    return deny('ATTEMPT_ALREADY_RESERVED');
-                const attempt={
-                    schema:'QA630_PREPARED_SUCCESSOR_NATIVE_ONCE_V1',
-                    runEpoch:request.runEpoch,tabId:request.tabId,
-                    documentId:request.documentId,
-                    creationReceiptNonce:request.creationReceiptNonce,
-                    nonce:crypto.randomUUID(),
-                    nextPromptDigest:readyBusyTurnFingerprint(
-                        [request.nextPrompt]),
-                    reservedAt:Date.now()
-                };
-                if (!attempt.nextPromptDigest ||
-                    !attempt.nonce) return deny('INTENT_INVALID');
-                await chrome.storage.local.set({[key]:attempt});
-                const durable=await chrome.storage.local.get(key);
-                if (!Object.hasOwn(durable,key) ||
-                    !sameAttempt(durable[key],attempt))
-                    return deny('ATTEMPT_DURABILITY_FAILED');
-                // From this point forward, any failure preserves a
-                // possible native Send. Do not delete or retry intent.
-                const current=await witness();
-                if (!current || !current.attemptReserved ||
-                    !sameAttempt(current.attempt,attempt))
-                    return deny('AFTER_INTENT_OWNER_REVOKED');
-                // QA646: chrome.storage.session is deliberately unavailable
-                // to isolated content scripts. Do NOT globally weaken its
-                // access level. The protected extension service worker
-                // separately rechecks the emergency Stop session fence.
-                // Attest Chrome-provided exact sender tab/document/URL
-                // and enforce a one-use challenge, then let the renderer
-                // recheck local Stop/epoch/state before native entry.
-                const stopChallenge=crypto.randomUUID();
-                let challengeConsumed=false;
-                const stopWitnessBridge=(message,sender,reply)=>{
-                    if (!message || typeof message!=='object' ||
-                        message.schema!=='QA646_NATIVE_STOP_WITNESS_V1' ||
-                        message.challenge!==stopChallenge ||
-                        message.attemptNonce!==attempt.nonce ||
-                        challengeConsumed ||
-                        sender?.tab?.id!==request.tabId ||
-                        sender.tab.windowId!==request.windowId ||
-                        sender.frameId!==0 ||
-                        sender.documentId!==request.documentId ||
-                        sender.url!==request.expectedUrl)
-                        return false;
-                    challengeConsumed=true;
-                    void (async()=>{
-                        try {
-                            const latest=await witness();
-                            reply({
-                                allowed:Boolean(latest &&
-                                    latest.attemptReserved &&
-                                    sameAttempt(latest.attempt,attempt)),
-                                challenge:stopChallenge
-                            });
-                        } catch (_) {
-                            reply({allowed:false,challenge:stopChallenge});
-                        }
-                    })();
-                    return true;
-                };
-                chrome.runtime.onMessage.addListener(stopWitnessBridge);
-                let response;
-                try {
-                response=await chrome.scripting.executeScript({
-                    target:{tabId:request.tabId,
-                        documentIds:[request.documentId]},
-                    args:[{key,attempt,expectedUrl:request.expectedUrl,
-                        prompt:request.nextPrompt,
-                        expectedDurableStateJSON:JSON.stringify(current.s),
-                        // QA832: a MISSING Stop-priority key is not null.
-                        // Transport explicit presence+value inside JSON
-                        // TEXT because Chrome's scripting IPC removes null
-                        // properties from object-valued arguments.
-                        expectedStopPriorityJSON:JSON.stringify({
-                            hasPriority:current.priority!==undefined,
-                            value:current.priority===undefined
-                                ? null : current.priority
-                        }),
-                        stopChallenge}],
-                    func:async payload=>{
-                        const fail=reason=>({
-                            attempted:false,reason});
-                        // QA677: Chrome structured-clone object property
-                        // enumeration order is not durable state identity.
-                        // Compare *every* key, nested value, and array
-                        // position exactly, independent of object key order.
-                        // Any extra, removed, mutated, oversized or cyclic
-                        // postimage fails closed. The stop/epoch and
-                        // one-use attempt checks below remain independent.
-                        let comparedNodes=0;
-                        const sameStoredRecord=(left,right,depth=0)=>{
-                            if (++comparedNodes>200000 || depth>64)
-                                return false;
-                            if (left===right) return true;
-                            if (left===null || right===null ||
-                                typeof left!=='object' ||
-                                typeof right!=='object')
-                                return false;
-                            const lArray=Array.isArray(left);
-                            if (lArray!==Array.isArray(right))
-                                return false;
-                            if (lArray) {
-                                if (left.length!==right.length)
-                                    return false;
-                                for (let i=0;i<left.length;i+=1) {
-                                    if (!Object.hasOwn(left,i) ||
-                                        !Object.hasOwn(right,i) ||
-                                        !sameStoredRecord(left[i],right[i],
-                                            depth+1))
-                                        return false;
-                                }
-                                return true;
-                            }
-                            const keys=Object.keys(left);
-                            if (keys.length!==Object.keys(right).length)
-                                return false;
-                            for (const key of keys) {
-                                if (!Object.hasOwn(right,key) ||
-                                    !sameStoredRecord(left[key],right[key],
-                                        depth+1))
-                                    return false;
-                            }
-                            return true;
-                        };
-                        // Copied into isolated renderer; Chrome's storage
-                        // record order is never a native Send authority.
-                        const sameAttempt=(value,expected)=>{
-                            if (!value || typeof value!=='object' ||
-                                Array.isArray(value) ||
-                                Object.keys(value).length!==8)
-                                return false;
-                            const keys=['schema','runEpoch','tabId','documentId',
-                                'creationReceiptNonce','nonce',
-                                'nextPromptDigest','reservedAt'];
-                            return keys.every(key=>Object.hasOwn(value,key) &&
-                                Object.hasOwn(expected,key) &&
-                                value[key]===expected[key]);
-                        };
-                        if (location.origin!=='https://chatgpt.com' ||
-                            location.href!==payload.expectedUrl)
-                            return fail('WRONG_DOCUMENT_URL');
-                        // QA665 isolated, source-unwired successor preparation:
-                        // only an EXACTLY EMPTY, unique contenteditable
-                        // composer may receive the existing saved next item.
-                        // Do not replace nonempty drafts, generate synthetic
-                        // sends, or treat a rendered draft as a Send receipt.
-                        const prepareNodes=Array.from(new Set(Array.from(
-                            document.querySelectorAll(
-                                '#prompt-textarea[contenteditable="true"],' +
-                                '[data-testid="composer-input"][contenteditable="true"]'))));
-                        if (prepareNodes.length!==1)
-                            return fail('PREPARE_COMPOSER_AMBIGUOUS');
-                        const draft=prepareNodes[0];
-                        if (!draft.isConnected ||
-                            draft.getAttribute('contenteditable')!=='true')
-                            return fail('PREPARE_COMPOSER_NOT_EDITABLE');
-                        const draftInner=draft.innerText;
-                        const draftText=draft.textContent;
-                        if (draftInner!==payload.prompt ||
-                            draftText!==payload.prompt) {
-                            if (draftInner!=='' || draftText!=='' ||
-                                typeof payload.prompt!=='string' ||
-                                payload.prompt.length===0 ||
-                                payload.prompt.length>20000 ||
-                                typeof document.execCommand!=='function')
-                                return fail('PREPARE_NONEMPTY_OR_UNSUPPORTED');
-                            try {
-                                draft.focus();
-                                const selection=window.getSelection();
-                                const range=document.createRange();
-                                if (!selection || !range ||
-                                    typeof selection.removeAllRanges!=='function' ||
-                                    typeof selection.addRange!=='function')
-                                    return fail('PREPARE_SELECTION_UNAVAILABLE');
-                                range.selectNodeContents(draft);
-                                selection.removeAllRanges();
-                                selection.addRange(range);
-                                const chunks=payload.prompt.match(
-                                    /[\s\S]{1,2048}/g)||[];
-                                for (const chunk of chunks) {
-                                    if (!document.execCommand(
-                                        'insertText',false,chunk))
-                                        return fail('PREPARE_NATIVE_EDITOR_REJECTED');
-                                }
-                                try {
-                                    draft.dispatchEvent(new InputEvent('input',{
-                                        bubbles:true,inputType:'insertText',
-                                        data:payload.prompt.length<=2048
-                                            ?payload.prompt:null
-                                    }));
-                                } catch (_) {
-                                    draft.dispatchEvent(new Event('input',{
-                                        bubbles:true
-                                    }));
-                                }
-                                draft.dispatchEvent(new Event('change',{
-                                    bubbles:true
-                                }));
-                            } catch (_) {
-                                return fail('PREPARE_EDITOR_EXCEPTION');
-                            }
-                            // Any asynchronous editor model transition
-                            // occurs BEFORE the protected worker challenge.
-                            // The actual Send still requires its own later
-                            // current-Stop and exact-editor verification.
-                            await new Promise(resolve=>setTimeout(resolve,0));
-                            if (location.origin!=='https://chatgpt.com' ||
-                                location.href!==payload.expectedUrl ||
-                                !draft.isConnected ||
-                                draft.innerText!==payload.prompt ||
-                                draft.textContent!==payload.prompt)
-                                return fail('PREPARE_READBACK_OR_ROUTE_CHANGED');
-                        }
-                        // The source-authenticated service worker has
-                        // access to the protected Chrome session fence;
-                        // content scripts do not. An unavailable/late/
-                        // mismatched challenge always denies the click.
-                        let freshStop;
-                        try {
-                            freshStop=await chrome.runtime.sendMessage({
-                                schema:'QA646_NATIVE_STOP_WITNESS_V1',
-                                challenge:payload.stopChallenge,
-                                attemptNonce:payload.attempt.nonce
-                            });
-                        } catch (_) {
-                            return fail('WORKER_STOP_FENCE_UNAVAILABLE');
-                        }
-                        if (!freshStop || freshStop.allowed!==true ||
-                            freshStop.challenge!==payload.stopChallenge)
-                            return fail('WORKER_STOP_FENCE_DENIED');
-                        // Recheck local Stop/epoch/source after the remote
-                        // challenge completes and before native click.
-                        const values=await chrome.storage.local.get([
-                            'automationState','automationUserStop',
-                            'automationRunEpoch','skipeonStopPriorityIntentV1',
-                            payload.key]);
-                        // QA830: Chrome scripting IPC can omit null own
-                        // properties of object-valued arguments. Transport
-                        // the COMPLETE canonical durable-state postimage as
-                        // bounded JSON TEXT, independently parse it in the
-                        // renderer, and retain exhaustive equality. Missing,
-                        // corrupt, or changed fields continue to deny Send.
-                        let expectedDurableState,expectedStopPriority;
-                        try {
-                            if (typeof payload.expectedDurableStateJSON!=='string' ||
-                                !payload.expectedDurableStateJSON ||
-                                payload.expectedDurableStateJSON.length>10000000 ||
-                                typeof payload.expectedStopPriorityJSON!=='string' ||
-                                !payload.expectedStopPriorityJSON ||
-                                payload.expectedStopPriorityJSON.length>1000000)
-                                return fail('CANONICAL_POSTIMAGE_MISSING');
-                            expectedDurableState=JSON.parse(
-                                payload.expectedDurableStateJSON);
-                            const stopPriorityImage=JSON.parse(
-                                payload.expectedStopPriorityJSON);
-                            if (!stopPriorityImage ||
-                                typeof stopPriorityImage!=='object' ||
-                                Array.isArray(stopPriorityImage) ||
-                                Object.keys(stopPriorityImage).length!==2 ||
-                                typeof stopPriorityImage.hasPriority!=='boolean' ||
-                                !Object.hasOwn(stopPriorityImage,'value') ||
-                                (!stopPriorityImage.hasPriority &&
-                                 stopPriorityImage.value!==null))
-                                return fail('CANONICAL_STOP_PRESENCE_INVALID');
-                            expectedStopPriority=stopPriorityImage.hasPriority
-                                ? stopPriorityImage.value : undefined;
-                            if (!expectedDurableState ||
-                                typeof expectedDurableState!=='object' ||
-                                Array.isArray(expectedDurableState) ||
-                                (expectedStopPriority!==undefined &&
-                                 expectedStopPriority!==null &&
-                                 (typeof expectedStopPriority!=='object' ||
-                                  Array.isArray(expectedStopPriority))))
-                                return fail('CANONICAL_POSTIMAGE_INVALID');
-                        } catch (_) {
-                            return fail('CANONICAL_POSTIMAGE_INVALID');
-                        }
-                        const p=values.automationState
-                            ?.heldIdleDistinctSuccessorPrepared;
-                        const stopPriority=values.skipeonStopPriorityIntentV1;
-                        if (stopPriority!==null &&
-                            stopPriority!==undefined &&
-                            (!stopPriority ||
-                             typeof stopPriority!=='object' ||
-                             Array.isArray(stopPriority) ||
-                             stopPriority.schema!==
-                                 'skipeon-stop-priority-intent-v1' ||
-                             !Number.isSafeInteger(
-                                 stopPriority.recordedAt) ||
-                             typeof stopPriority.nonce!=='string' ||
-                             !stopPriority.nonce))
-                            return fail('MALFORMED_PRIORITY_MARKER');
-                        const intent=values[payload.key];
-                        if (values.automationUserStop!==false ||
-                            values.automationRunEpoch!==
-                                payload.attempt.runEpoch ||
-                            !intent ||
-                            !sameAttempt(intent,payload.attempt) ||
-                            !sameStoredRecord(values.automationState,
-                                expectedDurableState) ||
-                            !sameStoredRecord(stopPriority,
-                                expectedStopPriority) ||
-                            p?.dispatchAuthorized!==false ||
-                            p?.newDocumentId!==
-                                payload.attempt.documentId ||
-                            p?.creationReceiptNonce!==
-                                payload.attempt.creationReceiptNonce ||
-                            values.automationState?.queue?.[1]!==
-                                payload.prompt ||
-                            (values.skipeonStopPriorityIntentV1?.nonce??null)!==
-                                (values.automationState
-                                    ?.admittedStopPriorityNonce??null))
-                            return fail('RENDERER_OWNER_CHANGED');
-                        if (location.origin!=='https://chatgpt.com' ||
-                            location.href!==payload.expectedUrl)
-                            return fail('NAVIGATED_BEFORE_NATIVE');
-                        const onceKey='__skipeonQA630PhysicalNativeAttemptV1';
-                        if (globalThis[onceKey]!==undefined)
-                            return fail('DOCUMENT_ALREADY_ATTEMPTED');
-                        const editors=Array.from(
-                            document.querySelectorAll(
-                                '#prompt-textarea[contenteditable="true"],' +
-                                '[data-testid="composer-input"][contenteditable="true"]'));
-                        const uniqueEditors=Array.from(new Set(editors));
-                        const buttons=Array.from(new Set(Array.from(
-                            document.querySelectorAll(
-                                'button[data-testid="send-button"],' +
-                                'button[aria-label="Send message"]'))));
-                        if (uniqueEditors.length!==1 ||
-                            buttons.length!==1)
-                            return fail('COMPOSER_OR_BUTTON_AMBIGUOUS');
-                        const composer=uniqueEditors[0],button=buttons[0];
-                        const style=window.getComputedStyle(button);
-                        if (!composer.isConnected || !button.isConnected ||
-                            button.disabled ||
-                            button.getAttribute('aria-disabled')==='true' ||
-                            style.display==='none' ||
-                            style.visibility==='hidden' ||
-                            composer.innerText!==payload.prompt ||
-                            composer.textContent!==payload.prompt ||
-                            location.href!==payload.expectedUrl)
-                            return fail('COMPOSER_NOT_EXACT_AND_READY');
-                        // Irreversible document-scoped latch is set BEFORE
-                        // the single native click, with zero awaits after
-                        // the final URL/editor/Stop inspection.
-                        globalThis[onceKey]=payload.attempt.nonce;
-                        const nativeAt=Date.now();
-                        try {button.click();}
-                        catch (_) {
-                            return {attempted:true,nativeAt,
-                                uncertain:true,reason:'NATIVE_CALL_THROWN'};
-                        }
-                        return {attempted:true,nativeAt,uncertain:true,
-                            reason:'NATIVE_CALL_RETURNED_DELIVERY_UNPROVEN'};
-                    }
-                });
-                } finally {
-                    chrome.runtime.onMessage.removeListener(stopWitnessBridge);
-                }
-                if (!Array.isArray(response) || response.length!==1 ||
-                    response[0].frameId!==0 ||
-                    response[0].documentId!==request.documentId ||
-                    !response[0].result ||
-                    response[0].result.attempted!==true) {
-                    // QA641 isolated diagnostic only: still deny, but
-                    // surface a renderer-generated fail-closed code so
-                    // independent native Chrome tests find the reason.
-                    const reason=response?.[0]?.result?.reason;
-                    if (typeof reason==='string' &&
-                        /^[A-Z_]{1,80}$/.test(reason))
-                        return deny('RENDERER_'+reason);
-                    return deny('NO_PROVEN_NATIVE_CALL_ATTEMPT');
-                }
-                return {attempted:true,uncertain:true,
-                    reason:'QA630_NATIVE_ONCE_ATTEMPT_DELIVERY_UNPROVEN'};
-                    });
-            });
-    } catch (_) {return deny('UNKNOWN_OR_CANCELED_INTENT');}
-}
 
 // QA813 isolated PROTOTYPE ONLY: post-archive READY next-message native
 // one-use transaction. It is NOT called or installed, and MUST NOT be
@@ -18627,6 +19397,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
         return keys.every(key=>Object.hasOwn(value,key) &&
             Object.hasOwn(expected,key) && value[key]===expected[key]);
     };
+    /** @param {string} reason */
     const deny=reason=>({attempted:false,uncertain:true,
         reason:'QA813_'+reason});
     if (!request || typeof request!=='object' ||
@@ -18957,7 +19728,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                                     sameAttempt(latest.attempt,attempt)),
                                 challenge:stopChallenge
                             });
-                        } catch (_) {
+                        } catch {
                             reply({allowed:false,challenge:stopChallenge});
                         }
                     })();
@@ -19078,7 +19849,8 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                                     typeof selection.addRange!=='function')
                                     return fail('PREPARE_SELECTION_UNAVAILABLE');
                                 range.selectNodeContents(draft);
-                                selection.removeAllRanges();
+                                if (!selection) return false;
+                        selection.removeAllRanges();
                                 selection.addRange(range);
                                 const chunks=payload.prompt.match(
                                     /[\s\S]{1,2048}/g)||[];
@@ -19093,7 +19865,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                                         data:payload.prompt.length<=2048
                                             ?payload.prompt:null
                                     }));
-                                } catch (_) {
+                                } catch {
                                     draft.dispatchEvent(new Event('input',{
                                         bubbles:true
                                     }));
@@ -19101,7 +19873,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                                 draft.dispatchEvent(new Event('change',{
                                     bubbles:true
                                 }));
-                            } catch (_) {
+                            } catch {
                                 return fail('PREPARE_EDITOR_EXCEPTION');
                             }
                             // Any asynchronous editor model transition
@@ -19127,7 +19899,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                                 challenge:payload.stopChallenge,
                                 attemptNonce:payload.attempt.nonce
                             });
-                        } catch (_) {
+                        } catch {
                             return fail('WORKER_STOP_FENCE_UNAVAILABLE');
                         }
                         if (!freshStop || freshStop.allowed!==true ||
@@ -19177,7 +19949,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                                  (typeof expectedStopPriority!=='object' ||
                                   Array.isArray(expectedStopPriority))))
                                 return fail('CANONICAL_POSTIMAGE_INVALID');
-                        } catch (_) {
+                        } catch {
                             return fail('CANONICAL_POSTIMAGE_INVALID');
                         }
                         const p=values.automationState
@@ -19255,7 +20027,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                         globalThis[onceKey]=payload.attempt.nonce;
                         const nativeAt=Date.now();
                         try {button.click();}
-                        catch (_) {
+                        catch {
                             return {attempted:true,nativeAt,
                                 uncertain:true,reason:'NATIVE_CALL_THROWN'};
                         }
@@ -19274,7 +20046,14 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                     // QA641 isolated diagnostic only: still deny, but
                     // surface a renderer-generated fail-closed code so
                     // independent native Chrome tests find the reason.
-                    const reason=response?.[0]?.result?.reason;
+                    // An explicitly false renderer receipt is not an
+                    // object with failure details. Fail closed without
+                    // probing a property on a boolean or unknown result.
+                    const rendererResult=response?.[0]?.result;
+                    const reason=rendererResult &&
+                        typeof rendererResult==='object' &&
+                        'reason' in rendererResult
+                        ? rendererResult.reason : null;
                     if (typeof reason==='string' &&
                         /^[A-Z_]{1,80}$/.test(reason))
                         return deny('RENDERER_'+reason);
@@ -19331,7 +20110,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                         !sameReport(post[reportedKey]))
                         return {attempted:true,uncertain:true,
                             reason:'QA850_NATIVE_CALL_REPORT_READBACK_FAILED'};
-                } catch (_) {
+                } catch {
                     return {attempted:true,uncertain:true,
                         reason:'QA850_NATIVE_CALL_REPORT_WRITE_FAILED'};
                 }
@@ -19341,7 +20120,7 @@ async function qa813PrototypePostArchiveSuccessorOneShot(request) {
                     reason:'QA813_POSTARCHIVE_NATIVE_ONCE_ATTEMPT_DELIVERY_UNPROVEN'};
                     });
             });
-    } catch (_) {return deny('UNKNOWN_OR_CANCELED_INTENT');}
+    } catch {return deny('UNKNOWN_OR_CANCELED_INTENT');}
 }
 
 // QA867: source-exact READ-ONLY observation only. The existing native-once
@@ -19549,7 +20328,7 @@ async function qa867PrototypeObserveNativeOnceTerminalNoAdvance(state) {
             // A native click still has UNKNOWN delivery even if all stored
             // fields match. The original source must remain physically quiet.
             return await verifyArchivalSourceGuard(state) && fence();
-        } catch (_) {return false;}
+        } catch {return false;}
     };
     try {
         if (!await check()) return null;
@@ -19651,7 +20430,7 @@ async function qa867PrototypeObserveNativeOnceTerminalNoAdvance(state) {
             deliveryAcknowledged:false,dispatchAuthorized:false,
             queueAdvanceAuthorized:false,
             kind:'READ_ONLY_TERMINAL_CANDIDATE_NOT_CREDIT'};
-    } catch (_) {return null;}
+    } catch {return null;}
 }
 
 
@@ -19690,6 +20469,23 @@ async function qa988PrototypeNativeOnceTerminalToCanonicalWaiting(state) {
         return false;
     const prompt=state.queue[0];
     const digest=readyBusyTurnFingerprint([prompt]);
+    /**
+     * Read-only physical native terminal candidate. The type guard only
+     * narrows an already validated observation: it authorizes neither an
+     * additional Send nor a queue advance or terminal credit.
+     * @typedef {{
+     * schema: string, kind: string, runEpoch: string, tabId: number,
+     * documentId: string, creationReceiptNonce: string,
+     * nextPromptDigest: string, userTurnKey: string,
+     * assistantSignature: string, observedUrl: string,
+     * observedAt: number, deliveryAcknowledged: boolean,
+     * dispatchAuthorized: boolean, queueAdvanceAuthorized: boolean
+     * }} QA1694ReadOnlyTerminalCandidate
+     */
+    /**
+     * @param {QA1694ReadOnlyTerminalCandidate | null} proof
+     * @returns {proof is QA1694ReadOnlyTerminalCandidate}
+     */
     const candidateValid=proof=>Boolean(
         proof && proof.schema==='QA867_READ_ONLY_NATIVE_TERMINAL_OBSERVATION_V1' &&
         proof.kind==='READ_ONLY_TERMINAL_CANDIDATE_NOT_CREDIT' &&
@@ -19771,7 +20567,7 @@ async function qa988PrototypeNativeOnceTerminalToCanonicalWaiting(state) {
                 report.recordedAt>Date.now()+5000)
                 return null;
             return {nativeAt:report.nativeAt,attemptNonce:attempt.nonce};
-        } catch (_) {return null;}
+        } catch {return null;}
     };
     const readback=await readOwner();
     if (!readback || !initialFence() ||
@@ -20180,7 +20976,7 @@ async function verifyHeldIdleDistinctSuccessorProvenanceNoSend(state) {
         return Boolean((postProofStop?.nonce??null)===
             (postProofDurable[AUTOMATION_STATE_KEY].
                 admittedStopPriorityNonce??null) && held());
-    } catch (_) {return false;}
+    } catch {return false;}
 }
 
 // QA789: A previously persisted owner flag alone is NEVER authority to
@@ -20300,7 +21096,7 @@ async function verifyHeldIdleDistinctSuccessorOwner(state) {
             !await verifyHeldIdleDistinctSuccessorProvenanceNoSend(state) ||
             !still()) return false;
         return still();
-    } catch (_) {
+    } catch {
         return false;
     }
 }
@@ -20510,7 +21306,7 @@ async function archiveExpiredHeldIdleNoTurn(s, generation=null) {
             'replay; continuing only the untouched queue suffix in a ' +
             'separately qualified new conversation.',
             null,null,idleNoTurnProof);
-    } catch (_) { return false; }
+    } catch { return false; }
 }
 
 async function observeHeldAcknowledgement(s, generation=null) {
@@ -20543,7 +21339,7 @@ async function observeHeldAcknowledgement(s, generation=null) {
                     normalizeChatTargetUrl(snapshot.href)===promoted &&
                     await recoverUnverifiedNewChatPromotion(s,snapshot,generation)) return;
             }
-        } catch (_) { /* original root remains unresolved */ }
+        } catch { /* original root remains unresolved */ }
         await (typeof waitForProductionDomChange==='function' ? waitForProductionDomChange(s,5000,generation) : sleep(5000)); return;
     }
     if (typeof recoverDurableDispatchAfterTabLoss==='function' && s.dispatchObservationToken &&
@@ -20571,6 +21367,7 @@ async function observeHeldAcknowledgement(s, generation=null) {
             if (occurrenceBinding()!==binding) return null;
             const evidence=findSubmissionEvidence(s,snap,true);
             const keys=snap.userTurnKeys, stable=snap.userTurnStableKeys;
+            /** @param {string} key */
             const latestExact=(key,receipt=null)=>Array.isArray(keys) && keys.length>0 &&
                 snap.userCount===keys.length && new Set(keys).size===keys.length &&
                 keys.at(-1)===key && snap.latestUserTurnKey===key &&
@@ -20686,7 +21483,7 @@ async function observeHeldAcknowledgement(s, generation=null) {
                             anchoredExact:false,documentId:item.documentId,
                             observedAt:receipt.observedAt,clickedAt:receipt.clickedAt,
                             renderTransform:receipt.renderTransform||null,renderDigest:receipt.renderDigest||null};
-                } catch (_) { /* receipt unavailable; no inference */ }
+                } catch { /* receipt unavailable; no inference */ }
             }
             // A verified first observation may lose its entire historical DOM
             // prefix before confirmation. Confirm only the identical stable turn
@@ -20871,7 +21668,7 @@ async function observeHeldAcknowledgement(s, generation=null) {
                         userCount:second.count,busy:second.busy})) return;
             }
         }
-    } catch (_) { probeCode='ACK_READ_FAILED'; }
+    } catch { probeCode='ACK_READ_FAILED'; }
     if(active() && occurrenceBinding()===binding) {
         if(probeCode!=='ACK_VOLATILE_PROBED')await appendAckPathDiagnostic(recoveryScope,volatileProbed?'ACK_VOLATILE_PROBED':'ACK_VOLATILE_NOT_ELIGIBLE');
         await appendAckPathDiagnostic(recoveryScope,probeCode);
@@ -20897,7 +21694,7 @@ async function reconcileOrSubmit(state, ownedGeneration = null) {
             // The review-hold write can be refused after a physical click.
             // Keep its uncommitted owner, queue and latch; never observe
             // apparent completion or dispatch another Send on refusal.
-            let reviewCommitted=false;
+            let reviewCommitted;
             try { reviewCommitted=await retainExpiredIntentForReview(state); }
             catch (error) {
                 // A physically possible Send with no identifiable message
@@ -21112,7 +21909,7 @@ async function reconcileOrSubmit(state, ownedGeneration = null) {
             try {
                 preparation=await clickOrConfirmSubmission(state,
                     {prepareOnly:true});
-            } catch (_) {
+            } catch {
                 preparation={
                     submitted:false,clicked:false,uncertain:false,
                     preSendStage:'PREPARATION_INJECTION_FAILED',
@@ -21223,7 +22020,7 @@ async function reconcileOrSubmit(state, ownedGeneration = null) {
                     ? result.reason
                     : 'Submission state is uncertain; reconciling before retry.'
             );
-        } catch (error) {
+        } catch {
             if (hasUnconfirmedLatchedOccurrence(state)) {
                 // A rejected/aborted browser injection after the durable
                 // irreversible-click intent is NOT a pre-click failure.
@@ -21250,9 +22047,11 @@ async function observeResponse(state) {
     const results = await withPageReadDeadline(chrome.scripting.executeScript({
         target: { tabId: state.tabId },
         func: (baselineAssistantCount, expectedMessage, submittedKey, submissionCommitted, failureCatalog, progressAssumed, baselineUserCount) => {
+            /** @param {unknown} value */
             const normalize = (value) =>
                 String(value || '').replace(/\s+/g, ' ').trim();
 
+            /** @param {Element | null} element */
             const isVisible = (element) => {
                 if (!element) return false;
                 const style = window.getComputedStyle(element);
@@ -21265,6 +22064,7 @@ async function observeResponse(state) {
                 return rect.width > 0 && rect.height > 0;
             };
 
+            /** @param {Element | null} heading */
             const isSpeakerHeading = (heading) => Boolean(
                 heading && (!heading.closest || !heading.closest(
                     '.markdown, [data-testid="message-content"], ' +
@@ -21421,7 +22221,7 @@ async function observeResponse(state) {
                         return role
                             ? {role, turn: heading.parentElement || heading}
                             : null;
-                    }).filter(Boolean)
+                    }).filter((entry) => entry !== null)
                 : [];
             const lastAccessibilityUserIndex = accessibilityTurns
                 .map((entry) => entry.role).lastIndexOf('user');
@@ -21677,7 +22477,7 @@ async function observeResponse(state) {
                         code: match[0], text: match[1],
                         category: match[2], blocksSend: match[3] === true
                     } : null;
-                }).filter(Boolean)
+                }).filter((entry) => entry !== null)
                 // A transient ancillary toast must not hide an independent
                 // session, submission, or rate-limit fence behind it.
                 .sort((a, b) => Number(b.blocksSend) -
@@ -21831,7 +22631,7 @@ async function commitTerminalResponseOutcome(state, outcome) {
     };
     clearRecovery(next);
     if (!stillTerminalOwner()) return false;
-    const committed = await persistState(next, true);
+    const committed = await persistState(next, true, true);
     if (!committed || next.status !== 'RUNNING') {
         if (stillTerminalOwner()) state.status = 'STOPPED';
         return false;
@@ -22076,6 +22876,7 @@ async function recoverVanishedInFlightNewChat(state) {
 // FIRST same-occurrence observation so a Manifest V3 worker restart cannot
 // reset its stability deadline. Independent, non-busy, same-chat
 // reinspection is still mandatory before archiving the committed Send.
+/** @param {string} signature @param {number} now */
 function durableMatchingErrorCandidate(state, snapshot, signature, now) {
     const old = state.lastAttemptOutcome;
     const target = normalizeChatTargetUrl(state.targetUrl);
@@ -22116,7 +22917,12 @@ function waitForProductionPageMutation(maxWaitMs) {
             return;
         }
         const started = Date.now();
-        let observer, quietTimer, burstTimer, deadlineTimer, done = false;
+        /** @type {MutationObserver | null | undefined} */
+        let observer;
+        /** @type {number | undefined} */
+        let quietTimer, burstTimer, deadlineTimer;
+        let done = false;
+        /** @param {string} reason */
         const finish = reason => {
             if (done) return;
             done = true;
@@ -22149,7 +22955,7 @@ function waitForProductionPageMutation(maxWaitMs) {
                     'disabled','data-state','data-testid','hidden']
             });
             window.addEventListener('pagehide', onPageHide, {once:true});
-        } catch (_) {
+        } catch {
             if (observer) observer.disconnect();
             observer = null;
             // Keep the bounded fallback timer if observation is unavailable.
@@ -22176,7 +22982,7 @@ async function waitForProductionDomChange(state, maxWaitMs = 1500, generation = 
         if (item && item.frameId === 0 &&
             ['MUTATION','FALLBACK','NAVIGATION'].includes(item.result))
             return item.result;
-    } catch (_) { /* detached tab, suspended page or unavailable script */ }
+    } catch { /* detached tab, suspended page or unavailable script */ }
     if (!active()) return 'CANCELLED';
     const remaining = duration - (Date.now() - started);
     if (remaining > 0) await sleep(remaining);
@@ -22259,7 +23065,7 @@ async function waitForResponse(state) {
         if (!next || next.status !== 'RUNNING') return false;
         const stillOwner = captureResponseWriteOwner();
         if (!stillOwner()) return false;
-        if (!await persistState(next,true) || next.status !== 'RUNNING')
+        if (!await persistState(next,true,true) || next.status !== 'RUNNING')
             return false;
         // A worker mirror may become inactive after the accepted durable
         // write without a Stop. Require the exact stable Stop revision and
@@ -22288,6 +23094,7 @@ async function waitForResponse(state) {
     // cannot authorize an ERROR for the newly submitted occurrence.
     // Identical-text future failures remain uncertain rather than falsely
     // attributed; they are settled by the idle-timeout owner if unanswered.
+    /** @param {unknown} value */
     const hasNewError = (value) => Boolean(normalizeText(value)) &&
         normalizeText(value) !== normalizeText(state.errorTextBefore || '');
 
@@ -22301,7 +23108,7 @@ async function waitForResponse(state) {
         // rechecking the canonical observer owner before publishing.
         const ownsClock = captureResponseWriteOwner();
         if (!ownsClock()) return;
-        if (!await persistState(next, true) ||
+        if (!await persistState(next, true, true) ||
             next.status !== 'RUNNING') return;
         if (!ownsClock(false)) return;
         Object.assign(state, next);
@@ -22338,7 +23145,7 @@ async function waitForResponse(state) {
                         if (recovery === 'PROMOTED') continue;
                     }
                 }
-            } catch (_) {
+            } catch {
                 // An injection failure is not evidence that the committed
                 // occurrence was answered or that another chat is safe.
             }
@@ -22373,7 +23180,7 @@ async function waitForResponse(state) {
             if (observedBinding.targetUrl !== state.targetUrl) {
                 if (!await persistOwnedResponseObservation(observedBinding)) return;
             }
-        } catch (error) {
+        } catch {
             await enterRecovery(
                 state,
                 'Response observation is temporarily unavailable; preserving submission.'
@@ -22815,7 +23622,7 @@ async function waitForResponse(state) {
                 if (!await revokeTerminalCandidate()) return;
                 stableSince = null;
                 lastSignature = null;
-            } catch (_) {
+            } catch {
                 const interrupted = {
                     ...state,
                     recoveryReason:
@@ -22918,12 +23725,13 @@ async function completeQueueOnce(state) {
                 afterPriority.skipeonStopRecoveryFenceV1;
             return afterPriorityFence === null ||
                 afterPriorityFence === undefined;
-        } catch (_) {
+        } catch {
             // Unavailable session/priority storage is not permission to
             // replenish a queue or certify success during possible Stop.
             return false;
         }
     };
+    /** @param {unknown} value */
     const canonicalTransitionJSON = value => {
         const sort = item => Array.isArray(item) ? item.map(sort)
             : item && typeof item==='object'
@@ -22932,6 +23740,7 @@ async function completeQueueOnce(state) {
                 : item;
         return JSON.stringify(sort(value));
     };
+    /** @param {string} epoch */
     const persistTransitionPostimage = async (update,epoch) => {
         if (!transitionStillOwned() ||
             !await completionStopIntentStillClear()) return false;
@@ -22953,7 +23762,7 @@ async function completeQueueOnce(state) {
                 ...new Set([...Object.keys(update),
                     AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY])
             ]);
-        } catch (_) {
+        } catch {
             return false;
         }
         const durable = Boolean(transitionStillOwned() && proof &&
@@ -23211,7 +24020,7 @@ async function completeQueueOnce(state) {
             terminalNotificationOwner=await chrome.storage.local.get([
                 AUTOMATION_EPOCH_KEY,AUTOMATION_STOP_KEY
             ]);
-        } catch (_) {return null;}
+        } catch {return null;}
         if (!transitionStillOwned() || !terminalNotificationOwner ||
             terminalNotificationOwner[AUTOMATION_STOP_KEY]===true ||
             terminalNotificationOwner[AUTOMATION_EPOCH_KEY]!==state.runEpoch ||
@@ -23364,25 +24173,59 @@ async function processQueue(state, ownedGeneration = null) {
         if(await yieldAtUpdateBoundary(state)) return;
         if (ownedGeneration!==null && typeof productionHealthCheckpoint==='function' && await productionHealthCheckpoint(state,ownedGeneration)) continue;
         if (state.acknowledgementReviewHold===true || hasUnconfirmedLatchedOccurrence(state)) {
-            // Retaining a hold is not a grant to continue observing an
-            // occurrence after its durable owner has changed. A previously
-            // held snapshot must still match the exact saved owner.
-            if (state.acknowledgementReviewHold===true) {
-                const control=await chrome.storage.local.get([
-                    AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY
-                ]);
-                const live=control[AUTOMATION_STATE_KEY];
-                if (!live || control[AUTOMATION_STOP_KEY]===true ||
+            // Both an explicit acknowledgementReviewHold and an implicitly
+            // detected unconfirmed latch require the same exact durable
+            // owner, independently explicit-false Stop and run-epoch proof.
+            // A hidden implicit hold must never skip this ownership fence.
+            // A Stop, Start or queue replacement may be published while
+            // the first asynchronous local-owner read is completing.
+            // Validate the entire durable owner twice on independently
+            // acquired snapshots before entering any held-review callback.
+            const reviewOwnerKeys=[
+                AUTOMATION_STATE_KEY,AUTOMATION_STOP_KEY,AUTOMATION_EPOCH_KEY,
+                'skipeonStopPriorityIntentV1','isRunning'
+            ];
+            const ownsHeldReview=control=>{
+                const live=control?.[AUTOMATION_STATE_KEY];
+                return Boolean(live &&
+                    control.isRunning===true &&
+                    // A Stop-priority marker is a separate immediate
+                    // revocation: absent/null must never be conflated.
+                    Object.hasOwn(control,'skipeonStopPriorityIntentV1') &&
+                    control.skipeonStopPriorityIntentV1===null &&
+                    // Absent/null is NOT proof of a non-stopped owner.
+                    control[AUTOMATION_STOP_KEY]===false &&
                     (state.runEpoch
-                        ? control[AUTOMATION_EPOCH_KEY]!==state.runEpoch || live.runEpoch!==state.runEpoch
-                        : Boolean(control[AUTOMATION_EPOCH_KEY]) || Boolean(live.runEpoch) ||
-                          !Number.isFinite(state.startedAt) || live.startedAt!==state.startedAt) ||
-                    !sameDurableSerializedOwners(
+                        ? control[AUTOMATION_EPOCH_KEY]===state.runEpoch &&
+                          live.runEpoch===state.runEpoch
+                        : !control[AUTOMATION_EPOCH_KEY] &&
+                          !live.runEpoch &&
+                          Number.isFinite(state.startedAt) &&
+                          live.startedAt===state.startedAt) &&
+                    sameDurableSerializedOwners(
                         durableStateFingerprint(live,true),
-                        durableStateFingerprint(state,true)) ||
-                    !isRunning || (ownedGeneration!==null && ownedGeneration!==controllerGeneration))
-                    return;
-            }
+                        durableStateFingerprint(state,true)) &&
+                    isRunning &&
+                    (ownedGeneration===null ||
+                        ownedGeneration===controllerGeneration));
+            };
+            if (!ownsHeldReview(await chrome.storage.local.get(reviewOwnerKeys)))
+                return;
+            if (!ownsHeldReview(await chrome.storage.local.get(reviewOwnerKeys)))
+                return;
+            // Emergency session Stop is independent of durable Stop and
+            // may be committed before the local owner changes.
+            if (!chrome.storage.session?.get) return;
+            const emergency=await chrome.storage.session.get(
+                'skipeonStopRecoveryFenceV1');
+            if (!emergency ||
+                !Object.hasOwn(emergency,'skipeonStopRecoveryFenceV1') ||
+                emergency.skipeonStopRecoveryFenceV1!==null)
+                return;
+            // Re-read local owner after the session await: a priority
+            // Stop or replacement could have landed during that read.
+            if (!ownsHeldReview(await chrome.storage.local.get(reviewOwnerKeys)))
+                return;
             if (!await retainExpiredIntentForReview(state)) return;
             if (ownedGeneration!==null && typeof settleProductionExpiredAcknowledgement==='function' &&
                 expiredUnattributedIntent(state) && await settleProductionExpiredAcknowledgement(state,ownedGeneration)) continue;
@@ -23477,7 +24320,7 @@ async function processQueue(state, ownedGeneration = null) {
                 Object.hasOwn(state,key))) {
             try {
                 await QA132_NATIVE_OCCURRENCE.currentOccurrence(state);
-            } catch (_) {
+            } catch {
                 // Missing WebCrypto, malformed history or stale owner holds.
             }
             await sleep(5000);
@@ -23578,7 +24421,7 @@ async function processQueue(state, ownedGeneration = null) {
                         });
                     }
                 }
-            } catch (_) {
+            } catch {
                 // Unknown browser/storage failure never lifts the hold or
                 // entitles another click, tab, approval, or queue shift.
             }
@@ -23615,7 +24458,7 @@ async function processQueue(state, ownedGeneration = null) {
                     'skipeonStopPriorityIntentV1',
                     attemptedKey,reportedKey
                 ]);
-            } catch (_) {
+            } catch {
                 // A failed Chrome storage read cannot prove no click.
                 await sleep(5000);
                 continue;
@@ -23705,7 +24548,7 @@ async function processQueue(state, ownedGeneration = null) {
                     await sleep(750);
                     continue;
                 }
-            } catch (error) {
+            } catch {
                 await enterRecovery(
                     state,
                     'Cannot establish a terminal-safe submission baseline yet; will recheck.'
