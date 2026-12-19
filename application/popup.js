@@ -384,6 +384,7 @@ document.addEventListener('DOMContentLoaded', function () {
      * The controller, not this UI type, is responsible for Send authority.
      * @typedef {{
      *   status?:string, phase?:string, queue?:string[],
+     *   tabId?:number,targetUrl?:string,stopPriorityIntentNonce?:string,
      *   sourceSequence?:string[], repeatSequence?:string[],
      *   recoveryReason?:string,repeatContinuously?:boolean,
      *   stopResetVersion?:number,
@@ -624,7 +625,8 @@ document.addEventListener('DOMContentLoaded', function () {
             'automationState','automationUserStop','isRunning','messages','sequences','selectedSequence'
         ]).then((data) => {
             if (revision !== statusReadRevision) return;
-            const state = data.automationState;
+            const state = /** @type {PopupInitialDurableState|null} */
+                (data.automationState);
             const running = data.automationUserStop !== true &&
                 state && state.status === 'RUNNING';
             toggleUI(Boolean(running));
@@ -895,7 +897,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!tab || !chatTargetUrl(tab.url)) {
             try {
                 const saved = await chrome.storage.local.get('automationState');
-                const previous = saved.automationState;
+                const previous = /** @type {PopupInitialDurableState|null} */
+                    (saved.automationState);
                 const matches = (await chrome.tabs.query({
                     url: 'https://chatgpt.com/*'
                 })).filter((candidate) => chatTargetUrl(candidate.url));
@@ -932,7 +935,8 @@ document.addEventListener('DOMContentLoaded', function () {
         let allowTargetChange = false;
         try {
             const data = await chrome.storage.local.get('automationState');
-            const previous = data.automationState;
+            const previous = /** @type {PopupInitialDurableState|null} */
+                (data.automationState);
             const heldBlock = heldStartBlock();
             if (heldBlock) {
                 statusIndicator.textContent = heldBlock;
@@ -949,6 +953,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 /^https:\/\/chatgpt\.com\/(?:c\/[^/]+|uc\/[0-9a-fA-F-]{36})$/.test(nextTarget || '');
             if (
                 previous &&
+                typeof previous.status === 'string' &&
                 ['STOPPED', 'ATTENTION_REQUIRED'].includes(previous.status) &&
                 Array.isArray(previous.queue) && previous.queue.length > 0 &&
                 oldTarget && oldTarget !== nextTarget && !promotedSameTab
@@ -1020,7 +1025,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     latest.automationState &&
                     latest.automationState.status === 'RUNNING';
                 toggleUI(Boolean(stillRunning));
-                const state = latest.automationState;
+                const state = /** @type {PopupInitialDurableState|null} */
+                    (latest.automationState);
                 if (latest.automationUserStop === true && state &&
                     state.status === 'STOPPED' &&
                     state.acknowledgementReviewHold === true) {
@@ -1066,25 +1072,30 @@ document.addEventListener('DOMContentLoaded', function () {
                 'automationState','automationUserStop','messages','sequences','selectedSequence',
                 'skipeonStopPriorityIntentV1','skipeonStoppedUncertainReceiptsV1'
             ]);
+            // Read the Stop postimage once. Missing ownership still fails.
+            const verifiedStopState = /** @type {PopupInitialDurableState|null} */
+                (stored.automationState);
+            const verifiedStopPriority = /** @type {{nonce?:string}|null} */
+                (stored.skipeonStopPriorityIntentV1);
             if (stored.automationUserStop !== true ||
-                stored.automationState?.stopResetVersion !== 4 ||
-                stored.automationState.status !== 'STOPPED' ||
-                stored.automationState.phase !== 'STOPPED' ||
-                !Array.isArray(stored.automationState.queue) ||
-                stored.automationState.stopHistoricalNoReplayAnchorRequiredV1 !== true ||
-                !Array.isArray(stored.automationState.stopHistoricalNoReplayAnchorV1) ||
+                verifiedStopState?.stopResetVersion !== 4 ||
+                verifiedStopState.status !== 'STOPPED' ||
+                verifiedStopState.phase !== 'STOPPED' ||
+                !Array.isArray(verifiedStopState.queue) ||
+                verifiedStopState.stopHistoricalNoReplayAnchorRequiredV1 !== true ||
+                !Array.isArray(verifiedStopState.stopHistoricalNoReplayAnchorV1) ||
                 !Array.isArray(stored.skipeonStoppedUncertainReceiptsV1) ||
-                JSON.stringify(stored.automationState.stopHistoricalNoReplayAnchorV1) !==
+                JSON.stringify(verifiedStopState.stopHistoricalNoReplayAnchorV1) !==
                     JSON.stringify(stored.skipeonStoppedUncertainReceiptsV1) ||
-                !stored.automationState.stopPriorityIntentNonce ||
-                stored.skipeonStopPriorityIntentV1?.nonce !==
-                    stored.automationState.stopPriorityIntentNonce)
+                !verifiedStopState.stopPriorityIntentNonce ||
+                verifiedStopPriority?.nonce !==
+                    verifiedStopState.stopPriorityIntentNonce)
                 throw new Error('Durable STOPPED controller postimage was not verified.');
             messages = resetEditableMessages(stored);
             updateMessagesList();
             attentionReviewPending = false;
             toggleUI(false);
-            statusIndicator.textContent = resetControllerStatus(stored.automationState);
+            statusIndicator.textContent = resetControllerStatus(verifiedStopState);
             statusIndicator.style.display = 'block';
             statusIndicator.style.background = '#fff8e1';
             statusIndicator.style.color = '#6d4c00';
