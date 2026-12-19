@@ -176,14 +176,23 @@ async function prepare(s,p){
  // Preserve the owner and pending head across the asynchronous source proof.
  // An ABA owner replacement or in-place mutation must fail closed.
  const sourceBefore=s?.archiveSourceGuard;
- const before=s&&{
-  epoch:s.runEpoch,cycle:s.cyclesCompleted,queue:s.queue,
-  head:s.queue?.[0],length:s.queue?.length,
-  queuedMessages:Array.isArray(s.queue)?s.queue.slice():null,
-  sourceTabId:sourceBefore?.sourceTabId,sourceUrl:sourceBefore?.sourceUrl,
-  clickAt:sourceBefore?.clickLatchedAt,documentId:sourceBefore?.documentId,
-  sourceMessage:sourceBefore?.sourceMessage
- };
+ let before;
+ try{
+  before=s&&{
+   epoch:s.runEpoch,cycle:s.cyclesCompleted,queue:s.queue,
+   head:s.queue?.[0],length:s.queue?.length,
+   queuedMessages:Array.isArray(s.queue)?s.queue.slice():null,
+   repeatSequence:s.repeatSequence,
+   repeatMessages:Array.isArray(s.repeatSequence)?s.repeatSequence.slice():null,
+   unresolvedSubmissions:s.unresolvedSubmissions,
+   unresolvedProof:JSON.stringify(s.unresolvedSubmissions),
+   recentOccurrenceReceipts:s.recentOccurrenceReceipts,
+   recentProof:JSON.stringify(s.recentOccurrenceReceipts),
+   sourceTabId:sourceBefore?.sourceTabId,sourceUrl:sourceBefore?.sourceUrl,
+   clickAt:sourceBefore?.clickLatchedAt,documentId:sourceBefore?.documentId,
+   sourceMessage:sourceBefore?.sourceMessage
+  };
+ }catch{return null;}
  const x=await currentOccurrence(s);
  // A Stop or changed archive owner after the awaited read cannot mint
  // even a non-dispatchable prepared successor for a stale run.
@@ -194,6 +203,21 @@ async function prepare(s,p){
   !Array.isArray(s.queue)||!before.queuedMessages||
   s.queue!==before.queue||s.queue.length!==before.length||
   s.queue[0]!==before.head||
+  !Array.isArray(s.repeatSequence)||!before.repeatMessages||
+  s.repeatSequence!==before.repeatSequence||
+  s.repeatSequence.length!==before.repeatMessages.length||
+  s.unresolvedSubmissions!==before.unresolvedSubmissions||
+  s.recentOccurrenceReceipts!==before.recentOccurrenceReceipts||
+  (s.requiresReview!=null&&s.requiresReview!==false)||
+  (s.acknowledgementReviewHold!=null&&s.acknowledgementReviewHold!==false)||
+  (s.safetyHold!==undefined&&s.safetyHold!==null)||
+  (s.conversationRollover!==undefined&&s.conversationRollover!==null)||
+  (s.tabRecreationPending!==undefined&&s.tabRecreationPending!==null)||
+  (s.preClickFailureWitness!==undefined&&s.preClickFailureWitness!==null)||
+  (s.lastAttemptOutcome!==undefined&&s.lastAttemptOutcome!==null)||
+  s.currentMessage!==null||s.sendAttempt!==0||
+  s.submissionClickLatchedAt!==null||
+  s.submittedUserTurnCommitted===true||Boolean(s.submittedUserTurnKey)||
   !sourceGuard||sourceGuard!==sourceBefore||
   sourceGuard.runEpoch!==x.runEpoch||
   sourceGuard.sourceTabId!==before.sourceTabId||
@@ -224,6 +248,17 @@ async function prepare(s,p){
   if(!Object.hasOwn(s.queue,index)||
      s.queue[index]!==before.queuedMessages[index])return null;
  }
+ for(let index=0;index<before.repeatMessages.length;index++){
+  if(!Object.hasOwn(s.repeatSequence,index)||
+     s.repeatSequence[index]!==before.repeatMessages[index])return null;
+ }
+ // Durable unresolved Send evidence and terminal receipts are immutable
+ // while the awaited source proof is being prepared. Corruption fails closed.
+ try{
+  if(JSON.stringify(s.unresolvedSubmissions)!==before.unresolvedProof||
+     JSON.stringify(s.recentOccurrenceReceipts)!==before.recentProof)
+    return null;
+ }catch{return null;}
  return {schema:'QA1061_MULTI_OCCURRENCE_NONDISPATCHABLE_V1',...x,
   tabId:p.tabId,windowId:p.windowId,documentId:p.documentId,
   creationNonce:p.creationNonce,occurrenceNonce:p.occurrenceNonce,accountDigest:p.accountDigest,
