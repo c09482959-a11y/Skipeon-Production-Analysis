@@ -5362,7 +5362,9 @@ async function productionDiagnosticSnapshot() {
             receiptObservedAgeMs:receiptStatus==='BOUND_DURABLE_RECEIPT_PRESENT'&&r?age(r.observedAt):null,
             measuredRenderLoss:receiptStatus==='BOUND_DURABLE_RECEIPT_PRESENT'&&r?.renderTransform==='TRAILING_LF_OMITTED_V1',
             expansionAttemptCount:safeInt(s.acknowledgementExpansionAttempt?.count),
-            volatileReceiptStatus:ackPathProjection(d[ACK_PATH_DIAGNOSTIC_KEY],s).events.some(e=>e.code==='ACK_VOLATILE_PROBED')?'PROBE_ATTEMPT_RECORDED':'NO_CURRENT_PROBE_RECORDED',nativeBoundaryStatus:boundaryStatus,reason,
+            volatileReceiptStatus:ackPathProjection(d[ACK_PATH_DIAGNOSTIC_KEY],s).events.some(
+                /** @param {{code: string}} e */
+                e=>e.code==='ACK_VOLATILE_PROBED')?'PROBE_ATTEMPT_RECORDED':'NO_CURRENT_PROBE_RECORDED',nativeBoundaryStatus:boundaryStatus,reason,
             originalRecoveryReasonPresent:typeof s.recoveryReason==='string'&&!!s.recoveryReason},
         recentStages:history,
         publisher:diagnosticPublisherProjection(d[LIVE_DIAGNOSTIC_STATUS_KEY]),
@@ -7255,8 +7257,9 @@ async function recoverStalePreclickController() {
                 (current.lastAttemptOutcome &&
                  current.lastAttemptOutcome.kind==='SUBMISSION_INTENT_PENDING') ||
                 (Array.isArray(current.sendPipelineHistory) &&
-                 current.sendPipelineHistory.some(item =>
-                    item && item.runEpoch===current.runEpoch &&
+                 current.sendPipelineHistory.some(
+                    /** @param {{runEpoch: string, attempt: number, stage: string} | null | undefined} item */
+                    item => item && item.runEpoch===current.runEpoch &&
                     item.attempt===current.sendAttempt &&
                     ['INTENT_COMMITTED','CLICK_INVOKED'].includes(item.stage))))
                 return false;
