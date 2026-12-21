@@ -60,6 +60,12 @@ jobs:
       - name: Genuine toolbar Manual Stop and immutable no-replay history
         shell: pwsh
         run: node tests/v1154/stop-hosted-v1154.mjs
+      - name: Test genuine MV3 worker cold restart retains Manual Stop
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node tests/v1154/v1174_mvv3_worker_restart_after_manual_stop.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'V1174_COLD_WORKER_RESTART_STOP_FAILED' }
       - name: Actual MV3 extension reload preserves durable Stop and no replay
         shell: pwsh
         run: |
