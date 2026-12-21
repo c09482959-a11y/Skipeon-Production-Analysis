@@ -49,10 +49,10 @@ jobs:
           "CHROME_BIN=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Exercise isolated service worker popup without signed-in Sends
         shell: pwsh
-        run: node tests/application-hosted.mjs
+        run: node tests/v1127/application-hosted-v1127.mjs
       - name: Exercise real Manual Stop browser no-replay contract
         shell: pwsh
-        run: node tests/stop-hosted.mjs
+        run: node tests/v1127/stop-hosted-v1127.mjs
   v1127-codeql:
     name: CodeQL exact V1127 full source
     runs-on: windows-2025
