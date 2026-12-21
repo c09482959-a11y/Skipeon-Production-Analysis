@@ -59,6 +59,9 @@ jobs:
       - name: Exercise real Manual Stop browser no-replay contract
         shell: pwsh
         run: node tests/v1127/stop-hosted-v1127.mjs
+      - name: Prove extension reload keeps durable Manual Stop and no replay
+        shell: pwsh
+        run: node tests/v1127/v1152_chrome_runtime_reload_manual_stop_nonrelease.mjs
   v1127-codeql:
     name: CodeQL exact V1127 full source
     runs-on: windows-2025
