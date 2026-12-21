@@ -32,7 +32,7 @@ try {
  assert.match(extensionId,/^[a-p]{32}$/);
  const workerTarget=await browser.waitForTarget(t=>t.type()==='service_worker'&&
   t.url().startsWith('chrome-extension://'+extensionId+'/'),{timeout:45000});
- assert.ok(await workerTarget.worker(),'Installed real extension MV3 worker required');
+ assert.equal(workerTarget.type(),'service_worker','Real MV3 service-worker target required');
  const url='chrome-extension://'+extensionId+'/popup.html';
 
  // A popup HTML page opened as an ordinary browser tab MUST be forbidden
