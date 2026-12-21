@@ -12,3 +12,6 @@ tests/g16/** -text
 tests/native-archive/** -text
 tests/native-ledger/** -text
 tests/native-qa132/** -text
+
+# Frozen original popup VM test: exact LF bytes on Windows checkout.
+tests/v1154/popup_regression_tests_frozen.js -text
