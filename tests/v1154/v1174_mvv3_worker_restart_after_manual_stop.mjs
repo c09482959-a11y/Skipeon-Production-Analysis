@@ -156,8 +156,21 @@ try {
  const restartToolbarPopup=await browser.waitForTarget(t=>
   t.url()===url&&t.type()!=='service_worker'&&t!==freshPopup.target(),
   {timeout:16000});
- assert.ok(await restartToolbarPopup.asPage(),
-  'V1174_RESTART_REAL_TOOLBAR_POPUP_REQUIRED');
+ const realRestartToolbarPopup=await restartToolbarPopup.asPage();
+ assert.ok(realRestartToolbarPopup,'V1174_RESTART_REAL_TOOLBAR_POPUP_REQUIRED');
+ // Only the toolbar-owned popup can use the trusted wake sender path.
+ const trustedWake=await realRestartToolbarPopup.evaluate(async()=>{
+  const wake=chrome.runtime.sendMessage({action:'statusProbe'})
+    .then(response=>({settled:true,response:response??null}))
+    .catch(error=>({settled:false,error:String(error)}));
+  return Promise.race([wake,new Promise(resolve=>
+   setTimeout(()=>resolve({timedOut:true}),5000))]);
+ });
+ console.log('V1174_TRUSTED_TOOLBAR_COLD_WAKE '+JSON.stringify(trustedWake));
+ assert.equal(trustedWake?.timedOut,undefined,
+  'V1174_TRUSTED_TOOLBAR_WAKE_TIMEOUT');
+ assert.equal(trustedWake?.settled,true,
+  'V1174_TRUSTED_TOOLBAR_WAKE_NOT_SETTLED');
  let restarted=null;
  for(let attempt=0;attempt<28;attempt++){
   const targets=(await cdp.send('Target.getTargets')).targetInfos;
