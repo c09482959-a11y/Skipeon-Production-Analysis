@@ -60,6 +60,12 @@ jobs:
       - name: Genuine toolbar Manual Stop and immutable no-replay history
         shell: pwsh
         run: node tests/v1154/stop-hosted-v1154.mjs
+      - name: Actual MV3 extension reload preserves durable Stop and no replay
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node tests/v1154/v1168_chrome_runtime_reload_after_stop.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'V1168_REAL_CHROME_RELOAD_STOP_SAFETY_FAILURE' }
   codeql-v1154:
     name: CodeQL V1154 full JS source and popup
     runs-on: windows-2025
