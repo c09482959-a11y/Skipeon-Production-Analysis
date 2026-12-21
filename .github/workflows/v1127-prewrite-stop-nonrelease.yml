@@ -21,6 +21,12 @@ jobs:
       - name: Verify every source asset and 150 real source-extracted cases
         shell: pwsh
         run: node tests/v1127/v1127-hosted.cjs
+      - name: Qualify 20 real ACK persistence Web Lock and Stop race cases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node tests/v1127/v1149_integrated_real_persist_ack_20.cjs application/background.js "$env:RUNNER_TEMP\skipeon-v1149-integrated20.json"
+          if ($LASTEXITCODE -ne 0) { throw 'V1149_ACTUAL_PERSIST_STOP_RACE_GATE_RED' }
   v1127-real-chrome:
     name: V1127 real Windows Chrome MV3 and Manual Stop nonrelease
     runs-on: windows-2025
