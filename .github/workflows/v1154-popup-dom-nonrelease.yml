@@ -1,0 +1,79 @@
+name: V1154 isolated typed popup DOM and frozen 37-of-39 diagnostic nonrelease
+on:
+  push:
+    branches:
+      - analysis/v1154-popup-dom-typed-compat-nonrelease-20261221
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  popup-frozen-exact-case-diagnostic:
+    name: V1154 original popup 37 of 39 unwaived red identity diagnostic
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Checkout source and exact original test fixture
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin native Node runtime
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Prove exact unmodified original popup 37 pass 2 block release
+        shell: pwsh
+        run: node tests/v1154/verify_frozen_popup37_nonrelease.cjs
+      - name: Prove original V1127 background source-bound 170 cases remain green
+        shell: pwsh
+        run: |
+          node tests/v1127/v1127-hosted.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'SOURCE_BOUND_NATIVE_150_RED' }
+          node tests/v1127/v1149_integrated_real_persist_ack_20.cjs application/background.js "$env:RUNNER_TEMP\integrated20.json"
+          if ($LASTEXITCODE -ne 0) { throw 'SOURCE_BOUND_PERSIST_20_RED' }
+  real-chrome-popup-and-stop:
+    name: V1154 real Chrome popup and true toolbar Stop typed DOM nonrelease
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact V1154 application
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+          cache: npm
+      - name: Install locked Puppeteer
+        shell: pwsh
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install pinned Chrome for Testing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '159.0.8154.107'
+          $url = "https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-win64.zip"
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\chrome-win64.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\chrome-win64.zip" -DestinationPath "$env:RUNNER_TEMP\chrome-cft"
+          $chrome = Join-Path $env:RUNNER_TEMP 'chrome-cft\chrome-win64\chrome.exe'
+          if (!(Test-Path $chrome)) { throw 'Pinned Chrome missing' }
+          "CHROME_BIN=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Real Chrome service worker popup health and typed DOM
+        shell: pwsh
+        run: node tests/v1154/application-hosted-v1154.mjs
+      - name: Genuine toolbar Manual Stop and immutable no-replay history
+        shell: pwsh
+        run: node tests/v1154/stop-hosted-v1154.mjs
+  codeql-v1154:
+    name: CodeQL V1154 full JS source and popup
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - name: Checkout V1154 analysis source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Initialize CodeQL full JavaScript
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: javascript-typescript
+      - name: Analyze V1154 exact source
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
