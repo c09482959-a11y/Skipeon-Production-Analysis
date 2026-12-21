@@ -158,3 +158,18 @@ jobs:
       - name: Qualify 11 exact-source timestamp negatives and kill unsafe mutation
         shell: pwsh
         run: node tests/native-qa132/qa1100_losttab_timestamp_hosted_runner.cjs
+
+  qa1438-postdocument-source-diagnostic:
+    name: QA1438 original red 44/48 and exact-document 53-case source diagnostic (supplemental nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Checkout current V1098 source and preserved frozen QA1438 fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Run exact-source physical browser document denials without original G16 credit
+        shell: pwsh
+        run: node tests/native-qa132/qa1438_frozen_original_vs_derived_postdocument_hosted.cjs
