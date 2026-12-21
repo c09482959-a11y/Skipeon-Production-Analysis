@@ -128,3 +128,18 @@ jobs:
           languages: javascript-typescript
       - name: Analyze full staged source
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+
+  qa988-derived-real-owner-41:
+    name: QA988 real postwrite owner 41-case session Stop detector (supplemental nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact sanitized V1065 source and independent supplemental fixture
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js for source-exact 41-case diagnostic
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Qualify 41 source-exact QA988 cases and detect unsafe session Stop concealment
+        shell: pwsh
+        run: node tests/native-qa988/qa988_derived_real_owner_41_hosted.cjs
