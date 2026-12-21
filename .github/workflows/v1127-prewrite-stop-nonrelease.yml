@@ -1,0 +1,72 @@
+name: V1127 prewrite Stop exact source independent Windows nonrelease qualification
+on:
+  push:
+    branches:
+      - analysis/v1127-prewrite-stop-fence-nonrelease-20261221
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  v1127-source-bound-native:
+    name: V1127 exact source 150 native Stop, QA988, QA1438 and lost-tab cases
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact isolated V1127 source and no-waiver original fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify every source asset and 150 real source-extracted cases
+        shell: pwsh
+        run: node tests/v1127/v1127-hosted.cjs
+  v1127-real-chrome:
+    name: V1127 real Windows Chrome MV3 and Manual Stop nonrelease
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact stage
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+          cache: npm
+      - name: Install locked Puppeteer
+        shell: pwsh
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install pinned Chrome for Testing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '159.0.8154.107'
+          $url = "https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-win64.zip"
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\chrome-win64.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\chrome-win64.zip" -DestinationPath "$env:RUNNER_TEMP\chrome-cft"
+          $chrome = Join-Path $env:RUNNER_TEMP 'chrome-cft\chrome-win64\chrome.exe'
+          if (!(Test-Path $chrome)) { throw 'Pinned Chrome executable missing' }
+          "CHROME_BIN=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Exercise isolated service worker popup without signed-in Sends
+        shell: pwsh
+        run: node tests/application-hosted.mjs
+      - name: Exercise real Manual Stop browser no-replay contract
+        shell: pwsh
+        run: node tests/stop-hosted.mjs
+  v1127-codeql:
+    name: CodeQL exact V1127 full source
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - name: Checkout exact isolated source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Initialize full source CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: javascript-typescript
+      - name: Analyze full isolated source
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c

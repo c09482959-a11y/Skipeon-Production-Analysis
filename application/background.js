@@ -18933,7 +18933,12 @@ async function commitSubmissionAcknowledgment(state, evidence) {
         recordDevelopmentTurnEvent(next, 'SEND_ACCEPTED', 'REMEDIATED',
             evidence.metrics || null);
     }
-    if (!ownsAcknowledgement()) return false;
+    // Refuse an ALREADY active emergency Stop or revoked durable owner
+    // BEFORE the canonical WAITING write. A later racing Stop remains
+    // protected by persistState's independent postwrite fence.
+    if (!ownsAcknowledgement() ||
+        !await exactReadyPostwriteOwner(state, ownsAcknowledgement))
+        return false;
     const committed = await persistState(next, true, true);
     if (!committed || next.status !== 'RUNNING') {
         // A rejected durability write may only stop its own occurrence.
