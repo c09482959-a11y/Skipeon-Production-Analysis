@@ -8,7 +8,7 @@ const original=path.join(__dirname,'qa1134_exact38.cjs');
 const positive=path.join(__dirname,'qa988_derived_real_owner_41_source_bound_nonrelease.cjs');
 const negative=path.join(__dirname,'qa988_derived_session_stop_mock_mutant_nonrelease.cjs');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const SOURCE='764AAA4035A9056C2DB13B89B28885F7149232C65E4910CC594335A53BA00592';
+const SOURCE='2981C4DA9E70C55644A16FAD1FF0C4D92EC68212656F6F0755D5C77409B039B6';
 assert.equal(sha(source),SOURCE,'EXACT_SOURCE_HASH_CHANGED');
 assert.equal(sha(original),'FA059C8DDD64CB44DAC4BB99132CC923FF5E89040D2AEFA8481B75EC94AADCD3',
  'FROZEN_QA988_ORIGINAL_CHANGED');

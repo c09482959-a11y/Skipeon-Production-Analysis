@@ -24726,6 +24726,7 @@ async function recoverVanishedInFlightNamedChat(state) {
 // An in-flight anonymous first Send cannot be safely recreated after its
 // original physical tab vanishes. Preserve the uncertain occurrence without
 // replay and stage ONLY its untouched successor after bounded evidence.
+/** @param {SkipeonUpdateBoundaryState & QA1719DiagnosticOwner & Record<string,unknown> & {queue:string[],targetUrl:string,tabId:number,phase:string,currentMessage:string,runEpoch:string,responseStartedAt?:number,submissionClickLatchedAt?:number|null}} state */
 async function recoverVanishedInFlightNewChat(state) {
     if (!state || state.status !== 'RUNNING' ||
         !['SUBMITTING', 'WAITING'].includes(state.phase) ||
@@ -24790,6 +24791,7 @@ async function recoverVanishedInFlightNewChat(state) {
     }
     const start = state.phase === 'WAITING'
         ? state.responseStartedAt : state.submissionClickLatchedAt;
+    if (typeof start !== 'number') return false;
     const age = Date.now() - start;
     if (!mayHaveSent || !Number.isFinite(start) || start <= 0 ||
         age < 90000 || !Number.isFinite(age)) return false;

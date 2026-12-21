@@ -143,3 +143,18 @@ jobs:
       - name: Qualify 41 source-exact QA988 cases and detect unsafe session Stop concealment
         shell: pwsh
         run: node tests/native-qa988/qa988_derived_real_owner_41_hosted.cjs
+
+  qa1100-lost-tab-nullable-timestamp:
+    name: V1098 exact-source nullable lost-tab timestamp 11 negative and mutation (supplemental nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact pinned V1098 source with immutable tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Qualify 11 exact-source timestamp negatives and kill unsafe mutation
+        shell: pwsh
+        run: node tests/native-qa132/qa1100_losttab_timestamp_hosted_runner.cjs
