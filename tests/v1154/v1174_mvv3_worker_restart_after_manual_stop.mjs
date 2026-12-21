@@ -148,11 +148,16 @@ try {
  assert.ok(oldTarget,'V1174_INITIAL_SERVICE_WORKER_UNAVAILABLE');
  const close=await cdp.send('Target.closeTarget',{targetId:oldTarget.targetId});
  assert.equal(close.success,true);
- await Promise.race([
-  freshPopup.evaluate(()=>chrome.runtime.sendMessage({action:'statusProbe'})),
-  new Promise((_,reject)=>setTimeout(()=>
-   reject(new Error('V1174_RESTART_WORKER_STATUS_TIMEOUT')),16000))
- ]);
+ // The read-only extension tab is not a trusted popup control sender.
+ // Wake the replacement worker through the exact genuine-toolbar path
+ // that successfully created the user-owned Stop popup earlier.
+ await activePage.bringToFront();
+ await extension.triggerAction(activePage);
+ const restartToolbarPopup=await browser.waitForTarget(t=>
+  t.url()===url&&t.type()!=='service_worker'&&t!==freshPopup.target(),
+  {timeout:16000});
+ assert.ok(await restartToolbarPopup.asPage(),
+  'V1174_RESTART_REAL_TOOLBAR_POPUP_REQUIRED');
  let restarted=null;
  for(let attempt=0;attempt<28;attempt++){
   const targets=(await cdp.send('Target.getTargets')).targetInfos;
