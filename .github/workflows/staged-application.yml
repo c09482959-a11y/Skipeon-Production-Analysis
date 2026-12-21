@@ -173,3 +173,18 @@ jobs:
       - name: Run exact-source physical browser document denials without original G16 credit
         shell: pwsh
         run: node tests/native-qa132/qa1438_frozen_original_vs_derived_postdocument_hosted.cjs
+
+  qa1134-source-owner-40-diagnostic:
+    name: QA988 frozen 37/38 red and exact postwrite-owner 40-case source diagnostic (supplemental nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Checkout pinned V1098 and both QA988 fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Check original red and source exact Stop owner diagnostic
+        shell: pwsh
+        run: node tests/native-qa988/qa1134_frozen_original_and_source_owner_40_hosted.cjs
