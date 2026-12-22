@@ -4,7 +4,7 @@ const root=path.resolve(__dirname,'../..');
 const source=path.join(root,'application','background.js');
 const fixture=path.join(__dirname,'qa1134_exact38.cjs');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const SOURCE='A511A8E0E3978A1A6B30E6C256D9110429DDC33B4ECAC3AC8BF2F01CEE6408A1';
+const SOURCE='472D99BB89F13273D2E19808A5E9852C1C703F046AA8006BEB79D8CA2C5619A3';
 const FIXTURE='E7A890AE00726A8F5253E1A2433BA7785BF65793FDC0B7F37885D4175A68C7CF';
 assert.equal(sha(source),SOURCE);assert.equal(sha(fixture),FIXTURE);
 const tmp=fs.mkdtempSync(path.join(__dirname,'qa988-results-'));

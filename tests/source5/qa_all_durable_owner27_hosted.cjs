@@ -29,7 +29,7 @@ function makeUnsafeOriginalSource(source) {
  return oldSource;
 }
 const older=makeUnsafeOriginalSource(current);
-assert.equal(sha(current),'A511A8E0E3978A1A6B30E6C256D9110429DDC33B4ECAC3AC8BF2F01CEE6408A1');
+assert.equal(sha(current),'472D99BB89F13273D2E19808A5E9852C1C703F046AA8006BEB79D8CA2C5619A3');
 assert.equal(sha(older),'DCEBD661E71B9E292F720AD7C4B09C4C884659313DEBB7FD7C950CD0DF4F4D72');
 function context(source) {
  const a=source.indexOf('function sameCanonicalPromptArray('),b=source.indexOf('async function commitPreparedSubmissionIntent(',a);

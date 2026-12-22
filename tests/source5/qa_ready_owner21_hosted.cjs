@@ -19,7 +19,7 @@ thisBlock=thisBlock.replace(newOwner,oldOwner).replace(newGuard,oldGuard);
 const older=source.slice(0,scopeStart)+thisBlock+source.slice(scopeEnd);
 assert.equal(sha(older),'EA8947748659EDE53707FBDB12B4FE5C4CC7F447D4B3F193F39509BBC98F3201',
  'RECONSTRUCTED_EXACT_PREDECESSOR_SHA');
-assert.equal(sha(source),'A511A8E0E3978A1A6B30E6C256D9110429DDC33B4ECAC3AC8BF2F01CEE6408A1');
+assert.equal(sha(source),'472D99BB89F13273D2E19808A5E9852C1C703F046AA8006BEB79D8CA2C5619A3');
 assert.equal(sha(older),'EA8947748659EDE53707FBDB12B4FE5C4CC7F447D4B3F193F39509BBC98F3201');
 function extract(src) {
  const a=src.indexOf('async function waitForSafeSubmissionWindow('),b=src.indexOf('async function ',a+8);

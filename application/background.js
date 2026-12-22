@@ -26440,47 +26440,21 @@ async function processQueue(state, ownedGeneration = null) {
     // must never republish recovery/READY status over Manual Stop, a newer
     // queue, or the subsequent Send after an asynchronous durable write.
     const captureQueueRecoveryOwner = () => {
-        const epoch=state.runEpoch,phase=state.phase;
-        const tab=state.tabId,url=state.targetUrl;
-        const queue=state.queue,queueValue=JSON.stringify(queue);
-        const source=state.sourceSequence,sourceValue=JSON.stringify(source);
-        const repeat=state.repeatSequence,repeatValue=JSON.stringify(repeat);
-        const current=state.currentMessage;
-        const attempt=state.sendAttempt,attemptValue=JSON.stringify(attempt);
-        const click=state.submissionClickLatchedAt;
-        const outcome=state.lastAttemptOutcome,outcomeValue=JSON.stringify(outcome);
-        const unresolved=state.unresolvedSubmissions,
-            unresolvedValue=JSON.stringify(unresolved);
-        const rollover=state.conversationRollover,
-            rolloverValue=JSON.stringify(rollover);
-        const hold=state.safetyHold,holdValue=JSON.stringify(hold);
+        // Queue phase recovery never has independent physical Send
+        // authority. JSON serializers can suppress evidence of changed
+        // queue or archived possible Sends, so use the canonical owner
+        // fence and retain stop revision and generation admission.
+        const exactOwner = recoveryOwnerFence(state);
         const stopRevision=typeof stopRequestRevision==='number'
             ? stopRequestRevision:null;
         const generation=typeof controllerGeneration==='number'
             ? controllerGeneration:null;
-        return (requireRunning=true)=>Boolean(state.status==='RUNNING' &&
+        return (requireRunning=true)=>Boolean(
+            exactOwner() &&
             (!requireRunning || isRunning) &&
             (stopRevision===null || stopRequestRevision===stopRevision) &&
             (generation===null || controllerGeneration===generation) &&
-            (ownedGeneration===null || ownedGeneration===controllerGeneration) &&
-            state.runEpoch===epoch && state.phase===phase &&
-            state.tabId===tab && state.targetUrl===url &&
-            state.queue===queue && JSON.stringify(state.queue)===queueValue &&
-            state.sourceSequence===source &&
-                JSON.stringify(state.sourceSequence)===sourceValue &&
-            state.repeatSequence===repeat &&
-                JSON.stringify(state.repeatSequence)===repeatValue &&
-            state.currentMessage===current && state.sendAttempt===attempt &&
-                JSON.stringify(state.sendAttempt)===attemptValue &&
-            state.submissionClickLatchedAt===click &&
-            state.lastAttemptOutcome===outcome &&
-                JSON.stringify(state.lastAttemptOutcome)===outcomeValue &&
-            state.unresolvedSubmissions===unresolved &&
-                JSON.stringify(state.unresolvedSubmissions)===unresolvedValue &&
-            state.conversationRollover===rollover &&
-                JSON.stringify(state.conversationRollover)===rolloverValue &&
-            state.safetyHold===hold &&
-                JSON.stringify(state.safetyHold)===holdValue);
+            (ownedGeneration===null || ownedGeneration===controllerGeneration));
     };
     while (state.status === 'RUNNING' && isRunning &&
         (ownedGeneration === null ||
