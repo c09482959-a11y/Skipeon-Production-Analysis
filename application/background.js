@@ -10302,8 +10302,8 @@ function repeatedUnansweredQueuedOccurrence(state) {
 }
 
 /**
- * @param {{queue:string[],unresolvedSubmissions?:Array<{kind:string,message:string,
- *  recordedAt:number,preSendErrorText?:string}>}} state
+ * @param {{queue:string[],unresolvedSubmissions?:Array<{kind?:string,message?:string,
+ *  recordedAt?:number,preSendErrorText?:string,runEpoch?:string,possibleSubmission?:boolean}>}} state
  * @param {{busy:boolean,errorText?:string|null,composerExists:boolean,composerText:string,
  *  latestTurnRole:string,latestAssistantHasContent:boolean,
  *  latestUserText:string,latestUserTurnKey?:string,userCount:number}} snapshot
@@ -14745,14 +14745,22 @@ function readyBusyTurnFingerprint(snapshot) {
     // fingerprint so existing isolated source-owner VMs load the same
     // implementation; ordinary DOM snapshot behavior is unchanged.
     if (Array.isArray(snapshot)) {
-        if (!snapshot.length ||
-            // Array.every skips sparse holes, incorrectly issuing a valid
-            // SHA-256 Send-owner digest for absent queued occurrences.
-            // Array.from visits every ordinal. Missing or non-string
-            // prompts must never acquire an archival/physical owner.
-            !Array.from(snapshot).every(text => typeof text === 'string'))
-            return '';
-        const value='Skipeon:ordered-queue:v1\0'+JSON.stringify(snapshot);
+        // Queue receipts must bind exactly to OWN, immutable-at-observation
+        // data values. JSON.stringify(snapshot) can call a custom toJSON()
+        // and Array.from() can call a mutable accessor or iterator. Neither
+        // is a trustworthy byte sequence for an unsent prompt owner.
+        /** @type {string[]} */
+        const ownedQueue=[];
+        try {
+            if (!snapshot.length) return '';
+            for (let index=0;index<snapshot.length;index++) {
+                const slot=Object.getOwnPropertyDescriptor(snapshot,index);
+                if (!slot || !Object.hasOwn(slot,'value') ||
+                    typeof slot.value !== 'string') return '';
+                ownedQueue.push(slot.value);
+            }
+        } catch { return ''; }
+        const value='Skipeon:ordered-queue:v1\0'+JSON.stringify(ownedQueue);
         // Deterministic UTF-8 bytes, including escaped Unicode prompts.
         const encoded=encodeURIComponent(value),bytes=[];
         for (let i=0;i<encoded.length;i++) {
@@ -14936,7 +14944,7 @@ async function exactReadyPostwriteOwner(next, stillOwned) {
 /** @param {SkipeonTabOwnerState & {
  *   queue:string[],tabId:number,
  *   readyBusyStableSince?:number|null,readyWaitStartedAt?:number|null,
- *   lastPreSubmissionOutcome?:{kind:string,observedAt:number}|null
+ *   lastPreSubmissionOutcome?:{kind:string,observedAt?:number,recordedAt?:number,signature?:string,text?:string}|null
  * }} state
  * @param {Awaited<ReturnType<typeof inspectConversation>>} snapshot */
 async function recordBusyReadyObservation(state, snapshot) {
@@ -14951,6 +14959,7 @@ async function recordBusyReadyObservation(state, snapshot) {
          ['PRE_SUBMISSION_UNCHANGED_GENERATION',
           'PRE_SUBMISSION_CONTINUOUS_GENERATION'].includes(
               state.lastPreSubmissionOutcome.kind) &&
+         typeof state.lastPreSubmissionOutcome.observedAt === 'number' &&
          Number.isFinite(state.lastPreSubmissionOutcome.observedAt) &&
          Date.now() - state.lastPreSubmissionOutcome.observedAt <
              READY_BUSY_UNCHANGED_ROLLOVER_MS) ||
@@ -15127,6 +15136,17 @@ async function recordUnstableReadyAssistantObservation(state, first) {
     return true;
 }
 
+/** @param {SkipeonTabOwnerState & {
+ * queue:string[],tabId:number,runEpoch:string,phase:string,status:string,targetUrl:string,
+ * currentMessage:string|null,sendAttempt:number,
+ * readyWaitStartedAt?:number|null,readyStableSince?:number|null,
+ * readyStableSignature?:string|null,readyBusyStableSince?:number|null,
+ * readyBusyFingerprint?:string|null,readyBusyTurnFingerprint?:string|null,
+ * lastPreSubmissionOutcome?:{kind:string,observedAt?:number,recordedAt?:number,signature?:string,text?:string}|null,
+ * unresolvedSubmissions?:Array<{kind?:string,message?:string,recordedAt?:number,
+ *   preSendErrorText?:string,runEpoch?:string,possibleSubmission?:boolean}>,
+ * recoveryAttempt?:number
+ * }} state */
 async function waitForSafeSubmissionWindow(state) {
     const observationGeneration = typeof controllerGeneration === 'number' ? controllerGeneration : null;
     // A READY callback must not publish after Stop, successor Start,
@@ -15151,11 +15171,11 @@ async function waitForSafeSubmissionWindow(state) {
         Array.isArray(state.queue) &&
         state.queue.length === readyWaitOwner.queueLength &&
         state.queue[0] === readyWaitOwner.head &&
-        readyWaitOwner.queueTail && state.queue === readyWaitOwner.queueRef &&
+        readyWaitOwner.queueTail !== null && state.queue === readyWaitOwner.queueRef &&
         Array.from(state.queue.slice(1)).every((item,i)=>
             Object.hasOwn(state.queue,i+1) &&
-            Object.hasOwn(readyWaitOwner.queueTail,i) &&
-            item===readyWaitOwner.queueTail[i]) &&
+            Object.hasOwn(readyWaitOwner.queueTail ?? [],i) &&
+            item===readyWaitOwner.queueTail?.[i]) &&
         state.currentMessage === readyWaitOwner.message &&
         state.sendAttempt === readyWaitOwner.attempt
     );
@@ -15170,7 +15190,8 @@ async function waitForSafeSubmissionWindow(state) {
         if (!await exactReadyPostwriteOwner(initialWindow, stillReadyOwner)) return null;
         Object.assign(state, initialWindow);
     }
-    let stableSince = Number.isFinite(state.readyStableSince) &&
+    let stableSince = typeof state.readyStableSince === 'number' &&
+        Number.isFinite(state.readyStableSince) &&
         state.readyStableSince <= Date.now()
         ? state.readyStableSince : null;
     let lastSignature = typeof state.readyStableSignature === 'string' &&
@@ -15271,6 +15292,7 @@ async function waitForSafeSubmissionWindow(state) {
             const identicalPriorBusySnapshot = Boolean(
                 state.readyBusyFingerprint === fingerprint &&
                 state.readyBusyTurnFingerprint === turnFingerprint &&
+                typeof state.readyBusyStableSince === 'number' &&
                 Number.isFinite(state.readyBusyStableSince));
             if (state.readyBusyFingerprint !== fingerprint ||
                 state.readyBusyTurnFingerprint !== turnFingerprint ||
@@ -15278,6 +15300,7 @@ async function waitForSafeSubmissionWindow(state) {
                 // Changing assistant output is not a new conversation turn.
                 const sameTurn = state.readyBusyTurnFingerprint ===
                     turnFingerprint &&
+                    typeof state.readyBusyStableSince === 'number' &&
                     Number.isFinite(state.readyBusyStableSince) &&
                     state.readyBusyStableSince <= Date.now();
                 if (!await publishObservation({
@@ -15302,6 +15325,7 @@ async function waitForSafeSubmissionWindow(state) {
                 ['PRE_SUBMISSION_UNCHANGED_GENERATION',
                  'PRE_SUBMISSION_CONTINUOUS_GENERATION'].includes(
                      priorBusyObservation.kind) &&
+                typeof priorBusyObservation.observedAt === 'number' &&
                 Number.isFinite(priorBusyObservation.observedAt) &&
                 Date.now() - priorBusyObservation.observedAt <
                     READY_BUSY_UNCHANGED_ROLLOVER_MS) {
@@ -15629,6 +15653,7 @@ async function waitForSafeSubmissionWindow(state) {
                     (!errorTerminal ||
                         normalizeText(priorTerminal.text) ===
                             normalizeText(finalSnapshot.errorText)) &&
+                    typeof priorTerminal.observedAt === 'number' &&
                     Number.isFinite(priorTerminal.observedAt) &&
                     priorTerminal.observedAt >= stableSince
                 );
@@ -18619,11 +18644,20 @@ function sameCanonicalPromptArray(left,right) {
     // Identity must include array slot ownership, not only values.
     // Array.every skips holes, so a deleted queued/source item could
     // leave a stale recovery worker falsely holding Send authority.
-    return left.length===right.length&&
-        Array.from(left).every((value,i)=>
-            Object.hasOwn(left,i) &&
-            Object.hasOwn(right,i) &&
-            value===right[i]);
+    // Never trust Array.from() or [] access for a durable queue owner:
+    // a custom iterator or accessor can forge the comparison after the
+    // original queue has changed. Compare OWN data descriptors only.
+    if (left.length!==right.length) return false;
+    try {
+        for (let index=0;index<left.length;index++) {
+            const a=Object.getOwnPropertyDescriptor(left,index);
+            const b=Object.getOwnPropertyDescriptor(right,index);
+            if (!a || !b || !Object.hasOwn(a,'value') ||
+                !Object.hasOwn(b,'value') ||
+                a.value!==b.value) return false;
+        }
+    } catch { return false; }
+    return true;
 }
 
 /** @overload @param {unknown} state @param {{allowInactiveBootstrap?:boolean}} options @returns {() => boolean} */
@@ -18730,10 +18764,7 @@ function recoveryOwnerFence(state) {
         state.queue.length===queueItems.length&&
         // Deletion of any in-flight queue ordinal revokes the captured
         // physical Send/recovery owner, including sparse array holes.
-        Array.from(state.queue).every((item,i)=>
-            Array.isArray(state.queue) && Object.hasOwn(state.queue,i) &&
-            Array.isArray(queueItems) && Object.hasOwn(queueItems,i) &&
-            item===queueItems[i])&&
+        sameCanonicalPromptArray(state.queue,queueItems)&&
         // A queued Send may be unchanged even while a newer owner replaces
         // the source template or repeat cycle during an awaited write.
         // Neither a reference swap nor an in-place tail edit may survive.
@@ -24997,7 +25028,7 @@ async function recoverVanishedInFlightNewChat(state) {
 // FIRST same-occurrence observation so a Manifest V3 worker restart cannot
 // reset its stability deadline. Independent, non-busy, same-chat
 // reinspection is still mandatory before archiving the committed Send.
-/** @param {{targetUrl?:string|null,runEpoch?:string,responseStartedAt?:number,sendAttempt?:number,lastAttemptOutcome?:{kind?:string,signature?:string,text?:string,runEpoch?:string,targetUrl?:string,responseStartedAt?:number,sendAttempt?:number,observedAt:number}|null}} state
+/** @param {{targetUrl?:string|null,runEpoch?:string,responseStartedAt?:number,sendAttempt?:number,lastAttemptOutcome?:{kind?:string,signature?:string,text?:string,runEpoch?:string,targetUrl?:string,responseStartedAt?:number,sendAttempt?:number,observedAt?:number}|null}} state
  * @param {{href?:string,errorText?:string}} snapshot
  * @param {string} signature
  * @param {number} now */
@@ -25123,6 +25154,22 @@ async function waitForProductionDomChange(state, maxWaitMs = 1500, generation = 
     return active() ? 'FALLBACK' : 'CANCELLED';
 }
 
+/**
+ * Qualified WAITING occurrence, independent of optional persisted recovery records.
+ * @typedef {SkipeonTabOwnerState & {
+ *   status:string,phase:string,runEpoch:string,tabId:number,
+ *   targetUrl:string,sendAttempt:number,responseStartedAt:number,
+ *   queue:string[],currentMessage:string,
+ *   responseBusyStableSince?:number,
+ *   responseTerminalCandidate?:{identity:string,observedAt:number}|null,
+ *   lastProgressAt?:number,
+ *   lastAttemptOutcome?:{kind?:string,signature?:string,text?:string,runEpoch?:string,
+ *      targetUrl?:string,responseStartedAt?:number,sendAttempt?:number,
+ *      observedAt?:number}|null,
+ *   unresolvedSubmissions?:Array<{possibleSubmission?:boolean,runEpoch?:string,kind?:string}>
+ * }} SkipeonResponseWaitState
+ */
+/** @param {SkipeonResponseWaitState} state */
 async function waitForResponse(state) {
     const observationGeneration = typeof controllerGeneration === 'number' ? controllerGeneration : null;
     // A response observer's state write may finish after another run,
@@ -25460,7 +25507,7 @@ async function waitForResponse(state) {
                 const now = Date.now();
                 const since = state.responseBusyStableSince;
                 if (state.responseBusySignature !== snapshot.signature ||
-                    !Number.isFinite(since) || since > now) {
+                    (typeof since !== 'number' || !Number.isFinite(since)) || since > now) {
                     // Generation can keep making real progress without
                     // becoming terminal. Persist its actual output change
                     // instead of incorrectly displaying a stalled clock.
@@ -25553,7 +25600,9 @@ async function waitForResponse(state) {
                 // Carry a matching, already-durable observation through MV3
                 // worker restarts. Never trust a receipt from another send,
                 // epoch, target, or pre-response clock.
-                errorStableSince = candidate.observedAt;
+                errorStableSince = (typeof candidate.observedAt === 'number' &&
+                    Number.isFinite(candidate.observedAt)) ?
+                    candidate.observedAt : Date.now();
                 if (candidate !== state.lastAttemptOutcome) {
                     const candidateError = {
                         ...state,
@@ -25694,7 +25743,7 @@ async function waitForResponse(state) {
 
         if (snapshot.signature !== lastSignature) {
             lastSignature = snapshot.signature;
-            stableSince = matchingTerminal ? durableTerminal.observedAt : Date.now();
+            stableSince = matchingTerminal && durableTerminal ? durableTerminal.observedAt : Date.now();
             const progressReceipt = {...state, lastProgressAt: Date.now()};
             if (terminalIdentity && !matchingTerminal)
                 progressReceipt.responseTerminalCandidate = {
