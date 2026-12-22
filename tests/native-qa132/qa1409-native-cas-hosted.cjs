@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
  cp=require('node:child_process'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../..');
 const digest=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const SOURCE='961715113DEC160AA6E34F3219A65EDF430E8C9E858321ED6695D39E4928BFE6',FIXTURE='4B29DDA56B2F47F035DD64B4CCE02B2DDB25F1480BFEEEA76F153EF60254595B',PROTO='B01FC9B3F3AA4D27E2F17F28B25FDC3FAE6380CC2800FC6664E2B64E76B60601';
+const SOURCE='75A1E7B35008089DA9F4E803443AA6365A321ED3C62F26D0030A79F3376F3B6F',FIXTURE='4B29DDA56B2F47F035DD64B4CCE02B2DDB25F1480BFEEEA76F153EF60254595B',PROTO='B01FC9B3F3AA4D27E2F17F28B25FDC3FAE6380CC2800FC6664E2B64E76B60601';
 const app=path.join(root,'application/background.js');
 const prototype=path.join(root,'tests/qa132/PRIMARY/qa1059_occurrence_owner.cjs');
 assert.equal(digest(app),SOURCE,'Native Chrome service worker SHA mismatch');

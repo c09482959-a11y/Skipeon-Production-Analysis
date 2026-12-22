@@ -4,10 +4,11 @@ const [lane]=process.argv.slice(2);
 const newPath=require('node:path').resolve('application','background.js');
 const {restoreReadyFence}=require('./qa_ready_predecessor_reconstruct.cjs');
 const {restoreCanonicalLength}=require('./qa_canonical_length_predecessor_reconstruct.cjs');
+const {restorePostwriteOwner}=require('./qa_postwrite_predecessor_reconstruct.cjs');
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex').toUpperCase();
-const modern=fs.readFileSync(newPath,'utf8'),old=restoreReadyFence(restoreCanonicalLength(modern));
+const modern=fs.readFileSync(newPath,'utf8'),old=restoreReadyFence(restoreCanonicalLength(restorePostwriteOwner(modern)));
 assert.equal(sha(old),'3D82AE4B287474ABBEB1670A5B5A95E1A7ADB587FC7D2F45E33D7B014B1D3171');
-assert.equal(sha(modern),'961715113DEC160AA6E34F3219A65EDF430E8C9E858321ED6695D39E4928BFE6');
+assert.equal(sha(modern),'75A1E7B35008089DA9F4E803443AA6365A321ED3C62F26D0030A79F3376F3B6F');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const isolate=(source,prefix)=>{
  const a=source.indexOf(prefix),b=source.indexOf('\n}\n',a)+2;

@@ -14946,9 +14946,22 @@ async function exactReadyPostwriteOwner(next, stillOwned) {
         // Never accept a post-write queue whose JSON fingerprint can mask
         // sparse elements, nulls, or non-string prompts. Ownership checks
         // must not turn malformed stored data into future Send authority.
-        if (!Array.isArray(next.queue) ||
-            !Array.from(next.queue).every(item =>
-                typeof item === 'string')) return false;
+        // Array.from() invokes a user-controlled iterator; it can forge
+        // a different list of prompts than the queue being committed.
+        // Read only own, dense string-valued data descriptors, including
+        // an own length descriptor. Fail closed on accessors/Proxy traps.
+        if (!Array.isArray(next.queue)) return false;
+        try {
+            const length=Object.getOwnPropertyDescriptor(next.queue,'length');
+            if (!length || !Object.hasOwn(length,'value') ||
+                !Number.isSafeInteger(length.value) ||
+                length.value>10000) return false;
+            for (let i=0;i<length.value;i++) {
+                const slot=Object.getOwnPropertyDescriptor(next.queue,i);
+                if (!slot || !Object.hasOwn(slot,'value') ||
+                    typeof slot.value!=='string') return false;
+            }
+        } catch { return false; }
         if (typeof chrome === 'undefined' || !chrome?.storage?.local?.get ||
             !chrome?.storage?.session?.get || !stillOwned()) return false;
         const keys=[AUTOMATION_STATE_KEY,AUTOMATION_EPOCH_KEY,
