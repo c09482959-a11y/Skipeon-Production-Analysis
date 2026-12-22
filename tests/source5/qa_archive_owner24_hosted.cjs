@@ -21,7 +21,7 @@ const old=exactReplace(weakJson,
 const unsafeGetterOnly=exactReplace(src,
  'unresolvedItems=ownArchiveShallowSnapshot(unresolvedRef),',
  'unresolvedItems=Array.isArray(unresolvedRef)?unresolvedRef.slice():unresolvedRef,');
-assert.equal(sha(src),'C8E5CDA97256EB9BF239A75D4D30BD584D75DFFC802E70754A4C6D713EC518EB');
+assert.equal(sha(src),'BF24B7F0D384DE504101452C19485CE01FFD58566CDDA1D3954A09B962922742');
 assert.notEqual(sha(old),sha(src));
 function setup(text){
  const a=text.indexOf('function sameCanonicalPromptArray(');

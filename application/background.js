@@ -16180,6 +16180,31 @@ function submissionAlreadyObserved(state, snapshot) {
 
 
 async function clickOrConfirmSubmission(state, options = /** @type {{prepareOnly?:boolean,verifiedOnly?:boolean}} */ ({})) {
+    // QA132 dispatch-phase input root fix: read only OWN boolean data.
+    // Accessor-backed, proxy-failed, and contradictory phase choices cannot
+    // promote untrusted inputs to renderer work or physical Send authority.
+    let requestedPrepare=false,requestedVerify=false;
+    try {
+        if (!options || typeof options!=='object') {
+            return {submitted:false,clicked:false,uncertain:true,
+                reason:'Malformed Send phase option; renderer not touched.'};
+        }
+        const prepare=Object.getOwnPropertyDescriptor(options,'prepareOnly');
+        const verify=Object.getOwnPropertyDescriptor(options,'verifiedOnly');
+        if ((prepare && !Object.hasOwn(prepare,'value')) ||
+            (verify && !Object.hasOwn(verify,'value'))) {
+            return {submitted:false,clicked:false,uncertain:true,
+                reason:'Accessor-backed Send phase option denied before renderer.'};
+        }
+        requestedPrepare=Boolean(prepare && prepare.value===true);
+        requestedVerify=Boolean(verify && verify.value===true);
+    } catch {
+        return {submitted:false,clicked:false,uncertain:true,
+            reason:'Unverifiable Send phase option denied before renderer.'};
+    }
+    if (requestedPrepare && requestedVerify)
+        return {submitted:false,clicked:false,uncertain:true,
+            reason:'Contradictory Send phase options denied before renderer.'};
     // QA322: A durable PREPARED successor has no Send authority, even if
     // a stale worker directly invokes this older generic click entrypoint
     // without passing through commitPreparedSubmissionIntent. Fail before
@@ -16197,7 +16222,7 @@ async function clickOrConfirmSubmission(state, options = /** @type {{prepareOnly
     // A source guard is an irreversible possible-Send witness even when
     // older storage has serialized it as false, null or an empty value.
     // A normal Send must not skip verified-only source confirmation.
-    if (hasArchivedSourceGuard && options.verifiedOnly!==true)
+    if (hasArchivedSourceGuard && !requestedVerify)
         return {submitted:false,clicked:false,uncertain:true,
             reason:'An archived possible-Send source cannot use ordinary Send entry.'};
     if (hasArchivedSourceGuard) {
@@ -16208,8 +16233,8 @@ async function clickOrConfirmSubmission(state, options = /** @type {{prepareOnly
             return {submitted:false,clicked:false,uncertain:true,
                 reason:'Original archived Send source or owner changed; successor Send denied.'};
     }
-    const prepareOnly=options.prepareOnly===true;
-    const verifiedOnly=options.verifiedOnly===true;
+    const prepareOnly=requestedPrepare;
+    const verifiedOnly=requestedVerify;
     const chunks=Math.max(1,Math.ceil(
         (typeof state.currentMessage==='string'
             ? state.currentMessage.length : 0)/2048));
