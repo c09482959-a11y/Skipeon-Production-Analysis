@@ -15,3 +15,6 @@ tests/native-qa132/** -text
 
 # Preserve exact newly source-bound late-Stop native qualification bytes.
 tests/source4/** -text
+
+# Preserve source5 exact safety regression bytes on Windows checkout.
+tests/source5/** -text

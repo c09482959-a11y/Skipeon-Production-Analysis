@@ -26935,7 +26935,14 @@ async function processQueue(state, ownedGeneration = null) {
         if (!stillRecoveryOwner()) return;
         if (!await persistState(candidate, true) ||
             candidate.status !== 'RUNNING') return;
-        if (!stillRecoveryOwner(false)) return;
+        // The durable Stop or canonical owner can be superseded after the
+        // successful persistState await, even while this worker's volatile
+        // generation and phase remain unchanged. Never publish a recovered
+        // READY / WAITING / SUBMITTING phase until the complete persisted
+        // owner and both independent Stop stores are re-attested.
+        if (!stillRecoveryOwner(false) ||
+            !await exactReadyPostwriteOwner(candidate, stillRecoveryOwner))
+            return;
         Object.assign(state, candidate);
     }
 }
