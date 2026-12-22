@@ -1426,30 +1426,98 @@ function updateFencePhase(record) {
 function updateFenceBlocksAdmission(record) {
     return !['IDLE','VERIFIED','ABORTED'].includes(updateFencePhase(record));
 }
+// Update admission is not Send authority. Only OWN dense primitive
+// evidence may establish absence of an unresolved physical click.
+/** @param {unknown} xs @returns {string[] | null} */
+function updateFenceOwnQueue(xs) {
+ if(!Array.isArray(xs))return null;
+ try{
+  const length=Object.getOwnPropertyDescriptor(xs,'length');
+  if(!length||!Object.hasOwn(length,'value')||
+     !Number.isSafeInteger(length.value)||length.value>10000)return null;
+  /** @type {string[]} */ const out=[];
+  for(let i=0;i<length.value;i++){
+   const e=Object.getOwnPropertyDescriptor(xs,i);
+   if(!e||!Object.hasOwn(e,'value')||
+      typeof e.value!=='string'||!e.value)return null;
+   out.push(e.value);
+  }
+  return out;
+ }catch{return null;}
+}
+/** @param {unknown} xs @param {'unresolved'|'pipeline'} mode
+ * @param {unknown} epoch @param {unknown} attempt
+ * @returns {boolean} */
+function updateFenceOwnSafeLedger(xs,mode,epoch,attempt) {
+ if(!Array.isArray(xs))return false;
+ try{
+  const length=Object.getOwnPropertyDescriptor(xs,'length');
+  if(!length||!Object.hasOwn(length,'value')||
+      !Number.isSafeInteger(length.value)||length.value>10000)return false;
+  for(let i=0;i<length.value;i++){
+   const e=Object.getOwnPropertyDescriptor(xs,i);
+   if(!e||!Object.hasOwn(e,'value')||!e.value||
+      typeof e.value!=='object'||Array.isArray(e.value))return false;
+   if(mode==='unresolved'){
+    const possible=Object.getOwnPropertyDescriptor(e.value,'possibleSubmission');
+    if(!possible||!Object.hasOwn(possible,'value')||
+       possible.value!==false)return false;
+   }else{
+    const eEpoch=Object.getOwnPropertyDescriptor(e.value,'runEpoch');
+    const eAttempt=Object.getOwnPropertyDescriptor(e.value,'attempt');
+    const eStage=Object.getOwnPropertyDescriptor(e.value,'stage');
+    if(!eEpoch||!eAttempt||!eStage||
+       !Object.hasOwn(eEpoch,'value')||!Object.hasOwn(eAttempt,'value')||
+       !Object.hasOwn(eStage,'value')||
+       typeof eEpoch.value!=='string'||!eEpoch.value||
+       !Number.isSafeInteger(eAttempt.value)||eAttempt.value<0||
+       typeof eStage.value!=='string'||!eStage.value)return false;
+    if(eEpoch.value===epoch&&eAttempt.value===attempt&&
+       ['INTENT_COMMITTED','CLICK_INVOKED','USER_TURN_ACCEPTED',
+        'CLICK_OUTCOME_UNCERTAIN'].includes(eStage.value))return false;
+   }
+  }
+  return true;
+ }catch{return false;}
+}
 /** @param {SkipeonUpdateBoundaryState | null | undefined} s @param {SkipeonUpdateStorageSnapshot} control */
 function updateFenceSafeBoundary(s,control) {
-    if(!s||!Array.isArray(s.queue)||!Array.isArray(s.unresolvedSubmissions)||
-        s.unresolvedSubmissions.some(r=>!r||r.possibleSubmission!==false)||
-        s.requiresReview===true||s.acknowledgementReviewHold===true||s.safetyHold||
-        s.conversationRollover||s.tabRecreationPending||s.submissionClickLatchedAt!=null||
-        s.dispatchObservationToken||s.dispatchObservationIntentAt!=null||
-        s.submittedUserTurnCommitted===true||s.submittedUserTurnKey||
-        ['SUBMISSION_INTENT_PENDING','UNKNOWN_INJECTION_RESULT',
-         'UNCERTAIN_CLICK_ERROR','STOPPED_IN_FLIGHT'].includes(s.lastAttemptOutcome?.kind??'')) return false;
-    if(s.status==='STOPPED'||s.status==='CANCELLED'||s.status==='COMPLETED')
-        return control.isRunning!==true&&!['SUBMITTING','WAITING','RECOVERING','REVIEW_REQUIRED'].includes(s.phase??'');
-    if(s.status!=='RUNNING'||control.automationUserStop===true||
-        !s.runEpoch||control.automationRunEpoch!==s.runEpoch) return false;
-    // An empty queue must finish its existing accounting transaction first.
-    if(!s.queue.length) return false;
-    if(s.phase==='READY') return !s.currentMessage&&s.sendAttempt===0&&!s.lastAttemptOutcome;
-    if(s.phase!=='SUBMITTING'||s.currentMessage!==s.queue[0]||s.lastAttemptOutcome||
-        typeof s.sendAttempt!=='number'||!Number.isSafeInteger(s.sendAttempt)||s.sendAttempt<0) return false;
-    // A pre-intent occurrence may be parked only if no ambiguous dispatch
-    // receipt can be attributed to that attempt. Historical collisions defer.
-    return !Array.isArray(s.sendPipelineHistory)||!s.sendPipelineHistory.some(r=>
-        r&&r.runEpoch===s.runEpoch&&r.attempt===s.sendAttempt&&
-        ['INTENT_COMMITTED','CLICK_INVOKED','USER_TURN_ACCEPTED','CLICK_OUTCOME_UNCERTAIN'].includes(r.stage??''));
+ // The stored state may contain foreign accessors or proxy-backed arrays.
+ // A malformed object is NEVER a safe place to park or update a controller.
+ if(!s||typeof s!=='object'||!control||typeof control!=='object')return false;
+ let queue,unresolved,history;
+ try{
+  const q=Object.getOwnPropertyDescriptor(s,'queue');
+  const u=Object.getOwnPropertyDescriptor(s,'unresolvedSubmissions');
+  const h=Object.getOwnPropertyDescriptor(s,'sendPipelineHistory');
+  if(!q||!u||!Object.hasOwn(q,'value')||!Object.hasOwn(u,'value')||
+     (h&&!Object.hasOwn(h,'value')))return false;
+  queue=updateFenceOwnQueue(q.value);
+  unresolved=u.value;
+  history=h?.value;
+ }catch{return false;}
+ if(!queue||!updateFenceOwnSafeLedger(unresolved,'unresolved',null,null)||
+    s.requiresReview===true||s.acknowledgementReviewHold===true||s.safetyHold||
+    s.conversationRollover||s.tabRecreationPending||s.submissionClickLatchedAt!=null||
+    s.dispatchObservationToken||s.dispatchObservationIntentAt!=null||
+    s.submittedUserTurnCommitted===true||s.submittedUserTurnKey||
+    ['SUBMISSION_INTENT_PENDING','UNKNOWN_INJECTION_RESULT',
+     'UNCERTAIN_CLICK_ERROR','STOPPED_IN_FLIGHT'].includes(s.lastAttemptOutcome?.kind??''))return false;
+ // Even a purported STOPPED owner cannot hide a committed possible Send.
+ if(history!==undefined&&history!==null&&
+    !updateFenceOwnSafeLedger(history,'pipeline',s.runEpoch,s.sendAttempt))return false;
+ if(s.status==='STOPPED'||s.status==='CANCELLED'||s.status==='COMPLETED')
+  return control.isRunning!==true&&!['SUBMITTING','WAITING','RECOVERING','REVIEW_REQUIRED'].includes(s.phase??'');
+ if(s.status!=='RUNNING'||control.automationUserStop===true||
+   !s.runEpoch||control.automationRunEpoch!==s.runEpoch)return false;
+ if(queue.length===0)return false;
+ if(s.phase==='READY')return !s.currentMessage&&s.sendAttempt===0&&!s.lastAttemptOutcome;
+ if(s.phase!=='SUBMITTING'||s.currentMessage!==queue[0]||s.lastAttemptOutcome||
+    typeof s.sendAttempt!=='number'||!Number.isSafeInteger(s.sendAttempt)||s.sendAttempt<0)return false;
+ // No history is compatible with a never-dispatched legacy owner. An
+ // EXISTING history must be completely own-data validated; custom .some
+ // and inherited array elements cannot erase a prior possible Send.
+ return true;
 }
 /** @param {number} generation @param {string} bindingHash */
 async function requestUpdateDrain(generation,bindingHash) {

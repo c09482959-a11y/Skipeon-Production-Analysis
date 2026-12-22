@@ -258,6 +258,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Source5 QA132 queue suffix PRIMARY exact source suite failed' }
           node tests/source5/qa_own_queue_suffix52_hosted.cjs IDENTICAL
           if ($LASTEXITCODE -ne 0) { throw 'Source5 QA132 queue suffix IDENTICAL exact source suite failed' }
+      - name: Source5 update admission own Send ledger / pipeline 104 source-exact cases
+        shell: pwsh
+        run: |
+          node tests/source5/qa_update_fence_own_evidence52_hosted.cjs PRIMARY
+          if ($LASTEXITCODE -ne 0) { throw 'Source5 update owner ledger PRIMARY source suite failed' }
+          node tests/source5/qa_update_fence_own_evidence52_hosted.cjs IDENTICAL
+          if ($LASTEXITCODE -ne 0) { throw 'Source5 update owner ledger IDENTICAL source suite failed' }
 
   source4-losttab-two-stage:
     name: Source4 exact two-stage lost-tab 212 paired positives plus unsafe Stop mutant (nonrelease)
@@ -294,7 +301,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $app=(Get-FileHash 'application/background.js' -Algorithm SHA256).Hash
           $test=(Get-FileHash 'tests/native-qa988/qa1134_real_postwrite_guard42.cjs' -Algorithm SHA256).Hash
-          if ($app -ne '66D25FDFD820945828A76DBC6A7F6F23DAB79F99B61F53908323C77342FEFA9B') { throw 'Wrong Source3 candidate' }
+          if ($app -ne '372D1EDCCAC040F9F8D6BE7981EE16DF7A6E946768F96D0F87663C247DAC16E9') { throw 'Wrong Source3 candidate' }
           if ($test -ne 'AC92B4E8AE31B628915B58760D41E8DF34D06A7D99882EA24575ADD4CED761A7') { throw 'Changed native real-owner fixture' }
       - name: Run unchanged original 38 plus four new negative tests in two independent executions
         shell: pwsh
@@ -309,7 +316,7 @@ jobs:
           $a=Get-Content $one -Raw | ConvertFrom-Json
           $b=Get-Content $two -Raw | ConvertFrom-Json
           foreach ($r in @($a,$b)) {
-            if ($r.sourceSHA256 -ne '66D25FDFD820945828A76DBC6A7F6F23DAB79F99B61F53908323C77342FEFA9B') { throw 'Source identity mismatch' }
+            if ($r.sourceSHA256 -ne '372D1EDCCAC040F9F8D6BE7981EE16DF7A6E946768F96D0F87663C247DAC16E9') { throw 'Source identity mismatch' }
             if ($r.testCount -ne 42 -or $r.passing -ne 42 -or $r.failed -ne 0) { throw 'Incomplete or failing cases' }
             if ($r.physicalSends -ne 0 -or $r.queueShifts -ne 0 -or $r.sourceUnwired -ne $true) { throw 'Unexpected physical activity or release authority' }
             if ((@($r.cases | Where-Object { $_.pass -ne $true })).Count -ne 0) { throw 'A case failed without counted failure' }
