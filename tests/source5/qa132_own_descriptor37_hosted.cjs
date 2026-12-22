@@ -11,7 +11,7 @@ const {restoreCycleOwnData}=require('./qa_cycle_own_data_predecessor_reconstruct
 const {restoreRenderedOwnData}=require('./qa_rendered_own_data_predecessor_reconstruct.cjs');
 const {restoreSubmissionSnapshot}=require('./qa_submission_snapshot_predecessor_reconstruct.cjs');
 const candidate=fs.readFileSync(freshPath,'utf8');
-assert.equal(sha(candidate),'A6FE8859E262B3924140DF96FCDF23D5AFA1248FB6A3F42E9C511908C914C994',
+assert.equal(sha(candidate),'3B55BAFB1F757B2076123FDF295730DFCA66C2F8486EFDCFBD6C0E60B7C839A1',
  'CURRENT_CANDIDATE_SHA');
 const fresh=restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(candidate))))));
 const historicalUnsafeBlock="function denseStrings(xs){\n return Array.isArray(xs)&&xs.length>0&&Array.from(xs).every(\n  (v,i)=>Object.hasOwn(xs,i)&&typeof v==='string'&&v.length>0);\n}\n/** @param {unknown} a @param {unknown} b */\nfunction safeEqual(a,b){\n return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&\n Array.from(a).every((v,i)=>Object.hasOwn(a,i)&&Object.hasOwn(b,i)&&v===b[i]);\n}\n";

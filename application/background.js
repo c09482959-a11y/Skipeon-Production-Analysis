@@ -233,7 +233,7 @@ async function currentOccurrence(s){
  const g=s.archiveSourceGuard;
  if(!g||g.schema!=='ARCHIVE_SOURCE_PRE_SEND_GUARD_V1'||
   g.runEpoch!==s.runEpoch||g.sourceMessage!==repeated[0]||
-  typeof g.sourceUrl!=='string'||!g.sourceUrl.startsWith('https://chatgpt.com/')||
+  typeof g.sourceUrl!=='string'||!/^https:\/\/chatgpt\.com\/(?:c\/[^/?#]+|uc\/[0-9a-fA-F-]{36})$/.test(g.sourceUrl)||
   !Number.isSafeInteger(g.sourceTabId)||g.sourceTabId<1||
   typeof g.documentId!=='string'||!g.documentId||
   !Number.isSafeInteger(g.clickLatchedAt)||g.clickLatchedAt<=0)return null;
