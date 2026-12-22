@@ -9,6 +9,7 @@ on:
       - "tests/qa132/**"
       - "tests/native-qa132/**"
       - "tests/native-qa988/**"
+      - "tests/source4/**"
       - "tests/native-archive/**"
       - "tests/native-ledger/**"
       - ".gitattributes"
@@ -129,8 +130,24 @@ jobs:
       - name: Analyze full staged source
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
 
-  source3-native-postwrite-owner:
-    name: Genuine source-extracted QA988 postwrite PRIMARY and IDENTICAL (84 checks)
+
+  source4-losttab-two-stage:
+    name: Source4 exact two-stage lost-tab 212 paired positives plus unsafe Stop mutant (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact isolated Source4 analysis branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Require immutable exact source and test SHA-256 then detect unsafe Stop mutation
+        shell: pwsh
+        run: node tests/source4/qa3828-hosted.cjs
+
+  source4-native-postwrite-owner:
+    name: Source4 genuine source-extracted QA988 postwrite PRIMARY and IDENTICAL (84 checks)
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -146,7 +163,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $app=(Get-FileHash 'application/background.js' -Algorithm SHA256).Hash
           $test=(Get-FileHash 'tests/native-qa988/qa1134_real_postwrite_guard42.cjs' -Algorithm SHA256).Hash
-          if ($app -ne 'B3041BC3F734C9F5367A56068EA0E8FBE4B5A78A64EB5A75D611A3A3872222E9') { throw 'Wrong Source3 candidate' }
+          if ($app -ne '11704E5EC62BD4FBDF78AA01CA5ECBF83FF72BBBAE5CB547B7DAD9D80BCC6E59') { throw 'Wrong Source3 candidate' }
           if ($test -ne 'AC92B4E8AE31B628915B58760D41E8DF34D06A7D99882EA24575ADD4CED761A7') { throw 'Changed native real-owner fixture' }
       - name: Run unchanged original 38 plus four new negative tests in two independent executions
         shell: pwsh
@@ -161,7 +178,7 @@ jobs:
           $a=Get-Content $one -Raw | ConvertFrom-Json
           $b=Get-Content $two -Raw | ConvertFrom-Json
           foreach ($r in @($a,$b)) {
-            if ($r.sourceSHA256 -ne 'B3041BC3F734C9F5367A56068EA0E8FBE4B5A78A64EB5A75D611A3A3872222E9') { throw 'Source identity mismatch' }
+            if ($r.sourceSHA256 -ne '11704E5EC62BD4FBDF78AA01CA5ECBF83FF72BBBAE5CB547B7DAD9D80BCC6E59') { throw 'Source identity mismatch' }
             if ($r.testCount -ne 42 -or $r.passing -ne 42 -or $r.failed -ne 0) { throw 'Incomplete or failing cases' }
             if ($r.physicalSends -ne 0 -or $r.queueShifts -ne 0 -or $r.sourceUnwired -ne $true) { throw 'Unexpected physical activity or release authority' }
             if ((@($r.cases | Where-Object { $_.pass -ne $true })).Count -ne 0) { throw 'A case failed without counted failure' }

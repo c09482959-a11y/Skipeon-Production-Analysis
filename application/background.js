@@ -19990,12 +19990,42 @@ async function recoverDurableDispatchAfterTabLoss(s,generation=null) {
         }
         // Reuse the canonical acknowledgement writer and its durable owner
         // fence. Never bind or dispatch from a provisional snapshot.
-        const next={...s,tabId:b.tabId};
-        if(!stillDurableDispatchOwner()) return false;
-        if(!await commitSubmissionAcknowledgment(next,{submitted:true,
-            userTurnKey:r.key,userCount:b.count,busy:b.busy}) ||
-            !stillDurableDispatchOwner()) return false;
-        Object.assign(s,next);
+        // Two bounded durable transactions, not an inferred tab owner:
+        // (1) commit the physically verified Send identity under the
+        // ORIGINAL persisted tab binding. A new physical tab ID is not
+        // yet a canonical owner and cannot pass prewrite Stop attestation.
+        const acknowledged={...s};
+        if(!stillDurableDispatchOwner() ||
+            !await commitSubmissionAcknowledgment(acknowledged,{
+                submitted:true,userTurnKey:r.key,
+                userCount:b.count,busy:b.busy
+            }) || !stillDurableDispatchOwner()) return false;
+        const stillAcknowledgedOwner=recoveryOwnerFence(acknowledged);
+        if(!stillAcknowledgedOwner() ||
+            !await exactReadyPostwriteOwner(acknowledged,
+                stillAcknowledgedOwner)) return false;
+        // A physical tab and the exact original receipt may disappear
+        // or be superseded between the two distinct durable operations.
+        // Reattest both before binding the response to its new tab.
+        const lastPhysical=await unique();
+        if(!lastPhysical || lastPhysical.id!==b.tabId ||
+            !stillDurableDispatchOwner() || !stillAcknowledgedOwner() ||
+            !active() || binding()!==bound ||
+            !await independentlyConfirmClosedTab(original) ||
+            !sameDurableSerializedOwners(
+                JSON.stringify(await readDurableDispatchEvidence(s)),
+                JSON.stringify(r))) return false;
+        // (2) persist the exact new tab binding as the already-accepted
+        // occurrence. Re-read local and emergency-session Stop + complete
+        // durable owner AFTER the canonical write before adoption.
+        const rebound={...acknowledged,tabId:b.tabId};
+        if(!stillAcknowledgedOwner() ||
+            !await persistState(rebound,true) ||
+            rebound.status!=='RUNNING' ||
+            !stillAcknowledgedOwner() ||
+            !await exactReadyPostwriteOwner(rebound,
+                stillAcknowledgedOwner)) return false;
+        Object.assign(s,rebound);
         lockedTabId=b.tabId;
         return true;
     } catch { return false; }
