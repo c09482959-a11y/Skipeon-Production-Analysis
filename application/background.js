@@ -18771,7 +18771,7 @@ function recoveryOwnerFence(state) {
         // A receiver can mutate a nested archived receipt or hold object
         // without replacing its array or object reference. Compare the
         // complete in-memory JSON-safe values, never log private contents.
-        holdSnapshot=JSON.stringify(holdRef),
+        holdSnapshot=archiveOwnerSnapshot(holdRef),
         archivedEvidenceSnapshot=archiveOwnerSnapshot(unresolvedRef),
         // Durable original-source watches and the non-dispatchable
         // provisional reservation are part of exact run ownership.
@@ -18779,25 +18779,25 @@ function recoveryOwnerFence(state) {
         // the queue or unresolved ledger; stale Send/advance writers
         // must lose ownership even for nested in-place edits.
         sourceGuardRef=state.archiveSourceGuard,
-        sourceGuardSnapshot=JSON.stringify(state.archiveSourceGuard),
+        sourceGuardSnapshot=archiveOwnerSnapshot(state.archiveSourceGuard),
         provisionalArchiveRef=state.archivalProvisionalIntent,
-        provisionalArchiveSnapshot=JSON.stringify(state.archivalProvisionalIntent),
+        provisionalArchiveSnapshot=archiveOwnerSnapshot(state.archivalProvisionalIntent),
         heldSuccessorReservationRef=state.heldIdleDistinctSuccessorReservation,
-        heldSuccessorReservationValue=JSON.stringify(state.heldIdleDistinctSuccessorReservation),
+        heldSuccessorReservationValue=archiveOwnerSnapshot(state.heldIdleDistinctSuccessorReservation),
         heldSuccessorOwnerRef=state.heldIdleDistinctSuccessorOwner,
-        heldSuccessorOwnerValue=JSON.stringify(state.heldIdleDistinctSuccessorOwner),
+        heldSuccessorOwnerValue=archiveOwnerSnapshot(state.heldIdleDistinctSuccessorOwner),
         heldPreparedRef=state.heldIdleDistinctSuccessorPrepared,
-        heldPreparedValue=JSON.stringify(state.heldIdleDistinctSuccessorPrepared),
+        heldPreparedValue=archiveOwnerSnapshot(state.heldIdleDistinctSuccessorPrepared),
         archiveCount=state.archivedFirstSendCumulativeCount,
         archiveSchema=state.archivedFirstSendAdmissionSchema,
         // The owner also includes the complete turn and response evidence.
         // A successor can edit these fields without changing the queue.
         recentRef=state.recentOccurrenceReceipts,
-        recentSnapshot=JSON.stringify(recentRef),
+        recentSnapshot=archiveOwnerSnapshot(recentRef),
         pipelineRef=state.sendPipelineHistory,
-        pipelineSnapshot=JSON.stringify(pipelineRef),
+        pipelineSnapshot=archiveOwnerSnapshot(pipelineRef),
         outcomeRef=state.lastAttemptOutcome,
-        outcomeSnapshot=JSON.stringify(outcomeRef),
+        outcomeSnapshot=archiveOwnerSnapshot(outcomeRef),
         // Review admission, physical-tab reservation, rollover and archived
         // observations are durable Send ownership transitions. A rival can
         // revise them without changing the queue, epoch or archived guard.
@@ -18806,18 +18806,18 @@ function recoveryOwnerFence(state) {
         reviewHold=state.acknowledgementReviewHold,
         requiresReview=state.requiresReview,
         tabReservationRef=state.tabRecreationPending,
-        tabReservationSnapshot=JSON.stringify(tabReservationRef),
+        tabReservationSnapshot=archiveOwnerSnapshot(tabReservationRef),
         rolloverIntentRef=state.conversationRollover,
-        rolloverIntentSnapshot=JSON.stringify(rolloverIntentRef),
+        rolloverIntentSnapshot=archiveOwnerSnapshot(rolloverIntentRef),
         rolloverProofRef=state.lastConversationRollover,
-        rolloverProofSnapshot=JSON.stringify(rolloverProofRef),
+        rolloverProofSnapshot=archiveOwnerSnapshot(rolloverProofRef),
         observationRef=state.archivedObservationReceipts,
-        observationSnapshot=JSON.stringify(observationRef),
+        observationSnapshot=archiveOwnerSnapshot(observationRef),
         // A persisted archived-Send hold release can admit later work.
         // Its proof and observation cursor must not change while an older
         // Send or recovery callback still claims ownership.
         holdResolutionRef=state.archivedHoldResolution,
-        holdResolutionSnapshot=JSON.stringify(holdResolutionRef),
+        holdResolutionSnapshot=archiveOwnerSnapshot(holdResolutionRef),
         observationCursor=state.archivedObservationProbeCursor,
         submittedCommitted=state.submittedUserTurnCommitted,
         submittedKey=state.submittedUserTurnKey,
@@ -18846,40 +18846,40 @@ function recoveryOwnerFence(state) {
         state.cyclesCompleted===cycleCount&&
         state.repeatContinuously===repeatMode&&
         state.safetyHold===holdRef&&
-        JSON.stringify(state.safetyHold)===holdSnapshot&&
+        archiveOwnerSnapshot(state.safetyHold)===holdSnapshot&&
         state.unresolvedSubmissions===unresolvedRef&&
         archiveOwnerSnapshot(state.unresolvedSubmissions)===archivedEvidenceSnapshot&&
         sameCanonicalPromptArray(state.unresolvedSubmissions,unresolvedItems)&&
         state.archiveSourceGuard===sourceGuardRef&&
-        JSON.stringify(state.archiveSourceGuard)===sourceGuardSnapshot&&
+        archiveOwnerSnapshot(state.archiveSourceGuard)===sourceGuardSnapshot&&
         state.archivalProvisionalIntent===provisionalArchiveRef&&
-        JSON.stringify(state.archivalProvisionalIntent)===provisionalArchiveSnapshot&&
+        archiveOwnerSnapshot(state.archivalProvisionalIntent)===provisionalArchiveSnapshot&&
         state.heldIdleDistinctSuccessorReservation===heldSuccessorReservationRef&&
-        JSON.stringify(state.heldIdleDistinctSuccessorReservation)===heldSuccessorReservationValue&&
+        archiveOwnerSnapshot(state.heldIdleDistinctSuccessorReservation)===heldSuccessorReservationValue&&
         state.heldIdleDistinctSuccessorOwner===heldSuccessorOwnerRef&&
-        JSON.stringify(state.heldIdleDistinctSuccessorOwner)===heldSuccessorOwnerValue&&
+        archiveOwnerSnapshot(state.heldIdleDistinctSuccessorOwner)===heldSuccessorOwnerValue&&
         state.heldIdleDistinctSuccessorPrepared===heldPreparedRef&&
-        JSON.stringify(state.heldIdleDistinctSuccessorPrepared)===heldPreparedValue&&
+        archiveOwnerSnapshot(state.heldIdleDistinctSuccessorPrepared)===heldPreparedValue&&
         state.archivedFirstSendCumulativeCount===archiveCount&&
         state.archivedFirstSendAdmissionSchema===archiveSchema&&
         state.recentOccurrenceReceipts===recentRef&&
-        JSON.stringify(state.recentOccurrenceReceipts)===recentSnapshot&&
+        archiveOwnerSnapshot(state.recentOccurrenceReceipts)===recentSnapshot&&
         state.sendPipelineHistory===pipelineRef&&
-        JSON.stringify(state.sendPipelineHistory)===pipelineSnapshot&&
+        archiveOwnerSnapshot(state.sendPipelineHistory)===pipelineSnapshot&&
         state.lastAttemptOutcome===outcomeRef&&
-        JSON.stringify(state.lastAttemptOutcome)===outcomeSnapshot&&
+        archiveOwnerSnapshot(state.lastAttemptOutcome)===outcomeSnapshot&&
         state.acknowledgementReviewHold===reviewHold&&
         state.requiresReview===requiresReview&&
         state.tabRecreationPending===tabReservationRef&&
-        JSON.stringify(state.tabRecreationPending)===tabReservationSnapshot&&
+        archiveOwnerSnapshot(state.tabRecreationPending)===tabReservationSnapshot&&
         state.conversationRollover===rolloverIntentRef&&
-        JSON.stringify(state.conversationRollover)===rolloverIntentSnapshot&&
+        archiveOwnerSnapshot(state.conversationRollover)===rolloverIntentSnapshot&&
         state.lastConversationRollover===rolloverProofRef&&
-        JSON.stringify(state.lastConversationRollover)===rolloverProofSnapshot&&
+        archiveOwnerSnapshot(state.lastConversationRollover)===rolloverProofSnapshot&&
         state.archivedObservationReceipts===observationRef&&
-        JSON.stringify(state.archivedObservationReceipts)===observationSnapshot&&
+        archiveOwnerSnapshot(state.archivedObservationReceipts)===observationSnapshot&&
         state.archivedHoldResolution===holdResolutionRef&&
-        JSON.stringify(state.archivedHoldResolution)===holdResolutionSnapshot&&
+        archiveOwnerSnapshot(state.archivedHoldResolution)===holdResolutionSnapshot&&
         state.archivedObservationProbeCursor===observationCursor&&
         state.submittedUserTurnCommitted===submittedCommitted&&
         state.submittedUserTurnKey===submittedKey&&
