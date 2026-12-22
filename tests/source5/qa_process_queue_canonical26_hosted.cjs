@@ -21,7 +21,7 @@ assert.equal(sha(oldBlock),
  'EXACT_UNSAFE_RECOVERY_BLOCK_SHA');
 assert.equal(previous.slice(0,a),fresh.slice(0,a));
 assert.equal(previous.slice(a+oldBlock.length),fresh.slice(b));
-assert.equal(sha(fresh),'372D1EDCCAC040F9F8D6BE7981EE16DF7A6E946768F96D0F87663C247DAC16E9');
+assert.equal(sha(fresh),'7E542438169B526BDE0FAE0753AC68AD70AB4C24F9487D4EEBC8DA2C34695AB7');
 assert.equal(sha(previous.slice(a,a+oldBlock.length)),
  '90D5CE0E6FCAF2213FB852858FE1AE48D1EB596DE7FA4A23A87EBAE25C80DB13');
 function wrap(src) {

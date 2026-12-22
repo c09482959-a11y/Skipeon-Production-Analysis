@@ -4,11 +4,12 @@ const [lane]=process.argv.slice(2);
 const newFile=require('node:path').resolve('application','background.js');
 const {restoreQA132Ledger}=require('./qa_ledger_predecessor_reconstruct.cjs');
 const {restoreQA132Suffix}=require('./qa_suffix_predecessor_reconstruct.cjs');
-const {restoreUpdateFence}=require('./qa_update_fence_predecessor_reconstruct.cjs');assert(['PRIMARY','IDENTICAL'].includes(lane));
+const {restoreUpdateFence}=require('./qa_update_fence_predecessor_reconstruct.cjs');
+const {restoreSubmissionBaseline}=require('./qa_submission_baseline_predecessor_reconstruct.cjs');assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-const modern=fs.readFileSync(newFile,'utf8'),old=restoreQA132Ledger(restoreQA132Suffix(restoreUpdateFence(modern)));
+const modern=fs.readFileSync(newFile,'utf8'),old=restoreQA132Ledger(restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(modern))));
 assert.equal(sha(old),'B649026998146F9EE7B3CAF5625E2C7A459CF016A02CC51F19EDA70CFA891F0C');
-assert.equal(sha(modern),'372D1EDCCAC040F9F8D6BE7981EE16DF7A6E946768F96D0F87663C247DAC16E9');
+assert.equal(sha(modern),'7E542438169B526BDE0FAE0753AC68AD70AB4C24F9487D4EEBC8DA2C34695AB7');
 const pick=(s,name)=>{const a=s.indexOf(name),b=s.indexOf('\n}\n',a)+2;assert(a>=0&&b>a,name);return s.slice(a,b)};
 const dense=(s)=>{const a=s.indexOf('function denseStrings(xs){'),b=s.indexOf('/** @param {unknown} a @param {unknown} b */',a);assert(a>0&&b>a);return s.slice(a,b)};
 function launch(source) {

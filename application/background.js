@@ -16168,22 +16168,60 @@ function attributableRenderedMarkdownUserTurn(state, snapshot, index, key, heldB
 /** @overload @param {unknown} state @param {Awaited<ReturnType<typeof inspectConversation>>} snapshot @param {boolean} [allowExpansion] @returns {{userTurnKey:string|null,proofKind?:string,needsExpansion?:boolean}|null} */
 /** @param {Parameters<typeof attributableRenderedMarkdownUserTurn>[0] & {userTurnKeysBefore:string[],userCountBefore:number,maxUserTurnOrdinalBefore:number,phase:string,acknowledgementReviewHold:boolean,submissionClickLatchedAt:number,targetUrl:string,queue:string[]}} state @param {Awaited<ReturnType<typeof inspectConversation>>} snapshot */
 function findSubmissionEvidence(state, snapshot, allowExpansion = false) {
+// Original persisted user-turn identities are Send ownership evidence.
+// No custom iterator, Array.from, .filter or accessor may supply them.
+/** @param {unknown} xs @returns {string[] | null} */
+function ownSubmissionBaselineKeys(xs) {
+ if(!Array.isArray(xs))return null;
+ try {
+  const count=Object.getOwnPropertyDescriptor(xs,'length');
+  if(!count||!Object.hasOwn(count,'value')||
+     !Number.isSafeInteger(count.value)||count.value>10000)return null;
+  /** @type {string[]} */
+  const safe=[];
+  const seen=new Set();
+  for(let i=0;i<count.value;i++){
+   const slot=Object.getOwnPropertyDescriptor(xs,i);
+   if(!slot||!Object.hasOwn(slot,'value')||
+      typeof slot.value!=='string'||!slot.value||
+      slot.value!==slot.value.trim()||/^fallback-turn-/i.test(slot.value)||
+      seen.has(slot.value))return null;
+   seen.add(slot.value);
+   safe.push(slot.value);
+  }
+  return safe;
+ } catch {return null;}
+ }
+
+    // Avoid invoking a saved baseline accessor or resurrecting a hidden
+    // physical user turn through custom Array species or iterators.
+    let originalBaseline;
+    try {
+      const slot=Object.getOwnPropertyDescriptor(state,'userTurnKeysBefore');
+      if(slot&&!Object.hasOwn(slot,'value'))return null;
+      originalBaseline=slot?.value??null;
+    }catch{return null;}
+    if(originalBaseline!==null&&!Array.isArray(originalBaseline))return null;
+    const ownBeforeKeys=originalBaseline===null
+      ? null : ownSubmissionBaselineKeys(originalBaseline);
+    if(originalBaseline!==null&&ownBeforeKeys===null)return null;
+
     if (!state || !snapshot || snapshot.ok === false) return null;
     // No new turn can be attributed to a duplicate historical identity.
     // Keep unresolved uncertainty rather than collapsing old keys in Set.
-    if ((state.userTurnKeysBefore != null &&
-         !Array.isArray(state.userTurnKeysBefore)) ||
-        (Array.isArray(state.userTurnKeysBefore) &&
-         (new Set(state.userTurnKeysBefore).size !==
-            state.userTurnKeysBefore.length ||
-          !Array.from(state.userTurnKeysBefore).every((key,index)=>
-             Object.hasOwn(state.userTurnKeysBefore,index) &&
+    if ((ownBeforeKeys != null &&
+         !Array.isArray(ownBeforeKeys)) ||
+        (Array.isArray(ownBeforeKeys) &&
+         (new Set(ownBeforeKeys).size !==
+            ownBeforeKeys.length ||
+          !Array.from(ownBeforeKeys).every((key,index)=>
+             Object.hasOwn(ownBeforeKeys,index) &&
              typeof key === 'string' && key && key === key.trim() &&
              !/^fallback-turn-/i.test(key))))) return null;
     const expected = normalizeText(state.currentMessage);
     const baselineKeys = new Set(
-        Array.isArray(state.userTurnKeysBefore)
-            ? state.userTurnKeysBefore.filter(Boolean)
+        Array.isArray(ownBeforeKeys)
+            ? ownBeforeKeys.filter(Boolean)
             : []
     );
     const keys = Array.isArray(snapshot.userTurnKeys)
@@ -16231,17 +16269,17 @@ function findSubmissionEvidence(state, snapshot, allowExpansion = false) {
         const verifiedBefore = state.userCountBefore;
         if (!Number.isSafeInteger(verifiedBefore) ||
             verifiedBefore < 1 ||
-            !Array.isArray(state.userTurnKeysBefore) ||
-            state.userTurnKeysBefore.length !== verifiedBefore ||
+            !Array.isArray(ownBeforeKeys) ||
+            ownBeforeKeys.length !== verifiedBefore ||
             !Number.isSafeInteger(snapshot.userCount) ||
             snapshot.userCount !== verifiedBefore + 1 ||
             keys.length !== snapshot.userCount ||
             texts.length !== snapshot.userCount ||
-            !Array.from(state.userTurnKeysBefore).every((oldKey, index) =>
-                Object.hasOwn(state.userTurnKeysBefore,index) &&
+            !Array.from(ownBeforeKeys).every((oldKey, index) =>
+                Object.hasOwn(ownBeforeKeys,index) &&
                 Object.hasOwn(keys,index) &&
                 keys[index] === oldKey)) {
-            const before = state.userTurnKeysBefore, stable = snapshot.userTurnStableKeys;
+            const before = ownBeforeKeys, stable = snapshot.userTurnStableKeys;
             const n = keys.length, k = keys[n - 1];
             // A virtualized prefix may disappear, but the surviving suffix
             // must contain the saved latest user turn followed by exactly
@@ -16309,7 +16347,7 @@ function findSubmissionEvidence(state, snapshot, allowExpansion = false) {
         ) {
             /** @type {unknown[]} */
             const oldKeys = keys.slice(0, before).filter(Boolean);
-            const savedKeys = state.userTurnKeysBefore.filter(Boolean);
+            const savedKeys = ownBeforeKeys.filter(Boolean);
             if (
                 oldKeys.length === savedKeys.length &&
                 oldKeys.every((key, i) => key === savedKeys[i])
@@ -16332,8 +16370,8 @@ function findSubmissionEvidence(state, snapshot, allowExpansion = false) {
     if (heldBound && snapshot.ok===true &&
         snapshot.accountChangedNotice!==true && snapshot.platformFailureBlocksSend!==true &&
         typeof snapshot.observerDocumentId==='string' && snapshot.observerDocumentId &&
-        state.userCountBefore===0 && Array.isArray(state.userTurnKeysBefore) &&
-        state.userTurnKeysBefore.length===0 && snapshot.userCount===1 &&
+        state.userCountBefore===0 && Array.isArray(ownBeforeKeys) &&
+        ownBeforeKeys.length===0 && snapshot.userCount===1 &&
         keys.length===1 && texts.length===1 &&
         Array.isArray(snapshot.userTurnStableKeys) && snapshot.userTurnStableKeys.length===1 &&
         typeof keys[0]==='string' && keys[0] && !/^fallback-turn-/i.test(keys[0]) &&

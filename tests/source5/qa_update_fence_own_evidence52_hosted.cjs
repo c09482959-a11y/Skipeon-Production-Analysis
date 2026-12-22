@@ -4,12 +4,13 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),
 const [lane]=process.argv.slice(2);
 const candidatePath=require('node:path').resolve('application','background.js');
 const {restoreUpdateFence}=require('./qa_update_fence_predecessor_reconstruct.cjs');
+const {restoreSubmissionBaseline}=require('./qa_submission_baseline_predecessor_reconstruct.cjs');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const hash=t=>crypto.createHash('sha256').update(t).digest('hex').toUpperCase();
 const candidate=fs.readFileSync(candidatePath,'utf8');
-const prior=restoreUpdateFence(candidate);
+const prior=restoreUpdateFence(restoreSubmissionBaseline(candidate));
 assert.equal(hash(prior),'66D25FDFD820945828A76DBC6A7F6F23DAB79F99B61F53908323C77342FEFA9B');
-assert.equal(hash(candidate),'372D1EDCCAC040F9F8D6BE7981EE16DF7A6E946768F96D0F87663C247DAC16E9');
+assert.equal(hash(candidate),'7E542438169B526BDE0FAE0753AC68AD70AB4C24F9487D4EEBC8DA2C34695AB7');
 function sourceFunction(s,name) {
  const a=s.indexOf('function '+name+'(');
  assert(a>=0,name);const b=s.indexOf('\n}\n',a)+2;
