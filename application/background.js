@@ -22,9 +22,12 @@ function denseStrings(xs){
   // QA132 owner admission must inspect only OWN queue data. A custom
   // iterator can yield a valid-looking prompt for a different/null slot,
   // and an accessor can execute attacker-controlled code at admission.
-  if(!Array.isArray(xs)||xs.length===0)return false;
+  if(!Array.isArray(xs))return false;
   try{
-    for(let i=0;i<xs.length;i++){
+    const len=Object.getOwnPropertyDescriptor(xs,'length');
+    if(!len||!Object.hasOwn(len,'value')||
+      !Number.isSafeInteger(len.value)||len.value===0||len.value>10000)return false;
+    for(let i=0;i<len.value;i++){
       const slot=Object.getOwnPropertyDescriptor(xs,i);
       if(!slot||!Object.hasOwn(slot,'value')||
          typeof slot.value!=='string'||slot.value.length===0)return false;
@@ -34,9 +37,15 @@ function denseStrings(xs){
  }
 /** @param {unknown} a @param {unknown} b */
 function safeEqual(a,b){
-  if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;
+  if(!Array.isArray(a)||!Array.isArray(b))return false;
   try{
-    for(let i=0;i<a.length;i++){
+    const leftLength=Object.getOwnPropertyDescriptor(a,'length');
+    const rightLength=Object.getOwnPropertyDescriptor(b,'length');
+    if(!leftLength||!rightLength||
+      !Object.hasOwn(leftLength,'value')||!Object.hasOwn(rightLength,'value')||
+      !Number.isSafeInteger(leftLength.value)||
+      leftLength.value>10000||leftLength.value!==rightLength.value)return false;
+    for(let i=0;i<leftLength.value;i++){
       const left=Object.getOwnPropertyDescriptor(a,i);
       const right=Object.getOwnPropertyDescriptor(b,i);
       if(!left||!right||
@@ -46,6 +55,27 @@ function safeEqual(a,b){
   }catch{return false;}
   return true;
  }
+// Capture the source template and active queue as OWN string values
+// exactly once before deriving an occurrence owner. No direct queue
+// .length/.slice/index/iterator may reintroduce spoofed prompt evidence.
+/** @param {unknown} xs @returns {string[] | null} */
+function ownQA132Prompts(xs){
+ if(!Array.isArray(xs))return null;
+ try{
+  const len=Object.getOwnPropertyDescriptor(xs,'length');
+  if(!len||!Object.hasOwn(len,'value')||
+    !Number.isSafeInteger(len.value)||len.value===0||len.value>10000)return null;
+  /** @type {string[]} */
+  const snapshot=[];
+  for(let i=0;i<len.value;i++){
+   const slot=Object.getOwnPropertyDescriptor(xs,i);
+   if(!slot||!Object.hasOwn(slot,'value')||
+     typeof slot.value!=='string'||slot.value.length===0)return null;
+   snapshot.push(slot.value);
+  }
+  return snapshot;
+ }catch{return null;}
+}
 /**
  * @typedef {{
  *   runEpoch: string, sourceTabId: number, sourceUrlAtSend: string,
@@ -181,7 +211,6 @@ async function currentOccurrence(s){
   s.submissionClickLatchedAt!==null||
   s.submittedUserTurnCommitted===true||Boolean(s.submittedUserTurnKey)||
   !denseStrings(s.repeatSequence)||!denseStrings(s.queue)||
-  !safeEqual(s.queue,s.repeatSequence.slice(s.repeatSequence.length-s.queue.length))||
   !Array.isArray(s.unresolvedSubmissions)||!Array.isArray(s.recentOccurrenceReceipts))
   return null;
  // Treat every record, not only the ones matching the expected source,
@@ -189,11 +218,21 @@ async function currentOccurrence(s){
  const unresolved=ownQA132LedgerRows(s.unresolvedSubmissions);
  const receipts=ownQA132LedgerRows(s.recentOccurrenceReceipts);
  if(!unresolved||!receipts)return null;
- const cycle=s.cyclesCompleted+1,ordinal=s.repeatSequence.length-s.queue.length+1;
- if(ordinal<2||ordinal>s.repeatSequence.length)return null;
+ // A custom Array species constructor or Proxy length/get trap may make
+ // .slice() invent a matching suffix for a different original queue.
+ // Use single-time own-data snapshots as the only prompt identity source.
+ const repeated=ownQA132Prompts(s.repeatSequence);
+ const queued=ownQA132Prompts(s.queue);
+ if(!repeated||!queued||queued.length>repeated.length)return null;
+ const suffixStart=repeated.length-queued.length;
+ for(let i=0;i<queued.length;i++){
+  if(queued[i]!==repeated[suffixStart+i])return null;
+ }
+ const cycle=s.cyclesCompleted+1,ordinal=suffixStart+1;
+ if(ordinal<2||ordinal>repeated.length)return null;
  const g=s.archiveSourceGuard;
  if(!g||g.schema!=='ARCHIVE_SOURCE_PRE_SEND_GUARD_V1'||
-  g.runEpoch!==s.runEpoch||g.sourceMessage!==s.repeatSequence[0]||
+  g.runEpoch!==s.runEpoch||g.sourceMessage!==repeated[0]||
   typeof g.sourceUrl!=='string'||!g.sourceUrl.startsWith('https://chatgpt.com/')||
   !Number.isSafeInteger(g.sourceTabId)||g.sourceTabId<1||
   typeof g.documentId!=='string'||!g.documentId||
@@ -217,15 +256,15 @@ async function currentOccurrence(s){
   if(o===1&&cycle===1&&hits[0].kind!=='UNRESOLVED')return null;
   if(o===1&&cycle>1&&hits[0].kind!=='VERIFIED_RESPONSE')return null;
   if((o>1||cycle>1)&&(hits[0].kind!=='VERIFIED_RESPONSE'||
-   hits[0].messageSha256!==await hash(s.repeatSequence[o-1])))return null;
+   hits[0].messageSha256!==await hash(repeated[o-1])))return null;
  }
  return {runEpoch:s.runEpoch,cycle,ordinal,
   occurrenceId:id(s.runEpoch,cycle,ordinal),sourceDigest:await hash(g),
-  sourceUnresolvedDigest:await hash(original[0]),templateDigest:await hash(s.repeatSequence),
-  suffixDigest:await hash(s.queue),previousReceiptsDigest:await hash(
+  sourceUnresolvedDigest:await hash(original[0]),templateDigest:await hash(repeated),
+  suffixDigest:await hash(queued),previousReceiptsDigest:await hash(
     receipts.filter(x=>x&&x.runEpoch===s.runEpoch&&
      x.cycle===cycle&&x.ordinal<ordinal)),
-  promptDigest:await hash(s.queue[0])};
+  promptDigest:await hash(queued[0])};
 }
 /** @param {QA132OccurrenceState} s @param {QA132NativeProof} p */
 async function prepare(s,p){

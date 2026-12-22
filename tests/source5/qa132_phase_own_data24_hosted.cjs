@@ -8,8 +8,9 @@ const {restoreCanonicalLength}=require('./qa_canonical_length_predecessor_recons
 const {restorePostwriteOwner}=require('./qa_postwrite_predecessor_reconstruct.cjs');
 const {restoreReadyDigest}=require('./qa_ready_digest_predecessor_reconstruct.cjs');
 const {restoreQA132Ledger}=require('./qa_ledger_predecessor_reconstruct.cjs');
+const {restoreQA132Suffix}=require('./qa_suffix_predecessor_reconstruct.cjs');
 const updated=fs.readFileSync(require('node:path').resolve('application','background.js'),'utf8');
-const reconstructed=restoreQA132Ledger(updated);
+const reconstructed=restoreQA132Ledger(restoreQA132Suffix(updated));
 const start=reconstructed.indexOf('    // QA132 dispatch-phase input root fix: read only OWN boolean data.');
 const end=reconstructed.indexOf('    // QA322: A durable PREPARED successor',start);
 assert(start>=0 && end>start,'Expected actual source phase guard missing');
@@ -38,7 +39,7 @@ for (const [current,prior] of [
 
 original=restoreRebootFence(original);
 assert.equal(sha(original),'C8E5CDA97256EB9BF239A75D4D30BD584D75DFFC802E70754A4C6D713EC518EB');
-assert.equal(sha(updated),'0A0AEFA6708646AABD30CD5E69792F5A350A5D722C0E1F631487CF674604B49B');
+assert.equal(sha(updated),'66D25FDFD820945828A76DBC6A7F6F23DAB79F99B61F53908323C77342FEFA9B');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const func=x=>{const a=x.indexOf('async function clickOrConfirmSubmission('),b=x.indexOf('\n}\n',a)+2;assert(a>0&&b>a);return x.slice(a,b)};
 let trials=[];

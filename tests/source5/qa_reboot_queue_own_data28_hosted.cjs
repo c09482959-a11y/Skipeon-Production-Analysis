@@ -8,11 +8,12 @@ const {restoreCanonicalLength}=require('./qa_canonical_length_predecessor_recons
 const {restorePostwriteOwner}=require('./qa_postwrite_predecessor_reconstruct.cjs');
 const {restoreReadyDigest}=require('./qa_ready_digest_predecessor_reconstruct.cjs');
 const {restoreQA132Ledger}=require('./qa_ledger_predecessor_reconstruct.cjs');
+const {restoreQA132Suffix}=require('./qa_suffix_predecessor_reconstruct.cjs');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-const updated=fs.readFileSync(sourceNew,'utf8'),orig=restoreRebootFence(restoreReadyFence(restoreCanonicalLength(restorePostwriteOwner(restoreReadyDigest(restoreQA132Ledger(updated))))));
+const updated=fs.readFileSync(sourceNew,'utf8'),orig=restoreRebootFence(restoreReadyFence(restoreCanonicalLength(restorePostwriteOwner(restoreReadyDigest(restoreQA132Ledger(restoreQA132Suffix(updated)))))));
 assert.equal(sha(orig),'4F38E5D090FB426260F0ACFBECF8146347247F6A61ED2654EB8C7117C732022A');
-assert.equal(sha(updated),'0A0AEFA6708646AABD30CD5E69792F5A350A5D722C0E1F631487CF674604B49B');
+assert.equal(sha(updated),'66D25FDFD820945828A76DBC6A7F6F23DAB79F99B61F53908323C77342FEFA9B');
 const fn=(txt,name)=>{const start=txt.indexOf(name),end=txt.indexOf('\n}\n',start)+2;assert(start>=0&&end>start);return txt.slice(start,end)};
 const compare=fn(updated,'function sameCanonicalPromptArray(');
 const oldFn=fn(orig,'async function awaitPostRebootQuiescence(');

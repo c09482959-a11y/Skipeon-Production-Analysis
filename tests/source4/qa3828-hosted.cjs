@@ -5,7 +5,7 @@ const crypto=require('node:crypto'),cp=require('node:child_process');
 const ROOT=path.resolve(__dirname,'../..');
 const SOURCE=path.join(ROOT,'application','background.js');
 const FIXTURE=path.join(__dirname,'qa3828_losttab106.cjs');
-const SRC_PIN='0A0AEFA6708646AABD30CD5E69792F5A350A5D722C0E1F631487CF674604B49B';
+const SRC_PIN='66D25FDFD820945828A76DBC6A7F6F23DAB79F99B61F53908323C77342FEFA9B';
 const FIX_PIN='4F5AAB7C87EA251A5BBFA5C095DB840FFC7370710E6797E7564E3C513F6A52D6';
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
 assert.equal(sha(SOURCE),SRC_PIN,'Source4 exact-source nonrelease pin');

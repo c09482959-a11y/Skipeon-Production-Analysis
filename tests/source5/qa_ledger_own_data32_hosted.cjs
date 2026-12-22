@@ -2,16 +2,18 @@
 const fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const [lane]=process.argv.slice(2);
 const newFile=require('node:path').resolve('application','background.js');
-const {restoreQA132Ledger}=require('./qa_ledger_predecessor_reconstruct.cjs');assert(['PRIMARY','IDENTICAL'].includes(lane));
+const {restoreQA132Ledger}=require('./qa_ledger_predecessor_reconstruct.cjs');
+const {restoreQA132Suffix}=require('./qa_suffix_predecessor_reconstruct.cjs');assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-const modern=fs.readFileSync(newFile,'utf8'),old=restoreQA132Ledger(modern);
+const modern=fs.readFileSync(newFile,'utf8'),old=restoreQA132Ledger(restoreQA132Suffix(modern));
 assert.equal(sha(old),'B649026998146F9EE7B3CAF5625E2C7A459CF016A02CC51F19EDA70CFA891F0C');
-assert.equal(sha(modern),'0A0AEFA6708646AABD30CD5E69792F5A350A5D722C0E1F631487CF674604B49B');
+assert.equal(sha(modern),'66D25FDFD820945828A76DBC6A7F6F23DAB79F99B61F53908323C77342FEFA9B');
 const pick=(s,name)=>{const a=s.indexOf(name),b=s.indexOf('\n}\n',a)+2;assert(a>=0&&b>a,name);return s.slice(a,b)};
 const dense=(s)=>{const a=s.indexOf('function denseStrings(xs){'),b=s.indexOf('/** @param {unknown} a @param {unknown} b */',a);assert(a>0&&b>a);return s.slice(a,b)};
 function launch(source) {
  const parts=[dense(source),pick(source,'function safeEqual(a,b){'),
  ...(source.includes('function ownQA132LedgerRows(')?[pick(source,'function ownQA132LedgerRows(')]:[]),
+ ...(source.includes('function ownQA132Prompts(')?[pick(source,'function ownQA132Prompts(')]:[]),
  pick(source,'async function currentOccurrence(s){')];
  const ctx=vm.createContext({Array,Object,Number,Boolean,String,JSON,Math,
   id:(e,c,o)=>e+'/'+c+'/'+o,
