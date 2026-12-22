@@ -8,7 +8,7 @@ import puppeteer from 'puppeteer-core';
 const application=resolve('application');
 const inventory=JSON.parse(readFileSync(resolve(application,'SHA256.json'),'utf8'));
 assert.equal(inventory.kind,'V1154_TYPED_POPUP_DOM_RUNTIME_VM_COMPAT_NONRELEASE');
-assert.equal(inventory.applicationBackgroundSHA256,'83A75DB2C0C4CD8F3FBBAB8968DC317155A2862730D0D257E9F4DD546D09487F');
+assert.equal(inventory.applicationBackgroundSHA256,'C8E5CDA97256EB9BF239A75D4D30BD584D75DFFC802E70754A4C6D713EC518EB');
 for(const [name,digest] of Object.entries(inventory.files)) {
  const actual=createHash('sha256').update(readFileSync(resolve(application,name))).digest('hex').toUpperCase();
  assert.equal(actual,digest,'SOURCE_SHA256_MISMATCH: '+name);

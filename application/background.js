@@ -19,14 +19,33 @@ const hash=async x=>{
 const id=(epoch,cycle,ordinal)=>epoch+'/'+cycle+'/'+ordinal;
 /** @param {unknown} xs */
 function denseStrings(xs){
- return Array.isArray(xs)&&xs.length>0&&Array.from(xs).every(
-  (v,i)=>Object.hasOwn(xs,i)&&typeof v==='string'&&v.length>0);
-}
+  // QA132 owner admission must inspect only OWN queue data. A custom
+  // iterator can yield a valid-looking prompt for a different/null slot,
+  // and an accessor can execute attacker-controlled code at admission.
+  if(!Array.isArray(xs)||xs.length===0)return false;
+  try{
+    for(let i=0;i<xs.length;i++){
+      const slot=Object.getOwnPropertyDescriptor(xs,i);
+      if(!slot||!Object.hasOwn(slot,'value')||
+         typeof slot.value!=='string'||slot.value.length===0)return false;
+    }
+  }catch{return false;}
+  return true;
+ }
 /** @param {unknown} a @param {unknown} b */
 function safeEqual(a,b){
- return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&
- Array.from(a).every((v,i)=>Object.hasOwn(a,i)&&Object.hasOwn(b,i)&&v===b[i]);
-}
+  if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;
+  try{
+    for(let i=0;i<a.length;i++){
+      const left=Object.getOwnPropertyDescriptor(a,i);
+      const right=Object.getOwnPropertyDescriptor(b,i);
+      if(!left||!right||
+         !Object.hasOwn(left,'value')||!Object.hasOwn(right,'value')||
+         left.value!==right.value)return false;
+    }
+  }catch{return false;}
+  return true;
+ }
 /**
  * @typedef {{
  *   runEpoch: string, sourceTabId: number, sourceUrlAtSend: string,
