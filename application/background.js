@@ -10538,14 +10538,30 @@ function exactRenderedUserTextMatches(snapshot, index, expected, receipt=null) {
     // (two spaces, code indentation, or newlines). Never let that
     // contradictory weaker display observation override exact bytes.
     if (Array.isArray(variants)) {
-        if(variants.some(value=>typeof value==='string' && value===expected)) return true;
+        // A page-rendered raw-candidate list is not authority to execute
+        // its custom .some/.includes, getter or inherited slot behavior.
+        // Read only bounded, dense, own data descriptors before testing.
+        let exactCandidate=false,lossCandidate=false;
+        try {
+            const count=Object.getOwnPropertyDescriptor(variants,'length');
+            const length=count && count.value;
+            if(!Number.isSafeInteger(length) || length>256) return false;
+            for(let i=0;i<length;i++){
+                const slot=Object.getOwnPropertyDescriptor(variants,i);
+                if(!slot || !Object.hasOwn(slot,'value')) return false;
+                if(typeof slot.value!=='string') continue;
+                if(slot.value===expected) exactCandidate=true;
+                if(slot.value===expected.slice(0,-1)) lossCandidate=true;
+            }
+        }catch{return false;}
+        if(exactCandidate) return true;
         // Only a validated, original-dispatch receipt can authorize the measured render loss.
         return Boolean(receipt && receipt.renderTransform==='TRAILING_LF_OMITTED_V1' &&
             /[^\r\n]\n$(?![\s\S])/.test(expected) && snapshot.href===receipt.target &&
             Array.isArray(snapshot.userTurnStableKeys) && snapshot.userTurnStableKeys[index]===receipt.key &&
             snapshot.latestUserTurnKey===receipt.key && Array.isArray(snapshot.userStrictRenderText) &&
             snapshot.userStrictRenderText[index]===expected.slice(0,-1) &&
-            variants.includes(expected.slice(0,-1)));
+            lossCandidate);
     }
     // Legacy single-line observers without a raw-candidate field retain
     // their prior compatibility contract; callers still require saved

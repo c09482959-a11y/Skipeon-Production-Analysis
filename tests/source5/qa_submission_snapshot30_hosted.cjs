@@ -3,11 +3,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const [lane]=process.argv.slice(2);
 const newPath=require('node:path').resolve('application','background.js');
 const {restoreSubmissionSnapshot}=require('./qa_submission_snapshot_predecessor_reconstruct.cjs');
+const {restoreRenderedOwnData}=require('./qa_rendered_own_data_predecessor_reconstruct.cjs');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-const updated=fs.readFileSync(newPath,'utf8'),older=restoreSubmissionSnapshot(updated);
+const updated=fs.readFileSync(newPath,'utf8'),older=restoreSubmissionSnapshot(restoreRenderedOwnData(updated));
 assert.equal(sha(older),'7E542438169B526BDE0FAE0753AC68AD70AB4C24F9487D4EEBC8DA2C34695AB7');
-assert.equal(sha(updated),'DA86971365819F34DB0DC5FD24053A7427FB6652865C6F67B3BB27F917B0DB2D');
+assert.equal(sha(updated),'58A3AD35D2A2F410BFB4F38437C4872CE8070B0FE03ACD2093D03B9200C0CA3A');
 function extract(src,name) {
  const i=src.indexOf('function '+name+'(');assert(i>=0,name);
  const e=src.indexOf('\n}\n',i)+2;assert(e>i,name);

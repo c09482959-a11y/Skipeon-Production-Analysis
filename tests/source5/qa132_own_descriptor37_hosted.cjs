@@ -7,11 +7,12 @@ const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 const {restoreQA132Suffix}=require('./qa_suffix_predecessor_reconstruct.cjs');
 const {restoreUpdateFence}=require('./qa_update_fence_predecessor_reconstruct.cjs');
 const {restoreSubmissionBaseline}=require('./qa_submission_baseline_predecessor_reconstruct.cjs');
+const {restoreRenderedOwnData}=require('./qa_rendered_own_data_predecessor_reconstruct.cjs');
 const {restoreSubmissionSnapshot}=require('./qa_submission_snapshot_predecessor_reconstruct.cjs');
 const candidate=fs.readFileSync(freshPath,'utf8');
-assert.equal(sha(candidate),'DA86971365819F34DB0DC5FD24053A7427FB6652865C6F67B3BB27F917B0DB2D',
+assert.equal(sha(candidate),'58A3AD35D2A2F410BFB4F38437C4872CE8070B0FE03ACD2093D03B9200C0CA3A',
  'CURRENT_CANDIDATE_SHA');
-const fresh=restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(candidate))));
+const fresh=restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(candidate)))));
 const historicalUnsafeBlock="function denseStrings(xs){\n return Array.isArray(xs)&&xs.length>0&&Array.from(xs).every(\n  (v,i)=>Object.hasOwn(xs,i)&&typeof v==='string'&&v.length>0);\n}\n/** @param {unknown} a @param {unknown} b */\nfunction safeEqual(a,b){\n return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&\n Array.from(a).every((v,i)=>Object.hasOwn(a,i)&&Object.hasOwn(b,i)&&v===b[i]);\n}\n";
 const currentExactBlock="function denseStrings(xs){\n  // QA132 owner admission must inspect only OWN queue data. A custom\n  // iterator can yield a valid-looking prompt for a different/null slot,\n  // and an accessor can execute attacker-controlled code at admission.\n  if(!Array.isArray(xs)||xs.length===0)return false;\n  try{\n    for(let i=0;i<xs.length;i++){\n      const slot=Object.getOwnPropertyDescriptor(xs,i);\n      if(!slot||!Object.hasOwn(slot,'value')||\n         typeof slot.value!=='string'||slot.value.length===0)return false;\n    }\n  }catch{return false;}\n  return true;\n }\n/** @param {unknown} a @param {unknown} b */\nfunction safeEqual(a,b){\n  if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;\n  try{\n    for(let i=0;i<a.length;i++){\n      const left=Object.getOwnPropertyDescriptor(a,i);\n      const right=Object.getOwnPropertyDescriptor(b,i);\n      if(!left||!right||\n         !Object.hasOwn(left,'value')||!Object.hasOwn(right,'value')||\n         left.value!==right.value)return false;\n    }\n  }catch{return false;}\n  return true;\n }\n";
 const start=fresh.indexOf('function denseStrings(xs){');
