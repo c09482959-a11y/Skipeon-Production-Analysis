@@ -3,7 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto'),
 const [lane]=process.argv.slice(2);
 const src=require('node:path').resolve('application','background.js');assert(['PRIMARY','IDENTICAL'].includes(lane));
 const code=fs.readFileSync(src,'utf8'),sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-assert.equal(sha(code),'4F38E5D090FB426260F0ACFBECF8146347247F6A61ED2654EB8C7117C732022A');
+assert.equal(sha(code),'3D82AE4B287474ABBEB1670A5B5A95E1A7ADB587FC7D2F45E33D7B014B1D3171');
 const a=code.indexOf('async function reconcileOrSubmit('),b=code.indexOf('async function observeResponse(',a);
 assert(a>0&&b>a);
 const exact=code.slice(a,b);

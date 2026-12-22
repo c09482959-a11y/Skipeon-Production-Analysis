@@ -2,6 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const [lane]=process.argv.slice(2);
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
+const {restoreRebootFence}=require('./qa_reboot_predecessor_reconstruct.cjs');
 const updated=fs.readFileSync(require('node:path').resolve('application','background.js'),'utf8');
 const start=updated.indexOf('    // QA132 dispatch-phase input root fix: read only OWN boolean data.');
 const end=updated.indexOf('    // QA322: A durable PREPARED successor',start);
@@ -29,8 +30,9 @@ for (const [current,prior] of [
  original=original.replace(current,prior);
 }
 
+original=restoreRebootFence(original);
 assert.equal(sha(original),'C8E5CDA97256EB9BF239A75D4D30BD584D75DFFC802E70754A4C6D713EC518EB');
-assert.equal(sha(updated),'4F38E5D090FB426260F0ACFBECF8146347247F6A61ED2654EB8C7117C732022A');
+assert.equal(sha(updated),'3D82AE4B287474ABBEB1670A5B5A95E1A7ADB587FC7D2F45E33D7B014B1D3171');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const func=x=>{const a=x.indexOf('async function clickOrConfirmSubmission('),b=x.indexOf('\n}\n',a)+2;assert(a>0&&b>a);return x.slice(a,b)};
 let trials=[];

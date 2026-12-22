@@ -15,7 +15,7 @@ const old=fresh.slice(0,start)+historicalUnsafeBlock+fresh.slice(end);
 assert.equal(sha(extract(old)),"A3CFFF435A82CFD31F6B59786489A2BFA784B6FC1F5AD677EF0BBE0909D5D755",'EXACT_UNSAFE_PREDECESSOR_HELPERS');
 assert.equal(old.slice(0,start),fresh.slice(0,start));
 assert.equal(old.slice(start+historicalUnsafeBlock.length),fresh.slice(end));
-assert.equal(sha(fresh),'4F38E5D090FB426260F0ACFBECF8146347247F6A61ED2654EB8C7117C732022A');
+assert.equal(sha(fresh),'3D82AE4B287474ABBEB1670A5B5A95E1A7ADB587FC7D2F45E33D7B014B1D3171');
 assert.equal(sha(extract(old)),'A3CFFF435A82CFD31F6B59786489A2BFA784B6FC1F5AD677EF0BBE0909D5D755');
 function extract(src) {
  const a=src.indexOf('function denseStrings(xs){');

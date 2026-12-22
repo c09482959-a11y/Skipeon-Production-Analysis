@@ -3127,18 +3127,34 @@ async function awaitPostRebootQuiescence(state) {
     const currentRebootOwner=()=>state.status==='RUNNING'&&
         controllerGeneration===rebootGeneration&&state.runEpoch===rebootEpoch&&
         stopRequestRevision===rebootStopRevision;
+    // Restart observations must not invoke a queued prompt's accessor,
+    // iterator, or custom Array species while capturing physical Send owner.
+    // The same canonical prompt comparator below rejects mutated slots.
+    /** @param {unknown} value @returns {string[] | null} */
+    const ownRebootQueueSnapshot=(value)=>{
+        if (!Array.isArray(value)) return null;
+        try {
+            const length=Object.getOwnPropertyDescriptor(value,'length')?.value;
+            if (!Number.isSafeInteger(length) || length>10000) return null;
+            const out=[];
+            for(let i=0;i<length;i++){
+                const slot=Object.getOwnPropertyDescriptor(value,i);
+                if(!slot || !Object.hasOwn(slot,'value') ||
+                    typeof slot.value!=='string') return null;
+                out.push(slot.value);
+            }
+            return out;
+        } catch { return null; }
+    };
     const rebootOccurrenceOwnerFence=()=>{
-        const queue=state.queue,queueItems=Array.isArray(state.queue)?state.queue.slice():null,
-            head=state.queue?.[0],phase=state.phase,
+        const queue=state.queue,queueItems=ownRebootQueueSnapshot(queue),
+            phase=state.phase,
             click=state.submissionClickLatchedAt,attempt=state.sendAttempt,
             tab=state.tabId;
         return ()=>Boolean(currentRebootOwner()&&state.queue===queue&&
             queueItems&&Array.isArray(state.queue)&&
-            state.queue.length===queueItems.length&&
-            Array.from(state.queue).every((item,i)=>
-                Object.hasOwn(state.queue ?? [],i) &&
-                Object.hasOwn(queueItems,i) && item===queueItems[i])&&
-            state.queue?.[0]===head&&state.phase===phase&&
+            sameCanonicalPromptArray(state.queue,queueItems)&&
+            state.phase===phase&&
             state.submissionClickLatchedAt===click&&
             state.sendAttempt===attempt&&state.tabId===tab);
     };
