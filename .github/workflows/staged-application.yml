@@ -128,3 +128,45 @@ jobs:
           languages: javascript-typescript
       - name: Analyze full staged source
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+
+  source3-native-postwrite-owner:
+    name: Genuine source-extracted QA988 postwrite PRIMARY and IDENTICAL (84 checks)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact immutable nonrelease analysis branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify actual Source3 and supplemental fixture unchanged
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app=(Get-FileHash 'application/background.js' -Algorithm SHA256).Hash
+          $test=(Get-FileHash 'tests/native-qa988/qa1134_real_postwrite_guard42.cjs' -Algorithm SHA256).Hash
+          if ($app -ne 'B3041BC3F734C9F5367A56068EA0E8FBE4B5A78A64EB5A75D611A3A3872222E9') { throw 'Wrong Source3 candidate' }
+          if ($test -ne 'AC92B4E8AE31B628915B58760D41E8DF34D06A7D99882EA24575ADD4CED761A7') { throw 'Changed native real-owner fixture' }
+      - name: Run unchanged original 38 plus four new negative tests in two independent executions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $one=Join-Path $env:RUNNER_TEMP 'source3-primary-postwrite.json'
+          $two=Join-Path $env:RUNNER_TEMP 'source3-identical-postwrite.json'
+          node tests/native-qa988/qa1134_real_postwrite_guard42.cjs application/background.js $one
+          if ($LASTEXITCODE -ne 0) { throw 'PRIMARY native owner failed' }
+          node tests/native-qa988/qa1134_real_postwrite_guard42.cjs application/background.js $two
+          if ($LASTEXITCODE -ne 0) { throw 'IDENTICAL native owner failed' }
+          $a=Get-Content $one -Raw | ConvertFrom-Json
+          $b=Get-Content $two -Raw | ConvertFrom-Json
+          foreach ($r in @($a,$b)) {
+            if ($r.sourceSHA256 -ne 'B3041BC3F734C9F5367A56068EA0E8FBE4B5A78A64EB5A75D611A3A3872222E9') { throw 'Source identity mismatch' }
+            if ($r.testCount -ne 42 -or $r.passing -ne 42 -or $r.failed -ne 0) { throw 'Incomplete or failing cases' }
+            if ($r.physicalSends -ne 0 -or $r.queueShifts -ne 0 -or $r.sourceUnwired -ne $true) { throw 'Unexpected physical activity or release authority' }
+            if ((@($r.cases | Where-Object { $_.pass -ne $true })).Count -ne 0) { throw 'A case failed without counted failure' }
+          }
+          $caseNamesA=($a.cases | ForEach-Object { $_.name }) -join '|'
+          $caseNamesB=($b.cases | ForEach-Object { $_.name }) -join '|'
+          if ($caseNamesA -cne $caseNamesB) { throw 'PRIMARY and IDENTICAL case identities differ' }
+          Write-Host 'SOURCE3_NATIVE_POSTWRITE_PRIMARY_IDENTICAL 42/42 + 42/42 PASS, zero Sends, nonrelease'
