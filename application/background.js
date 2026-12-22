@@ -14889,27 +14889,43 @@ function readyBusyTurnFingerprint(snapshot) {
 function readyObservationOwner(state) {
     const generation=controllerGeneration,epoch=state.runEpoch,
         tabId=state.tabId,target=state.targetUrl,
-        head=state.queue && state.queue[0],
-        queueLength=state.queue && state.queue.length,
-        queuedOwnerTail=Array.isArray(state.queue)?state.queue.slice(1):null,
+        queueRef=state.queue,
         readyBusyClock=state.readyBusyStableSince,
         readyWaitClock=state.readyWaitStartedAt;
-    // READY-state observation is also a durable recovery writer. Reuse
-    // the same complete queue/source/repeat/hold/archive owner as the
-    // other recovery transactions, retaining original READY clocks.
-    const stillCanonicalReadyOwner = recoveryOwnerFence(state);
-    return () => stillCanonicalReadyOwner() &&
+    // An asynchronous READY observer must not execute accessors or custom
+    // Array species/iterators while taking its exact physical queue owner.
+    // Capture only own, dense string-valued data descriptors. Reject unknown
+    // or malicious evidence rather than treating it as authorization.
+    /** @type {string[] | null} */
+    let queueItems=null;
+    if (Array.isArray(queueRef)) {
+        try {
+            const length=Object.getOwnPropertyDescriptor(queueRef,'length')?.value;
+            if (Number.isSafeInteger(length) && length<=10000) {
+                const snapshot=[];
+                let valid=true;
+                for (let i=0;i<length;i++) {
+                    const desc=Object.getOwnPropertyDescriptor(queueRef,i);
+                    if(!desc || !Object.hasOwn(desc,'value') ||
+                        typeof desc.value!=='string') {
+                        valid=false;break;
+                    }
+                    snapshot.push(desc.value);
+                }
+                if(valid) queueItems=snapshot;
+            }
+        } catch { queueItems=null; }
+    }
+    // READY observation is a durable recovery writer. Keep the complete
+    // canonical queue/source/repeat/hold/archive owner and READY clocks.
+    // Do not inspect any other owner fields when queue evidence is invalid.
+    const stillCanonicalReadyOwner=queueItems===null ? ()=>false :
+        recoveryOwnerFence(state);
+    return () => queueItems!==null && stillCanonicalReadyOwner() &&
         Boolean(isRunning && controllerGeneration===generation &&
         state.runEpoch===epoch && state.tabId===tabId &&
-        state.targetUrl===target && Array.isArray(state.queue) &&
-        state.queue.length===queueLength && state.queue[0]===head &&
-        queuedOwnerTail &&
-        // The READY observer's tail must remain dense and identical.
-        // A deleted later prompt is NOT a still-owned observation.
-        Array.from(state.queue.slice(1)).every((item,i)=>
-            Object.hasOwn(state.queue,i+1) &&
-            Object.hasOwn(queuedOwnerTail,i) &&
-            item===queuedOwnerTail[i]) &&
+        state.targetUrl===target && state.queue===queueRef &&
+        sameCanonicalPromptArray(queueRef,queueItems) &&
         state.readyBusyStableSince===readyBusyClock &&
         state.readyWaitStartedAt===readyWaitClock &&
         !state.conversationRollover && (state.sendAttempt || 0)===0 &&

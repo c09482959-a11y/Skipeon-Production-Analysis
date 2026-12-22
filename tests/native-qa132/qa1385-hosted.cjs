@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
  cp=require('node:child_process'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../..');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const SRC='3D82AE4B287474ABBEB1670A5B5A95E1A7ADB587FC7D2F45E33D7B014B1D3171',PROTO='B01FC9B3F3AA4D27E2F17F28B25FDC3FAE6380CC2800FC6664E2B64E76B60601',FIXTURE='78E2384BD18709871BE5FAA54EE08EFA25ABE605A5E5CA0E063D0467DD8DE444';
+const SRC='885998AD15CBC5197806A89D6EA997F3F2A996A05EB3E3462C4CDCC12594AB3B',PROTO='B01FC9B3F3AA4D27E2F17F28B25FDC3FAE6380CC2800FC6664E2B64E76B60601',FIXTURE='78E2384BD18709871BE5FAA54EE08EFA25ABE605A5E5CA0E063D0467DD8DE444';
 const src=path.join(root,'application/background.js');
 const proto=path.join(root,'tests/qa132/PRIMARY/qa1059_occurrence_owner.cjs');
 assert.equal(sha(src),SRC);assert.equal(sha(proto),PROTO);

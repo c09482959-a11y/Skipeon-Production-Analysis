@@ -5,8 +5,9 @@ const sourceNew=require('node:path').resolve('application','background.js');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex').toUpperCase();
 const {restoreRebootFence}=require('./qa_reboot_predecessor_reconstruct.cjs');
+const {restoreReadyFence}=require('./qa_ready_predecessor_reconstruct.cjs');
 const now=fs.readFileSync(sourceNew,'utf8');
-let old=restoreRebootFence(now);
+let old=restoreRebootFence(restoreReadyFence(now));
 for(const [newPart,oldPart] of [
  ['queueItems=Array.isArray(queue)?ownArchiveShallowSnapshot(queue):null,','queueItems=Array.isArray(queue)?queue.slice():null,'],
  ['repeatItems=Array.isArray(repeatRef)?ownArchiveShallowSnapshot(repeatRef):repeatRef,','repeatItems=Array.isArray(repeatRef)?repeatRef.slice():repeatRef,'],
@@ -16,7 +17,7 @@ for(const [newPart,oldPart] of [
  old=old.replace(newPart,oldPart);
 }
 assert.equal(sha(old),'BF24B7F0D384DE504101452C19485CE01FFD58566CDDA1D3954A09B962922742');
-assert.equal(sha(now),'3D82AE4B287474ABBEB1670A5B5A95E1A7ADB587FC7D2F45E33D7B014B1D3171');
+assert.equal(sha(now),'885998AD15CBC5197806A89D6EA997F3F2A996A05EB3E3462C4CDCC12594AB3B');
 const snippet=(source,prefix)=>{
  const a=source.indexOf(prefix),b=source.indexOf('\n}\n',a)+2;
  assert(a>=0&&b>a,prefix);
