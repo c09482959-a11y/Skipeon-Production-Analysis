@@ -14,10 +14,16 @@ const b=fresh.indexOf("    while (state.status === 'RUNNING'",a);
 assert(a>=0&&b>a);
 assert.equal(fresh.slice(a,b),newBlock,'EXACT_SOURCE_BLOCK_MISMATCH');
 const previous=fresh.slice(0,a)+oldBlock+fresh.slice(b);
-assert.equal(sha(previous),'A511A8E0E3978A1A6B30E6C256D9110429DDC33B4ECAC3AC8BF2F01CEE6408A1',
- 'MUTANT_NOT_EXACT_PREDECESSOR');
+// Pin the historical unsafe processQueue recovery BLOCK, not an obsolete
+// entire source SHA following independent later security fixes.
+assert.equal(sha(oldBlock),
+ '90D5CE0E6FCAF2213FB852858FE1AE48D1EB596DE7FA4A23A87EBAE25C80DB13',
+ 'EXACT_UNSAFE_RECOVERY_BLOCK_SHA');
+assert.equal(previous.slice(0,a),fresh.slice(0,a));
+assert.equal(previous.slice(a+oldBlock.length),fresh.slice(b));
 assert.equal(sha(fresh),'83A75DB2C0C4CD8F3FBBAB8968DC317155A2862730D0D257E9F4DD546D09487F');
-assert.equal(sha(previous),'A511A8E0E3978A1A6B30E6C256D9110429DDC33B4ECAC3AC8BF2F01CEE6408A1');
+assert.equal(sha(previous.slice(a,a+oldBlock.length)),
+ '90D5CE0E6FCAF2213FB852858FE1AE48D1EB596DE7FA4A23A87EBAE25C80DB13');
 function wrap(src) {
  const a=src.indexOf('function sameCanonicalPromptArray('),b=src.indexOf('async function commitPreparedSubmissionIntent(',a);
  const f=src.indexOf('    const captureQueueRecoveryOwner = () => {',src.indexOf('async function processQueue('));
