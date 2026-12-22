@@ -88,6 +88,9 @@ function makeContext(extra = {}) {
         ...extra
     });
     vm.runInContext(source.slice(source.indexOf('async function exactReadyPostwriteOwner('), source.indexOf('\n}\n',source.indexOf('async function exactReadyPostwriteOwner('))+3), context);
+    vm.runInContext(between('function classifyRecoveredQueuePhase(', '\n}\n')+'\n}', context);
+    context.SELF_REPAIR_SESSION_TAB_KEY = source.match(/^const SELF_REPAIR_SESSION_TAB_KEY\s*=\s*'([^']+)';$/m)?.[1];
+    assert.equal(context.SELF_REPAIR_SESSION_TAB_KEY,'skipeonSelfRepairSessionTabProofV1');
     vm.runInContext(between('async function withPageReadDeadline(', 'async function lightweightTabReadiness('), context);
     // Keep current pure Send-evidence helpers in the legacy VM fixture.
     vm.runInContext(
