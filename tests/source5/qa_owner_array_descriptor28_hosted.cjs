@@ -27,7 +27,7 @@ for(const [newPart,oldPart] of [
  old=old.replace(newPart,oldPart);
 }
 assert.equal(sha(old),'75B5B888A8B5F67A69C81B38228EE8DE6F13B69C0B5E734A0BEF806F8B3AA218');
-assert.equal(sha(now),'330505C3F915305E057BA8EA1EB744564358048129C2E2E07C4263C04AC90CB7');
+assert.equal(sha(now),'01D2D3B5C32A353B3361C19A81EB0CCCA7A83CE0D55D0DB5023B9F4A28417B91');
 const snippet=(source,prefix)=>{
  const a=source.indexOf(prefix),b=source.indexOf('\n}\n',a)+2;
  assert(a>=0&&b>a,prefix);

@@ -44,7 +44,7 @@ for (const [current,prior] of [
 
 original=restoreRebootFence(original);
 assert.equal(sha(original),'4DCF3665E817FDB3F5F4B663DBB9D56F5339CE2A53BD270CE0250141D93B9C73');
-assert.equal(sha(updated),'330505C3F915305E057BA8EA1EB744564358048129C2E2E07C4263C04AC90CB7');
+assert.equal(sha(updated),'01D2D3B5C32A353B3361C19A81EB0CCCA7A83CE0D55D0DB5023B9F4A28417B91');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const func=x=>{const a=x.indexOf('async function clickOrConfirmSubmission('),b=x.indexOf('\n}\n',a)+2;assert(a>0&&b>a);return x.slice(a,b)};
 let trials=[];

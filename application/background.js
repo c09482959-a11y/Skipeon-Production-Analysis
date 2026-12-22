@@ -15130,7 +15130,7 @@ async function exactReadyPostwriteOwner(next, stillOwned) {
             for (let i=0;i<length.value;i++) {
                 const slot=Object.getOwnPropertyDescriptor(next.queue,i);
                 if (!slot || !Object.hasOwn(slot,'value') ||
-                    typeof slot.value!=='string') return false;
+                    typeof slot.value!=='string' || !slot.value.trim()) return false;
             }
         } catch { return false; }
         if (typeof chrome === 'undefined' || !chrome?.storage?.local?.get ||
