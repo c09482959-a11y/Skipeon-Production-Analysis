@@ -24,5 +24,6 @@
   "allCasesMandatory": true,
   "bothCopiesMandatory": true,
   "originalLegacyG16WorkflowPreserved": true,
-  "releaseAuthority": false
+  "releaseAuthority": false,
+  "modulePackageSHA256": "A51BFF776FDD53226E2E67D8F654D17DADFE3DECC8BF8BF869CBA3AFF9813826"
 }

@@ -93,6 +93,10 @@ jobs:
           $gotFixture = (Get-FileHash -LiteralPath $fixture -Algorithm SHA256).Hash
           $wantFixture = $m.fixtureSHA256.($env:MODE).($env:LANE)
           if ($gotFixture -ne $wantFixture) {throw 'Unmodified G16 fixture hash mismatch'}
+          $package = 'tests/g16_modern/package.json'
+          if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -ne $m.modulePackageSHA256) {
+            throw 'Source-bound G16 CommonJS fixture package hash mismatch'
+          }
           $dest = "tests/g16_modern/$env:MODE/$env:LANE/background.js"
           Copy-Item -LiteralPath $src -Destination $dest
           if ((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -ne $gotSource) {
