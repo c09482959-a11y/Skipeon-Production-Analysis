@@ -120,6 +120,42 @@ function safeEqual(a,b){
  *   creditAuthorized: boolean
  * }} QA132PreparedOwner
  */
+// QA132 durable ledgers are evidence, not an iterable presentation.
+// Snapshot every own dense entry and its OWN primitive data fields before
+// selecting original source Send or receipt cohorts. Never invoke accessors,
+// custom iterators or inherited records during physical-owner admission.
+/**
+ * @template T
+ * @param {T[]} rows
+ * @returns {T[] | null}
+ */
+function ownQA132LedgerRows(rows){
+ if(!Array.isArray(rows))return null;
+ try{
+  const len=Object.getOwnPropertyDescriptor(rows,'length');
+  if(!len||!Object.hasOwn(len,'value')||
+    !Number.isSafeInteger(len.value)||len.value>10000)return null;
+  /** @type {T[]} */
+  const snapshot=[];
+  for(let i=0;i<len.value;i++){
+   const cell=Object.getOwnPropertyDescriptor(rows,i);
+   if(!cell||!Object.hasOwn(cell,'value')||!cell.value||
+     typeof cell.value!=='object'||Array.isArray(cell.value))return null;
+   const props=Object.getOwnPropertyDescriptors(cell.value);
+   /** @type {Record<string, unknown>} */
+   const record=Object.create(null);
+   for(const key of Object.keys(props)){
+    const prop=props[key];
+    if(!prop||!Object.hasOwn(prop,'value'))return null;
+    const v=prop.value;
+    if(typeof v==='function'||(v!==null&&typeof v==='object'))return null;
+    record[key]=v;
+   }
+   snapshot.push(/** @type {T} */ (/** @type {unknown} */ (record)));
+  }
+  return snapshot;
+ }catch{return null;}
+}
 /** @param {QA132OccurrenceState | null} s */
 async function currentOccurrence(s){
  if(!s||s.status!=='RUNNING'||s.phase!=='READY'||
@@ -146,12 +182,13 @@ async function currentOccurrence(s){
   s.submittedUserTurnCommitted===true||Boolean(s.submittedUserTurnKey)||
   !denseStrings(s.repeatSequence)||!denseStrings(s.queue)||
   !safeEqual(s.queue,s.repeatSequence.slice(s.repeatSequence.length-s.queue.length))||
-  !Array.isArray(s.unresolvedSubmissions)||!Array.isArray(s.recentOccurrenceReceipts)||
-  // A sparse original Send ledger is missing history, not empty evidence.
-  !Array.from(s.unresolvedSubmissions).every((x,i)=>
-   Object.hasOwn(s.unresolvedSubmissions,i)&&x&&
-   typeof x==='object'&&!Array.isArray(x)))
+  !Array.isArray(s.unresolvedSubmissions)||!Array.isArray(s.recentOccurrenceReceipts))
   return null;
+ // Treat every record, not only the ones matching the expected source,
+ // as part of the same immutable physical-Send ownership history.
+ const unresolved=ownQA132LedgerRows(s.unresolvedSubmissions);
+ const receipts=ownQA132LedgerRows(s.recentOccurrenceReceipts);
+ if(!unresolved||!receipts)return null;
  const cycle=s.cyclesCompleted+1,ordinal=s.repeatSequence.length-s.queue.length+1;
  if(ordinal<2||ordinal>s.repeatSequence.length)return null;
  const g=s.archiveSourceGuard;
@@ -163,17 +200,17 @@ async function currentOccurrence(s){
   !Number.isSafeInteger(g.clickLatchedAt)||g.clickLatchedAt<=0)return null;
  // Every record attributed to the same physical source click must be
  // unambiguous. Do not ignore a contradictory message or replayable twin.
- const original=s.unresolvedSubmissions.filter(x=>x&&
+ const original=unresolved.filter(x=>x&&
   x.runEpoch===g.runEpoch&&x.sourceTabId===g.sourceTabId&&
   x.sourceUrlAtSend===g.sourceUrl&&
   x.sourceClickIntentAt===g.clickLatchedAt);
  if(original.length!==1||original[0].replayAllowed!==false||
     original[0].possibleSubmission!==true||
     original[0].message!==g.sourceMessage)return null;
- const cohort=s.recentOccurrenceReceipts.filter(x=>x&&x.runEpoch===s.runEpoch&&x.cycle===cycle);
- if(cohort.length!==ordinal-1||!Array.from(s.recentOccurrenceReceipts).every((x,i)=>Object.hasOwn(s.recentOccurrenceReceipts,i)&&x))return null;
+ const cohort=receipts.filter(x=>x&&x.runEpoch===s.runEpoch&&x.cycle===cycle);
+ if(cohort.length!==ordinal-1)return null;
  for(let o=1;o<ordinal;o++){
-  const hits=s.recentOccurrenceReceipts.filter(x=>x&&
+  const hits=receipts.filter(x=>x&&
    x.runEpoch===s.runEpoch&&x.cycle===cycle&&
    x.ordinal===o&&x.id===id(s.runEpoch,cycle,o));
   if(hits.length!==1||!['UNRESOLVED','VERIFIED_RESPONSE'].includes(hits[0].kind))return null;
@@ -186,7 +223,7 @@ async function currentOccurrence(s){
   occurrenceId:id(s.runEpoch,cycle,ordinal),sourceDigest:await hash(g),
   sourceUnresolvedDigest:await hash(original[0]),templateDigest:await hash(s.repeatSequence),
   suffixDigest:await hash(s.queue),previousReceiptsDigest:await hash(
-    s.recentOccurrenceReceipts.filter(x=>x&&x.runEpoch===s.runEpoch&&
+    receipts.filter(x=>x&&x.runEpoch===s.runEpoch&&
      x.cycle===cycle&&x.ordinal<ordinal)),
   promptDigest:await hash(s.queue[0])};
 }

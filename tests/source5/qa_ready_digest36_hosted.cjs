@@ -3,11 +3,12 @@ const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:a
 const [lane]=process.argv.slice(2);
 const newFile=require('node:path').resolve('application','background.js');
 const {restoreReadyDigest}=require('./qa_ready_digest_predecessor_reconstruct.cjs');
+const {restoreQA132Ledger}=require('./qa_ledger_predecessor_reconstruct.cjs');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-const modern=fs.readFileSync(newFile,'utf8'),previous=restoreReadyDigest(modern);
+const modern=fs.readFileSync(newFile,'utf8'),previous=restoreReadyDigest(restoreQA132Ledger(modern));
 assert.equal(sha(previous),'75A1E7B35008089DA9F4E803443AA6365A321ED3C62F26D0030A79F3376F3B6F');
-assert.equal(sha(modern),'B649026998146F9EE7B3CAF5625E2C7A459CF016A02CC51F19EDA70CFA891F0C');
+assert.equal(sha(modern),'0A0AEFA6708646AABD30CD5E69792F5A350A5D722C0E1F631487CF674604B49B');
 const fn=src=>{const a=src.indexOf('function readyBusyTurnFingerprint('),b=src.indexOf('\n}\n',a)+2;assert(a>0&&b>a);return src.slice(a,b);};
 const ctx=src=>{const c=vm.createContext({Array,Object,String,Number,Math,JSON,parseInt,encodeURIComponent,
  normalizeText:x=>String(x||'').trim()});vm.runInContext(fn(src),c);return c.readyBusyTurnFingerprint};
