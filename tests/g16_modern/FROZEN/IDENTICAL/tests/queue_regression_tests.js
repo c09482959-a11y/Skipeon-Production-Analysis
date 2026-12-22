@@ -396,21 +396,35 @@ async function test(name, callback) {
     });
 
     await test('Queue advance clears prior Send evidence before admitting the next untouched prompt', async () => {
+        let localControl=null;
         const context=makeContext({
-            persistState:async()=>true,
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
+            persistState:async next=>{localControl.automationState=structuredClone(next);return true;},
             notifyPopup:()=>{},
             clearRecovery:state=>{state.recoveryReason=null;state.recoveryAttempt=0;}
         });
         evaluate(context);
         const state={
-            status:'RUNNING',phase:'WAITING',queue:['First','Second'],
+            status:'RUNNING',phase:'WAITING',runEpoch:'owner',queue:['First','Second'],repeatSequence:['First','Second'],sourceSequence:['First','Second'],tabId:3,targetUrl:'https://chatgpt.com/c/a',responseStartedAt:500,
             currentMessage:'First',sendAttempt:4,
-            lastAttemptOutcome:{kind:'RESPONSE'},
+            lastAttemptOutcome:{kind:'RESPONSE',runEpoch:'owner',sourceTabId:3,
+                targetUrl:'https://chatgpt.com/c/a',responseStartedAt:500,observedAt:501,
+                sendAttempt:4,submittedUserTurnKey:'turn-first'},
             lastPreSubmissionOutcome:{kind:'PRE_SEND_IDLE'},
             submittedUserTurnCommitted:true,
             submittedUserTurnKey:'turn-first',
             submissionClickLatchedAt:null,
-            userCountBefore:1,submittedUserCount:2
+            userCountBefore:1,userTurnKeysBefore:['prior-user'],submittedUserCount:2
+        };
+        const cryptoContext = typeof ctx !== 'undefined' ? ctx : context;
+        cryptoContext.crypto=require('node:crypto').webcrypto;
+        cryptoContext.TextEncoder=TextEncoder;
+        localControl={
+            automationState:structuredClone(state),automationRunEpoch:state.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,isRunning:true
         };
         assert.equal(await context.commitNextQueuedOccurrence(state),true);
         assert.equal(state.queue[0],'Second');

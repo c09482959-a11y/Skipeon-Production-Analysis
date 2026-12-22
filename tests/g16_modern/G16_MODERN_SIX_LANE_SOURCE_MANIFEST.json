@@ -11,8 +11,8 @@
       "IDENTICAL": "5E7B98F36459ECC44003113063FB993A737420F4FD5EE5E780E877E76DF8CD94"
     },
     "FROZEN": {
-      "PRIMARY": "B2BDC74611B7731987C7A7F87E380A854AF3FFFD82D12040F5DAC71A97777F70",
-      "IDENTICAL": "B2BDC74611B7731987C7A7F87E380A854AF3FFFD82D12040F5DAC71A97777F70"
+      "PRIMARY": "C30B76D5B35CD255C786EAF54263815F4F213B5492E0D4A0D51554D3A8A0CEF6",
+      "IDENTICAL": "C30B76D5B35CD255C786EAF54263815F4F213B5492E0D4A0D51554D3A8A0CEF6"
     }
   },
   "expectedPreviousPassCounts": {
@@ -40,9 +40,10 @@
     "applicationSourceModified": false,
     "originalHistoricalFixturesRetainedInParentCommit": true,
     "G16ReleaseReady": false,
-    "cumulativeQualifiedCurrentG16Passed": 1834,
-    "cumulativeQualifiedCurrentG16Failed": 758,
+    "cumulativeQualifiedCurrentG16Passed": 1836,
+    "cumulativeQualifiedCurrentG16Failed": 756,
     "realPostwriteRecoveryFixtureVerified": true,
+    "sourceExactQueueAdvanceOwnerFixtureVerified": true,
     "sourceExactNativeClassifier": true,
     "sourceExactStopSessionKeyReadFromApplication": true,
     "sourceExactUncertainSendLocalSessionStores": true,
