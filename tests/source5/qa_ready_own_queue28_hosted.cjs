@@ -16,7 +16,7 @@ const {restoreSubmissionSnapshot}=require('./qa_submission_snapshot_predecessor_
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex').toUpperCase();
 const modern=fs.readFileSync(newPath,'utf8'),old=restoreReadyFence(restoreCanonicalLength(restorePostwriteOwner(restoreReadyDigest(restoreQA132Ledger(restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(modern)))))))))));
 assert.equal(sha(old),'7A49E4CFDC8A857C4DC2ED9012223AC9C331A9D1622E56CCD35A7F1982911333');
-assert.equal(sha(modern),'35341038F80F71E604EE1A06695FEB4B3B60CA70E875709D9865D53E258D044D');
+assert.equal(sha(modern),'A6FE8859E262B3924140DF96FCDF23D5AFA1248FB6A3F42E9C511908C914C994');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const isolate=(source,prefix)=>{
  const a=source.indexOf(prefix),b=source.indexOf('\n}\n',a)+2;

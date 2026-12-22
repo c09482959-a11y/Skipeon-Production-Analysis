@@ -205,7 +205,7 @@ async function currentOccurrence(s){
    'heldIdleDistinctSuccessorPrepared',
    'heldIdleDistinctSuccessorOwner','archivalProvisionalIntent',
    'nativePhysicalSendAttempt'].some(key=>Object.hasOwn(s,key))||
-  typeof s.runEpoch!=='string'||!s.runEpoch||
+  typeof s.runEpoch!=='string'||!s.runEpoch||s.runEpoch!==s.runEpoch.trim()||
   !Number.isSafeInteger(s.cyclesCompleted)||s.cyclesCompleted<0||
   s.currentMessage!==null||s.sendAttempt!==0||
   s.submissionClickLatchedAt!==null||
