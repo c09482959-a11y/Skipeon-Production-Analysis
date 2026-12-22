@@ -139,6 +139,7 @@ function makeContext(extra = {}) {
             }
         };
     }
+    vm.runInContext(source.slice(source.indexOf('async function exactReadyPostwriteOwner('), source.indexOf('\n}\n',source.indexOf('async function exactReadyPostwriteOwner('))+3), context);
     vm.runInContext(between('async function withPageReadDeadline(', 'async function lightweightTabReadiness('), context);
     // Keep current pure Send-evidence helpers in the legacy VM fixture.
     vm.runInContext(
@@ -1201,21 +1202,36 @@ async function test(name, callback) {
             latestAssistantPostResponseAction:false,assistantCount:8,
             userCount:5,userTurnKeys:[],userTurnOrdinals:[],errorText:null,href:'https://chatgpt.com/c/a'
         };
+        let saved=null;
         const ctx=makeContext({
             inspectConversation:async()=>snapshot,
             adoptSubmissionIdentityBaseline:state=>{state.submittedUserTurnKey=null;},
             clearRecovery:()=>{},
-            persistState:async()=>true
+            persistState:async next=>{saved={...next,queue:[...next.queue]};return true}
         });
         evaluate(ctx,between('async function establishSubmissionBaseline(', 'function adoptSubmissionIdentityBaseline('));
-        const state={queue:['last'],status:'RUNNING',sendAttempt:0,tabId:33};
+        // Exact postwrite mirror: only after the test's accepted persist.
+        ctx.chrome={storage:{
+            local:{get:async()=>({isRunning:true,automationUserStop:false,
+                automationRunEpoch:'E1',automationState:saved,
+                skipeonStopPriorityIntentV1:null})},
+            session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+        }};
+        // Source-exact functions: no simplified owner comparator or fingerprint.
+        vm.runInContext(source.slice(
+            source.indexOf('function durableStateFingerprint('),
+            source.indexOf('\n}\n',source.indexOf('function durableStateFingerprint('))+3),ctx);
+        vm.runInContext(source.slice(
+            source.indexOf('function sameDurableSerializedOwners('),
+            source.indexOf('\n}\n',source.indexOf('function sameDurableSerializedOwners('))+3),ctx);
+        const state={queue:['last'],status:'RUNNING',runEpoch:'E1',targetUrl:'https://chatgpt.com/c/a',sendAttempt:0,tabId:33};
         const accepted=await ctx.establishSubmissionBaseline(state,{
             kind:'ASSISTANT',signature:'ASSISTANT::done',stableForMs:60000
         });
         assert.equal(accepted,true);
         assert.equal(state.phase,'SUBMITTING');
         assert.equal(state.sendAttempt,1);
-        const state2={queue:['last'],status:'RUNNING',sendAttempt:0,tabId:33};
+        const state2={queue:['last'],status:'RUNNING',runEpoch:'E1',targetUrl:'https://chatgpt.com/c/a',sendAttempt:0,tabId:33};
         const tooEarly=await ctx.establishSubmissionBaseline(state2,{
             kind:'ASSISTANT',signature:'ASSISTANT::done',stableForMs:12000
         });
@@ -1354,14 +1370,28 @@ async function test(name, callback) {
             latestAssistantHasContent:true,
             latestAssistantPostResponseAction:true,errorText:null,
             href:'https://chatgpt.com/c/a'};
+        let saved=null;
         const ctx=makeContext({
             inspectConversation:async()=>snap,
             adoptSubmissionIdentityBaseline:()=>{},
             clearRecovery:()=>{},
-            persistState:async()=>true
+            persistState:async next=>{saved={...next,queue:[...next.queue]};return true}
         });
         evaluate(ctx,between('async function establishSubmissionBaseline(', 'function adoptSubmissionIdentityBaseline('));
-        const s={status:'RUNNING',queue:['next'],sendAttempt:1,
+        // Faithful durable local/session proof and exact source comparators.
+        ctx.chrome={storage:{
+            local:{get:async()=>({isRunning:true,automationUserStop:false,
+                automationRunEpoch:'E1',automationState:saved,
+                skipeonStopPriorityIntentV1:null})},
+            session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+        }};
+        vm.runInContext(source.slice(
+            source.indexOf('function durableStateFingerprint('),
+            source.indexOf('\n}\n',source.indexOf('function durableStateFingerprint('))+3),ctx);
+        vm.runInContext(source.slice(
+            source.indexOf('function sameDurableSerializedOwners('),
+            source.indexOf('\n}\n',source.indexOf('function sameDurableSerializedOwners('))+3),ctx);
+        const s={status:'RUNNING',runEpoch:'E1',targetUrl:'https://chatgpt.com/c/a',queue:['next'],sendAttempt:1,
             lastAttemptOutcome:{kind:'RESPONSE',signature:'prior'}};
         const ok=await ctx.establishSubmissionBaseline(s,{
             kind:'ASSISTANT',signature:'ASSISTANT::done'
@@ -5787,9 +5817,24 @@ async function test(name, callback) {
         });
         evaluate(ctx,between('async function establishSubmissionBaseline(',
             'function adoptSubmissionIdentityBaseline('));
-        const live={status:'RUNNING',phase:'READY',queue:['next prompt'],
+        const live={status:'RUNNING',runEpoch:'E1',phase:'READY',queue:['next prompt'],
             targetUrl:'https://chatgpt.com/c/a',tabId:7,sendAttempt:0,
             currentMessage:null};
+        // Exact Chrome local/session readback after the test's mock commits.
+        // This cannot bypass a competing durable Stop or changed run owner.
+        ctx.chrome={storage:{
+            local:{get:async()=>({isRunning:true,automationUserStop:false,
+                automationRunEpoch:'E1',automationState:saved,
+                skipeonStopPriorityIntentV1:null})},
+            session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+        }};
+        // Source-exact functions: no simplified owner comparator or fingerprint.
+        vm.runInContext(source.slice(
+            source.indexOf('function durableStateFingerprint('),
+            source.indexOf('\n}\n',source.indexOf('function durableStateFingerprint('))+3),ctx);
+        vm.runInContext(source.slice(
+            source.indexOf('function sameDurableSerializedOwners('),
+            source.indexOf('\n}\n',source.indexOf('function sameDurableSerializedOwners('))+3),ctx);
         assert.equal(await ctx.establishSubmissionBaseline(
             live,{kind:'ERROR',signature:'ERROR::'}),false);
         // Re-run through a terminal-safe new-chat fixture with identical URL.
