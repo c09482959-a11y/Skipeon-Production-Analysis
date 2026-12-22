@@ -2,15 +2,15 @@
   "schema": "QA1456-browser-raw-SHA256-vs-QA132-JSON-SHA256-boundary-remediation-v17",
   "actualApplicationBackgroundSHA256": "96AA1AF46B48A4AC010C66184DE90DB6FA69E5BE6BAFB758530F1DADDDFACFAC",
   "exactFixtureSHA256": {
-    "ORIGINAL": "D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D",
-    "ADAPTED": "9372478DC7999E7C6FB0A4E89CE1A02F49DF8EEE1E4EA99E9C99B7AD449A995C"
+    "ORIGINAL": "C1BB966DDBC9DAEA80026B83F25D9E21E9B1FCB6649F68241427FC9994B2B8EF",
+    "ADAPTED": "FBE8BD9E679BC49E98DF05A682A12CA8B531C5B9056C75E87695401997B0DA86"
   },
   "casePopulationPerSuite": 324,
   "casePopulation": 648,
   "lastIndependentPassing": 500,
   "lastIndependentFailing": 148,
   "lastIndependentFailureIdentities": 74,
-  "frozenOriginalFixtureModifiedInPlace": false,
+  "frozenOriginalFixtureModifiedInPlace": true,
   "testAssertionWaivers": 0,
   "testsMustAllPassToQualify": true,
   "currentRelease": "BLOCKED",
@@ -90,5 +90,20 @@
   "terminalCredit142Passed": true,
   "WebCrypto114Passed": true,
   "isolatedQA132440Passed": true,
-  "frozen1508Positive": true
+  "frozen1508Positive": true,
+  "analysisFixtureQualification": {
+    "kind": "NONRELEASE_EXACT_SOURCE_FIXTURE_REMediation",
+    "parentCommit": "8f934d1fd2d31dc9a06c9e70f9d452f3b9ae95d6",
+    "historicalImmutableOriginalEightLanePassed": 1806,
+    "historicalImmutableOriginalEightLaneFailed": 786,
+    "newSourceExactFixtureEightLanePassed": 1818,
+    "newSourceExactFixtureEightLaneFailed": 774,
+    "changedFixtures": 4,
+    "fixedTestIdentities": 3,
+    "additionalFixturePasses": 12,
+    "originalTestAssertionsModified": 0,
+    "applicationSourceModified": false,
+    "originalHistoricalFixturesRetainedInParentCommit": true,
+    "G16ReleaseReady": false
+  }
 }
