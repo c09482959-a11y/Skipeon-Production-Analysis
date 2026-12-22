@@ -10,8 +10,8 @@ const {restoreRenderedOwnData}=require('./qa_rendered_own_data_predecessor_recon
 const {restoreSubmissionSnapshot}=require('./qa_submission_snapshot_predecessor_reconstruct.cjs');
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 const modern=fs.readFileSync(newFile,'utf8'),old=restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(modern))))));
-assert.equal(sha(old),'075EE78B0FD368AB8FACE0982F113F50BEF1AD5155D60A90E14274408C0C2344');
-assert.equal(sha(modern),'9F57582625D195D6B09A48509A95A004F048331244413873DF0B12DBA97D1F1C');
+assert.equal(sha(old),'56A05CE49B85C15D505023AD103F0A578BC933928E519DEA87F4D9D3746A12F6');
+assert.equal(sha(modern),'330505C3F915305E057BA8EA1EB744564358048129C2E2E07C4263C04AC90CB7');
 const pick=(s,name)=>{const a=s.indexOf(name),b=s.indexOf('\n}\n',a)+2;assert(a>=0&&b>a,name);return s.slice(a,b)};
 const dense=(s)=>{const a=s.indexOf('function denseStrings(xs){'),b=s.indexOf('/** @param {unknown} a @param {unknown} b */',a);assert(a>0&&b>a);return s.slice(a,b)};
 function launch(source) {

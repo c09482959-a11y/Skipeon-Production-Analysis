@@ -24,7 +24,7 @@ assert.equal(sha(thisBlock),
  'RECONSTRUCTED_EXACT_READY_FUNCTION_SHA');
 assert.equal(older.slice(0,scopeStart),source.slice(0,scopeStart));
 assert.equal(older.slice(scopeStart+thisBlock.length),source.slice(scopeEnd));
-assert.equal(sha(source),'9F57582625D195D6B09A48509A95A004F048331244413873DF0B12DBA97D1F1C');
+assert.equal(sha(source),'330505C3F915305E057BA8EA1EB744564358048129C2E2E07C4263C04AC90CB7');
 assert.equal(sha(extract(older)),
  '8137F67560887A5853A66728EEEDB873E5B923B2FA9A7994C8529996CD873420');
 function extract(src) {

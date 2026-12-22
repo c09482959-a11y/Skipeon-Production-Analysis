@@ -8,8 +8,8 @@ const {restoreRenderedOwnData}=require('./qa_rendered_own_data_predecessor_recon
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 const updated=fs.readFileSync(newPath,'utf8'),older=restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(updated)));
-assert.equal(sha(older),'B8ECCCF4C224BFE7CB7B9C52401E9B6E6C75E44D597731E34951F12FA3C58B8F');
-assert.equal(sha(updated),'9F57582625D195D6B09A48509A95A004F048331244413873DF0B12DBA97D1F1C');
+assert.equal(sha(older),'0CE2C4D3B2E0ADDB4450953C287803182024D51360B4689A3E94A18B245A10E0');
+assert.equal(sha(updated),'330505C3F915305E057BA8EA1EB744564358048129C2E2E07C4263C04AC90CB7');
 function extract(src,name) {
  const i=src.indexOf('function '+name+'(');assert(i>=0,name);
  const e=src.indexOf('\n}\n',i)+2;assert(e>i,name);

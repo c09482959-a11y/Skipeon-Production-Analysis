@@ -15,8 +15,8 @@ const {restoreSubmissionSnapshot}=require('./qa_submission_snapshot_predecessor_
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 const modern=fs.readFileSync(newFile,'utf8'),old=restoreCanonicalLength(restorePostwriteOwner(restoreReadyDigest(restoreQA132Ledger(restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(modern))))))))));
-assert.equal(sha(old),'613FDF997E6DCC2F5F99FE9AC175D96D9035C089EE187B3A83B4310400394DB9');
-assert.equal(sha(modern),'9F57582625D195D6B09A48509A95A004F048331244413873DF0B12DBA97D1F1C');
+assert.equal(sha(old),'334D1D2CD1313AC0296E5C863108F16251E468495EF4450DC99CE007B37FD75D');
+assert.equal(sha(modern),'330505C3F915305E057BA8EA1EB744564358048129C2E2E07C4263C04AC90CB7');
 function fn(src){
  const a=src.indexOf('function sameCanonicalPromptArray('),b=src.indexOf('\n}\n',a)+2;
  assert(a>0&&b>a);return src.slice(a,b);

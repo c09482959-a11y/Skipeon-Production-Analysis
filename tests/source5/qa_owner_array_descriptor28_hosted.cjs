@@ -26,8 +26,8 @@ for(const [newPart,oldPart] of [
  assert.equal(old.split(newPart).length,2,'unexpected owner capture patch beyond this source gate');
  old=old.replace(newPart,oldPart);
 }
-assert.equal(sha(old),'BF24B7F0D384DE504101452C19485CE01FFD58566CDDA1D3954A09B962922742');
-assert.equal(sha(now),'9F57582625D195D6B09A48509A95A004F048331244413873DF0B12DBA97D1F1C');
+assert.equal(sha(old),'75B5B888A8B5F67A69C81B38228EE8DE6F13B69C0B5E734A0BEF806F8B3AA218');
+assert.equal(sha(now),'330505C3F915305E057BA8EA1EB744564358048129C2E2E07C4263C04AC90CB7');
 const snippet=(source,prefix)=>{
  const a=source.indexOf(prefix),b=source.indexOf('\n}\n',a)+2;
  assert(a>=0&&b>a,prefix);

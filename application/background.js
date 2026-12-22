@@ -13070,8 +13070,10 @@ async function verifiedInlineLimitBeforePhysicalCreate(state,intent) {
 // become the dispatch owner or a late mutation veto on the separately
 // created document. This path NEVER invokes Chrome Create and cannot
 // accept a persisted "newTabId" absent its one-time session receipt.
-/** @param {{reason:string,runEpoch:string,sourceTabId:number,sourceUrl:string,newTabId:number,
- * newWindowId:number,creationReceiptNonce:string,requestedAt:number}} intent */
+/**
+ * @param {QA253SourceAutomationState & {heldIdleDistinctSuccessorOwner?:SkipeonHeldSuccessorOwnerRecord|null,heldIdleDistinctSuccessorPrepared?:SkipeonHeldSuccessorPreparedRecord|null,heldIdleDistinctSuccessorReservation?:QA253StoredCreateReservation|null,repeatSequence?:string[],unresolvedSubmissions?:Array<{runEpoch?:string,kind?:string,possibleSubmission?:boolean,replayAllowed?:boolean,sourceTabId?:number,sourceUrlAtSend?:string,sourceClickIntentAt?:number,message?:string,sourceUserTurnKeysBefore?:string[],sourceUserCountBefore?:number,occurrenceId?:string}>,archiveSourceGuard?:{schema?:string,runEpoch?:string,sourceTabId?:number,sourceUrl?:string,sourceMessage?:string,clickLatchedAt?:number,documentId?:string,sourceUserCount?:number,sourceUserKeys?:string,assistantCount?:number}|null,archivalProvisionalIntent?:{schema?:string,documentId?:string,runEpoch?:string,tabId?:number,target?:string,clickLatchedAt?:number}|null,recentOccurrenceReceipts?:Array<Record<string,unknown>|null>,admittedStopPriorityNonce?:string|null,safetyHold?:unknown,requiresReview?:boolean,sendAttempt?:number,lastAttemptOutcome?:{kind?:string}|null}} state
+ * @param {{reason:string,runEpoch:string,sourceTabId:number,sourceUrl:string,newTabId:number,newWindowId:number,creationReceiptNonce:string,requestedAt:number}} intent
+ */
 async function adoptPreparedHeldIdleDistinctSuccessorWhileLocked(state,intent) {
     // QA795: an owner object alone remains NON-AUTHORITATIVE. Adoption
     // requires the exact immutable prepared owner and reservation, the
@@ -13177,13 +13179,15 @@ async function adoptPreparedHeldIdleDistinctSuccessorWhileLocked(state,intent) {
         state.archiveSourceGuard.sourceMessage!==previous.message ||
         state.archiveSourceGuard.clickLatchedAt!==owner.sourceClickIntentAt ||
         state.archiveSourceGuard.documentId!==owner.sourceDocumentId ||
-        !Number.isSafeInteger(state.archiveSourceGuard.sourceUserCount) ||
+        (typeof state.archiveSourceGuard.sourceUserCount!=='number' ||
+         !Number.isSafeInteger(state.archiveSourceGuard.sourceUserCount)) ||
         state.archiveSourceGuard.sourceUserCount<0 ||
         !Array.isArray(previous.sourceUserTurnKeysBefore) ||
         state.archiveSourceGuard.sourceUserCount!==previous.sourceUserCountBefore ||
         state.archiveSourceGuard.sourceUserKeys!==
             JSON.stringify(previous.sourceUserTurnKeysBefore) ||
-        !Number.isSafeInteger(state.archiveSourceGuard.assistantCount) ||
+        (typeof state.archiveSourceGuard.assistantCount!=='number' ||
+         !Number.isSafeInteger(state.archiveSourceGuard.assistantCount)) ||
         state.archiveSourceGuard.assistantCount<0 ||
         !state.archivalProvisionalIntent ||
         state.archivalProvisionalIntent.schema!=='ARCHIVE_SOURCE_PROVISIONAL_V1' ||
