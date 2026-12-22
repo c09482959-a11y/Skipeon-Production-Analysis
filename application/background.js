@@ -248,7 +248,8 @@ async function currentOccurrence(s){
  try{sourceKeys=JSON.parse(g.sourceUserKeys);}catch{return null;}
  if(!Array.isArray(sourceKeys)||
   sourceKeys.length!==g.sourceUserCount||
-  sourceKeys.some(key=>typeof key!=='string')||
+  sourceKeys.some(key=>typeof key!=='string'||!key||key!==key.trim())||
+  new Set(sourceKeys).size!==sourceKeys.length||
   JSON.stringify(sourceKeys)!==g.sourceUserKeys)return null;
  // Every record attributed to the same physical source click must be
  // unambiguous. Do not ignore a contradictory message or replayable twin.

@@ -11,7 +11,7 @@ const {restoreSubmissionSnapshot}=require('./qa_submission_snapshot_predecessor_
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 const modern=fs.readFileSync(newFile,'utf8'),old=restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(modern))))));
 assert.equal(sha(old),'983656E549EBA732D1A7B2C20A9CCC1A170C7C5E62A58CEC5F64194B2A2FDD35');
-assert.equal(sha(modern),'1AB73A7BF1516E721A84528A249D13AF0086FAFA2358D152621EE5AF6B8DB760');
+assert.equal(sha(modern),'96AA1AF46B48A4AC010C66184DE90DB6FA69E5BE6BAFB758530F1DADDDFACFAC');
 const pick=(s,name)=>{const a=s.indexOf(name),b=s.indexOf('\n}\n',a)+2;assert(a>=0&&b>a,name);return s.slice(a,b)};
 const dense=(s)=>{const a=s.indexOf('function denseStrings(xs){'),b=s.indexOf('/** @param {unknown} a @param {unknown} b */',a);assert(a>0&&b>a);return s.slice(a,b)};
 function launch(source) {

@@ -15,7 +15,7 @@ const prior=fresh.slice(0,start)+historicUnsafeFunction+fresh.slice(end);
 assert.equal(sha(extract(prior)),"65E079F30B5C98A5DA06A57C157DE6CFC232FC527C3FB60BD20E0A500670B6C6",'UNSAFE_FUNCTION_SHA_MISMATCH');
 assert.equal(prior.slice(0,start),fresh.slice(0,start));
 assert.equal(prior.slice(start+historicUnsafeFunction.length),fresh.slice(end));
-assert.equal(sha(fresh),'1AB73A7BF1516E721A84528A249D13AF0086FAFA2358D152621EE5AF6B8DB760');
+assert.equal(sha(fresh),'96AA1AF46B48A4AC010C66184DE90DB6FA69E5BE6BAFB758530F1DADDDFACFAC');
 assert.equal(sha(extract(prior)),'65E079F30B5C98A5DA06A57C157DE6CFC232FC527C3FB60BD20E0A500670B6C6');
 function extract(full) {
  const a=full.indexOf('function provableCycleCoverage('),b=full.indexOf('\n}',a)+2;
