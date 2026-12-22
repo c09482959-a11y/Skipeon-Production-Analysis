@@ -4,7 +4,11 @@ const [lane]=process.argv.slice(2);
 const freshPath=require('node:path').resolve('application','background.js');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-const fresh=fs.readFileSync(freshPath,'utf8');
+const {restoreQA132Suffix}=require('./qa_suffix_predecessor_reconstruct.cjs');
+const candidate=fs.readFileSync(freshPath,'utf8');
+assert.equal(sha(candidate),'66D25FDFD820945828A76DBC6A7F6F23DAB79F99B61F53908323C77342FEFA9B',
+ 'CURRENT_CANDIDATE_SHA');
+const fresh=restoreQA132Suffix(candidate);
 const historicalUnsafeBlock="function denseStrings(xs){\n return Array.isArray(xs)&&xs.length>0&&Array.from(xs).every(\n  (v,i)=>Object.hasOwn(xs,i)&&typeof v==='string'&&v.length>0);\n}\n/** @param {unknown} a @param {unknown} b */\nfunction safeEqual(a,b){\n return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&\n Array.from(a).every((v,i)=>Object.hasOwn(a,i)&&Object.hasOwn(b,i)&&v===b[i]);\n}\n";
 const currentExactBlock="function denseStrings(xs){\n  // QA132 owner admission must inspect only OWN queue data. A custom\n  // iterator can yield a valid-looking prompt for a different/null slot,\n  // and an accessor can execute attacker-controlled code at admission.\n  if(!Array.isArray(xs)||xs.length===0)return false;\n  try{\n    for(let i=0;i<xs.length;i++){\n      const slot=Object.getOwnPropertyDescriptor(xs,i);\n      if(!slot||!Object.hasOwn(slot,'value')||\n         typeof slot.value!=='string'||slot.value.length===0)return false;\n    }\n  }catch{return false;}\n  return true;\n }\n/** @param {unknown} a @param {unknown} b */\nfunction safeEqual(a,b){\n  if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;\n  try{\n    for(let i=0;i<a.length;i++){\n      const left=Object.getOwnPropertyDescriptor(a,i);\n      const right=Object.getOwnPropertyDescriptor(b,i);\n      if(!left||!right||\n         !Object.hasOwn(left,'value')||!Object.hasOwn(right,'value')||\n         left.value!==right.value)return false;\n    }\n  }catch{return false;}\n  return true;\n }\n";
 const start=fresh.indexOf('function denseStrings(xs){');
@@ -15,7 +19,7 @@ const old=fresh.slice(0,start)+historicalUnsafeBlock+fresh.slice(end);
 assert.equal(sha(extract(old)),"A3CFFF435A82CFD31F6B59786489A2BFA784B6FC1F5AD677EF0BBE0909D5D755",'EXACT_UNSAFE_PREDECESSOR_HELPERS');
 assert.equal(old.slice(0,start),fresh.slice(0,start));
 assert.equal(old.slice(start+historicalUnsafeBlock.length),fresh.slice(end));
-assert.equal(sha(fresh),'66D25FDFD820945828A76DBC6A7F6F23DAB79F99B61F53908323C77342FEFA9B');
+assert.equal(sha(fresh),'0A0AEFA6708646AABD30CD5E69792F5A350A5D722C0E1F631487CF674604B49B');
 assert.equal(sha(extract(old)),'A3CFFF435A82CFD31F6B59786489A2BFA784B6FC1F5AD677EF0BBE0909D5D755');
 function extract(src) {
  const a=src.indexOf('function denseStrings(xs){');
