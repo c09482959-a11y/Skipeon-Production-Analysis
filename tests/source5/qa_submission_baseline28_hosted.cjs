@@ -3,13 +3,14 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
 const [lane]=process.argv.slice(2);
 const newPath=require('node:path').resolve('application','background.js');
 const {restoreSubmissionBaseline}=require('./qa_submission_baseline_predecessor_reconstruct.cjs');
+const {restoreCycleOwnData}=require('./qa_cycle_own_data_predecessor_reconstruct.cjs');
 const {restoreRenderedOwnData}=require('./qa_rendered_own_data_predecessor_reconstruct.cjs');
 const {restoreSubmissionSnapshot}=require('./qa_submission_snapshot_predecessor_reconstruct.cjs');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-const modern=fs.readFileSync(newPath,'utf8'),old=restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(modern)));
+const modern=fs.readFileSync(newPath,'utf8'),old=restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(modern))));
 assert.equal(sha(old),'372D1EDCCAC040F9F8D6BE7981EE16DF7A6E946768F96D0F87663C247DAC16E9');
-assert.equal(sha(modern),'58A3AD35D2A2F410BFB4F38437C4872CE8070B0FE03ACD2093D03B9200C0CA3A');
+assert.equal(sha(modern),'DACD47E4DF7D8CB54AB29699CD715525F4BBD2B181C8F9A5FA7E8158D1010836');
 function extract(s,name){
  const a=s.indexOf('function '+name+'(');
  assert(a>=0,name);

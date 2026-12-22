@@ -17995,16 +17995,45 @@ const platformFailureNoClick = (failure) => ({
 
 /** @param {{repeatContinuously?: boolean, repeatSequence?: string[]} | null | undefined} state */
 function validContinuousCycle(state) {
-    return Boolean(
-        state && state.repeatContinuously === true &&
-        Array.isArray(state.repeatSequence) &&
-        state.repeatSequence.length > 0 &&
-        // Array.every skips sparse holes. Check every position in the
-        // admitted cycle, including a missing (unassigned) command.
-        Array.from(state.repeatSequence).every((message) =>
-            typeof message === 'string' && message.trim().length > 0
-        )
-    );
+    // A repeat template is durable Send authority, not an iterable hint.
+    // An array-supplied Symbol.iterator, sparse hole, accessor or inherited
+    // index must never fabricate a queued prompt for automatic repetition.
+    // Bound inspection prevents a hostile huge sparse length from
+    // consuming unbounded time while the controller owns a live queue.
+    try {
+        if (!state || typeof state !== 'object' ||
+            Array.isArray(state)) return false;
+        const own = Object.getOwnPropertyDescriptors(state);
+        if (!own.repeatContinuously ||
+            !Object.hasOwn(own.repeatContinuously, 'value') ||
+            own.repeatContinuously.value !== true ||
+            !own.repeatSequence ||
+            !Object.hasOwn(own.repeatSequence, 'value')) return false;
+        const sequence = own.repeatSequence.value;
+        if (!Array.isArray(sequence)) return false;
+        const cells = Object.getOwnPropertyDescriptors(sequence);
+        const lengthCell = Object.getOwnPropertyDescriptor(
+            sequence, 'length');
+        const length = lengthCell &&
+            Object.hasOwn(lengthCell, 'value')
+            ? lengthCell.value : 0;
+        if (!Number.isSafeInteger(length) ||
+            length < 1 || length > 8192) return false;
+        // A dense array must possess exactly length own numeric slots.
+        // Object.keys(cells) does not invoke a custom iterator or getter.
+        let ownedIndices = 0;
+        for (const key of Object.keys(cells)) {
+            if (/^(0|[1-9]\d*)$/.test(key)) ownedIndices += 1;
+        }
+        if (ownedIndices !== length) return false;
+        for (let i = 0; i < length; i++) {
+            const cell = cells[String(i)];
+            if (!cell || !Object.hasOwn(cell, 'value') ||
+                typeof cell.value !== 'string' ||
+                cell.value.trim().length === 0) return false;
+        }
+        return true;
+    } catch { return false; }
 }
 
 // Legacy active queues predate the immutable cycle template. Adopt only

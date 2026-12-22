@@ -7,13 +7,14 @@ const {restoreQA132Ledger}=require('./qa_ledger_predecessor_reconstruct.cjs');
 const {restoreQA132Suffix}=require('./qa_suffix_predecessor_reconstruct.cjs');
 const {restoreUpdateFence}=require('./qa_update_fence_predecessor_reconstruct.cjs');
 const {restoreSubmissionBaseline}=require('./qa_submission_baseline_predecessor_reconstruct.cjs');
+const {restoreCycleOwnData}=require('./qa_cycle_own_data_predecessor_reconstruct.cjs');
 const {restoreRenderedOwnData}=require('./qa_rendered_own_data_predecessor_reconstruct.cjs');
 const {restoreSubmissionSnapshot}=require('./qa_submission_snapshot_predecessor_reconstruct.cjs');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-const modern=fs.readFileSync(newFile,'utf8'),previous=restoreReadyDigest(restoreQA132Ledger(restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(modern)))))));
+const modern=fs.readFileSync(newFile,'utf8'),previous=restoreReadyDigest(restoreQA132Ledger(restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(modern))))))));
 assert.equal(sha(previous),'75A1E7B35008089DA9F4E803443AA6365A321ED3C62F26D0030A79F3376F3B6F');
-assert.equal(sha(modern),'58A3AD35D2A2F410BFB4F38437C4872CE8070B0FE03ACD2093D03B9200C0CA3A');
+assert.equal(sha(modern),'DACD47E4DF7D8CB54AB29699CD715525F4BBD2B181C8F9A5FA7E8158D1010836');
 const fn=src=>{const a=src.indexOf('function readyBusyTurnFingerprint('),b=src.indexOf('\n}\n',a)+2;assert(a>0&&b>a);return src.slice(a,b);};
 const ctx=src=>{const c=vm.createContext({Array,Object,String,Number,Math,JSON,parseInt,encodeURIComponent,
  normalizeText:x=>String(x||'').trim()});vm.runInContext(fn(src),c);return c.readyBusyTurnFingerprint};

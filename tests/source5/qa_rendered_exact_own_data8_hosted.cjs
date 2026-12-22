@@ -3,13 +3,14 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const path=require('node:path');
 const currentPath=path.resolve('application','background.js');
-const beforeText=require('./qa_rendered_own_data_predecessor_reconstruct.cjs').restoreRenderedOwnData(fs.readFileSync(currentPath,'utf8'));
+const {restoreCycleOwnData}=require('./qa_cycle_own_data_predecessor_reconstruct.cjs');
+const beforeText=require('./qa_rendered_own_data_predecessor_reconstruct.cjs').restoreRenderedOwnData(restoreCycleOwnData(fs.readFileSync(currentPath,'utf8')));
 const lane=process.argv[2];
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const crypto=require('node:crypto');
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 assert.equal(sha(beforeText),'DA86971365819F34DB0DC5FD24053A7427FB6652865C6F67B3BB27F917B0DB2D');
-assert.equal(sha(fs.readFileSync(currentPath,'utf8')),'58A3AD35D2A2F410BFB4F38437C4872CE8070B0FE03ACD2093D03B9200C0CA3A');
+assert.equal(sha(fs.readFileSync(currentPath,'utf8')),'DACD47E4DF7D8CB54AB29699CD715525F4BBD2B181C8F9A5FA7E8158D1010836');
 const get=(s)=>{
  const a=s.indexOf('function exactRenderedUserTextMatches(');
  const b=s.indexOf('// Only a negative classification',a);
