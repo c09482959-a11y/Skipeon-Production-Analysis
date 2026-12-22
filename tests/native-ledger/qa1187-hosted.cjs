@@ -5,7 +5,7 @@ const root=path.resolve(__dirname,'../..');
 const source=path.join(root,'application/background.js');
 const fixture=path.join(__dirname,'qa1185-exact-source.cjs');
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
-const SOURCE='EA8947748659EDE53707FBDB12B4FE5C4CC7F447D4B3F193F39509BBC98F3201';
+const SOURCE='A511A8E0E3978A1A6B30E6C256D9110429DDC33B4ECAC3AC8BF2F01CEE6408A1';
 const FIXTURE='99B5309A4FFBA06904B6DC113C129D52243182FE998120E43C575B47CA373103';
 assert.equal(sha(source),SOURCE);
 assert.equal(sha(fixture),FIXTURE);

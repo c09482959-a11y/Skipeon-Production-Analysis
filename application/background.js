@@ -15151,13 +15151,35 @@ async function waitForSafeSubmissionWindow(state) {
     const observationGeneration = typeof controllerGeneration === 'number' ? controllerGeneration : null;
     // A READY callback must not publish after Stop, successor Start,
     // queue-head replacement, or tab takeover. Timers remain volatile.
+    // The READY admission owner must not call a queued prompt getter,
+    // array iterator, or overridable species constructor while saving
+    // its evidence. Capture only OWN string-valued data descriptors.
+    /** @param {unknown} value @returns {string[] | null} */
+    const snapshotReadyQueue = (value) => {
+        if (!Array.isArray(value)) return null;
+        try {
+            const length = Object.getOwnPropertyDescriptor(value,'length')?.value;
+            if (!Number.isSafeInteger(length) || length<1 || length>10000)
+                return null;
+            /** @type {string[]} */
+            const copy = [];
+            for (let i=0;i<length;i++) {
+                const desc = Object.getOwnPropertyDescriptor(value,i);
+                if (!desc || !Object.hasOwn(desc,'value') ||
+                    typeof desc.value !== 'string') return null;
+                copy.push(desc.value);
+            }
+            return copy;
+        } catch { return null; }
+    };
+    const readyQueueItems = snapshotReadyQueue(state.queue);
     const readyWaitOwner = {
         generation: observationGeneration, epoch: state.runEpoch,
         phase: state.phase, tabId: state.tabId, target: state.targetUrl,
-        head: Array.isArray(state.queue) ? state.queue[0] : null,
-        queueLength: Array.isArray(state.queue) ? state.queue.length : -1,
+        head: readyQueueItems?.[0] ?? null,
+        queueLength: readyQueueItems?.length ?? -1,
         queueRef: state.queue,
-        queueTail: Array.isArray(state.queue) ? state.queue.slice(1) : null,
+        queueTail: readyQueueItems?.slice(1) ?? null,
         message: state.currentMessage, attempt: state.sendAttempt
     };
     const stillReadyOwner = () => Boolean(
@@ -15168,14 +15190,15 @@ async function waitForSafeSubmissionWindow(state) {
         state.phase === readyWaitOwner.phase &&
         state.tabId === readyWaitOwner.tabId &&
         state.targetUrl === readyWaitOwner.target &&
+        readyQueueItems !== null &&
         Array.isArray(state.queue) &&
+        state.queue === readyWaitOwner.queueRef &&
         state.queue.length === readyWaitOwner.queueLength &&
-        state.queue[0] === readyWaitOwner.head &&
-        readyWaitOwner.queueTail !== null && state.queue === readyWaitOwner.queueRef &&
-        Array.from(state.queue.slice(1)).every((item,i)=>
-            Object.hasOwn(state.queue,i+1) &&
-            Object.hasOwn(readyWaitOwner.queueTail ?? [],i) &&
-            item===readyWaitOwner.queueTail?.[i]) &&
+        readyQueueItems.every((item,i)=>{
+            const desc = Object.getOwnPropertyDescriptor(state.queue,i);
+            return Boolean(desc && Object.hasOwn(desc,'value') &&
+                desc.value === item);
+        }) &&
         state.currentMessage === readyWaitOwner.message &&
         state.sendAttempt === readyWaitOwner.attempt
     );
