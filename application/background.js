@@ -240,6 +240,16 @@ async function currentOccurrence(s){
   !Number.isSafeInteger(g.sourceTabId)||g.sourceTabId<1||
   typeof g.documentId!=='string'||!g.documentId||
   !Number.isSafeInteger(g.clickLatchedAt)||g.clickLatchedAt<=0)return null;
+ // The source producer serializes a complete observed user-turn key array.
+ // Never reserve a later Send from malformed, noncanonical or mismatched
+ // archived user-turn provenance, even when other source fields agree.
+ /** @type {unknown} */
+ let sourceKeys;
+ try{sourceKeys=JSON.parse(g.sourceUserKeys);}catch{return null;}
+ if(!Array.isArray(sourceKeys)||
+  sourceKeys.length!==g.sourceUserCount||
+  sourceKeys.some(key=>typeof key!=='string')||
+  JSON.stringify(sourceKeys)!==g.sourceUserKeys)return null;
  // Every record attributed to the same physical source click must be
  // unambiguous. Do not ignore a contradictory message or replayable twin.
  const original=unresolved.filter(x=>x&&

@@ -32,7 +32,7 @@ function makeUnsafeOriginalSource(source) {
  return oldSource;
 }
 const older=makeUnsafeOriginalSource(current);
-assert.equal(sha(current),'9F1E24786E86799E1CB93BFBDDC3FDD4A88659304C628C6C66FA09EA8CAC8951');
+assert.equal(sha(current),'1AB73A7BF1516E721A84528A249D13AF0086FAFA2358D152621EE5AF6B8DB760');
 assert.equal(sha(older.slice(older.indexOf('function recoveryOwnerFence('),
  older.indexOf('async function commitPreparedSubmissionIntent(',older.indexOf('function recoveryOwnerFence(')))),
  '0140D5B9BFB825368CC326E126249ACE098B0029EA4E94A3A86A8F7169687F08');
