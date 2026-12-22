@@ -18674,6 +18674,77 @@ function recoveryOwnerFence(state) {
     // reorder, removal or mutation of later queued occurrences while a
     // recovery write is pending. Capture only the array of immutable prompt
     // strings, never private content in diagnostic receipts.
+    // Safety-critical historical possible-Send evidence must be captured
+    // from its OWN JSON data, not an overridable toJSON/accessor/iterator.
+    // Invalid or mutated owner evidence always fails closed on recheck.
+    /** @param {unknown} input @returns {string | symbol | undefined} */
+    const archiveOwnerSnapshot=(input)=>{
+        const seen=new WeakSet();
+        let visited=0;
+        /** @param {unknown} value @param {number} depth @returns {unknown} */
+        const ownClone=(value,depth)=>{
+            if (++visited>50000 || depth>64) throw Error('OWNER_EVIDENCE_SIZE');
+            if (value===null || value===undefined ||
+                typeof value==='string' || typeof value==='boolean' ||
+                typeof value==='number') return value;
+            if (typeof value!=='object') throw Error('OWNER_EVIDENCE_TYPE');
+            if (seen.has(value)) throw Error('OWNER_EVIDENCE_CYCLE');
+            seen.add(value);
+            if (Array.isArray(value)) {
+                const length=Object.getOwnPropertyDescriptor(value,'length')?.value;
+                if (!Number.isSafeInteger(length) || length>10000)
+                    throw Error('OWNER_EVIDENCE_ARRAY');
+                const keys=Reflect.ownKeys(value);
+                if (keys.length!==length+1)
+                    throw Error('OWNER_EVIDENCE_ARRAY_EXTRA_OR_HOLE');
+                const out=[];
+                for (let i=0;i<length;i++) {
+                    const desc=Object.getOwnPropertyDescriptor(value,i);
+                    if (!desc || !Object.hasOwn(desc,'value'))
+                        throw Error('OWNER_EVIDENCE_SLOT');
+                    out.push(ownClone(desc.value,depth+1));
+                }
+                seen.delete(value);
+                return out;
+            }
+            const out=Object.create(null);
+            for (const key of Reflect.ownKeys(value)) {
+                if (typeof key!=='string') throw Error('OWNER_EVIDENCE_SYMBOL');
+                const desc=Object.getOwnPropertyDescriptor(value,key);
+                if (!desc || !Object.hasOwn(desc,'value'))
+                    throw Error('OWNER_EVIDENCE_ACCESSOR');
+                // Refuse even a nonenumerable custom serializer. Ordinary
+                // persisted Chrome storage data never contains functions.
+                if (typeof desc.value==='function')
+                    throw Error('OWNER_EVIDENCE_CUSTOM_FUNCTION');
+                if (desc.enumerable)
+                    Object.defineProperty(out,key,{
+                        value:ownClone(desc.value,depth+1),enumerable:true
+                    });
+            }
+            seen.delete(value);
+            return out;
+        };
+        try { return JSON.stringify(ownClone(input,0)); }
+        catch { return Symbol('INVALID_ARCHIVED_OWNER_EVIDENCE'); }
+    };
+    // Capture archival occurrence references without calling untrusted
+    // array getters, species constructors or a custom iterator.
+    /** @param {unknown[] | null | undefined} value @returns {unknown[] | null | undefined} */
+    const ownArchiveShallowSnapshot=(value)=>{
+        if (!Array.isArray(value)) return value;
+        try {
+            const length=Object.getOwnPropertyDescriptor(value,'length')?.value;
+            if (!Number.isSafeInteger(length) || length>10000) return null;
+            const copy=[];
+            for (let i=0;i<length;i++) {
+                const slot=Object.getOwnPropertyDescriptor(value,i);
+                if (!slot || !Object.hasOwn(slot,'value')) return null;
+                copy.push(slot.value);
+            }
+            return copy;
+        } catch { return null; }
+    };
     const initialRunning=isRunning;
     const generation=controllerGeneration,epoch=state.runEpoch,queue=state.queue,
         queueItems=Array.isArray(queue)?queue.slice():null,
@@ -18696,12 +18767,12 @@ function recoveryOwnerFence(state) {
         // Hold release and other durable writers must also stay bound to
         // the exact archived evidence and safety-hold admission generation.
         holdRef=state.safetyHold,unresolvedRef=state.unresolvedSubmissions,
-        unresolvedItems=Array.isArray(unresolvedRef)?unresolvedRef.slice():unresolvedRef,
+        unresolvedItems=ownArchiveShallowSnapshot(unresolvedRef),
         // A receiver can mutate a nested archived receipt or hold object
         // without replacing its array or object reference. Compare the
         // complete in-memory JSON-safe values, never log private contents.
         holdSnapshot=JSON.stringify(holdRef),
-        archivedEvidenceSnapshot=JSON.stringify(unresolvedRef),
+        archivedEvidenceSnapshot=archiveOwnerSnapshot(unresolvedRef),
         // Durable original-source watches and the non-dispatchable
         // provisional reservation are part of exact run ownership.
         // A competing archive writer may mutate these without changing
@@ -18777,7 +18848,7 @@ function recoveryOwnerFence(state) {
         state.safetyHold===holdRef&&
         JSON.stringify(state.safetyHold)===holdSnapshot&&
         state.unresolvedSubmissions===unresolvedRef&&
-        JSON.stringify(state.unresolvedSubmissions)===archivedEvidenceSnapshot&&
+        archiveOwnerSnapshot(state.unresolvedSubmissions)===archivedEvidenceSnapshot&&
         sameCanonicalPromptArray(state.unresolvedSubmissions,unresolvedItems)&&
         state.archiveSourceGuard===sourceGuardRef&&
         JSON.stringify(state.archiveSourceGuard)===sourceGuardSnapshot&&
