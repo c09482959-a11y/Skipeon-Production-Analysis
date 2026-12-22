@@ -5,7 +5,7 @@ const vm=require('node:vm');
 const crypto=require('node:crypto');
 const oldSource="function validContinuousCycle(state) {\n    return Boolean(\n        state && state.repeatContinuously === true &&\n        Array.isArray(state.repeatSequence) &&\n        state.repeatSequence.length > 0 &&\n        // Array.every skips sparse holes. Check every position in the\n        // admitted cycle, including a missing (unassigned) command.\n        Array.from(state.repeatSequence).every((message) =>\n            typeof message === 'string' && message.trim().length > 0\n        )\n    );\n}";
 const newSource=fs.readFileSync(require('node:path').resolve('application','background.js'),'utf8');
-const oldSHA='58A3AD35D2A2F410BFB4F38437C4872CE8070B0FE03ACD2093D03B9200C0CA3A',newSHA='01D2D3B5C32A353B3361C19A81EB0CCCA7A83CE0D55D0DB5023B9F4A28417B91';
+const oldSHA='58A3AD35D2A2F410BFB4F38437C4872CE8070B0FE03ACD2093D03B9200C0CA3A',newSHA='35341038F80F71E604EE1A06695FEB4B3B60CA70E875709D9865D53E258D044D';
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex').toUpperCase();
 assert.equal(sha(newSource),newSHA);
 const start=newSource.indexOf('function validContinuousCycle(state) {');

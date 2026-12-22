@@ -331,7 +331,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $app=(Get-FileHash 'application/background.js' -Algorithm SHA256).Hash
           $test=(Get-FileHash 'tests/native-qa988/qa1134_real_postwrite_guard42.cjs' -Algorithm SHA256).Hash
-          if ($app -ne '01D2D3B5C32A353B3361C19A81EB0CCCA7A83CE0D55D0DB5023B9F4A28417B91') { throw 'Wrong Source3 candidate' }
+          if ($app -ne '35341038F80F71E604EE1A06695FEB4B3B60CA70E875709D9865D53E258D044D') { throw 'Wrong Source3 candidate' }
           if ($test -ne 'AC92B4E8AE31B628915B58760D41E8DF34D06A7D99882EA24575ADD4CED761A7') { throw 'Changed native real-owner fixture' }
       - name: Run unchanged original 38 plus four new negative tests in two independent executions
         shell: pwsh
@@ -346,7 +346,7 @@ jobs:
           $a=Get-Content $one -Raw | ConvertFrom-Json
           $b=Get-Content $two -Raw | ConvertFrom-Json
           foreach ($r in @($a,$b)) {
-            if ($r.sourceSHA256 -ne '01D2D3B5C32A353B3361C19A81EB0CCCA7A83CE0D55D0DB5023B9F4A28417B91') { throw 'Source identity mismatch' }
+            if ($r.sourceSHA256 -ne '35341038F80F71E604EE1A06695FEB4B3B60CA70E875709D9865D53E258D044D') { throw 'Source identity mismatch' }
             if ($r.testCount -ne 42 -or $r.passing -ne 42 -or $r.failed -ne 0) { throw 'Incomplete or failing cases' }
             if ($r.physicalSends -ne 0 -or $r.queueShifts -ne 0 -or $r.sourceUnwired -ne $true) { throw 'Unexpected physical activity or release authority' }
             if ((@($r.cases | Where-Object { $_.pass -ne $true })).Count -ne 0) { throw 'A case failed without counted failure' }

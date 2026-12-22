@@ -30,7 +30,7 @@ function denseStrings(xs){
     for(let i=0;i<len.value;i++){
       const slot=Object.getOwnPropertyDescriptor(xs,i);
       if(!slot||!Object.hasOwn(slot,'value')||
-         typeof slot.value!=='string'||slot.value.length===0)return false;
+         typeof slot.value!=='string'||!slot.value.trim())return false;
     }
   }catch{return false;}
   return true;
@@ -70,7 +70,7 @@ function ownQA132Prompts(xs){
   for(let i=0;i<len.value;i++){
    const slot=Object.getOwnPropertyDescriptor(xs,i);
    if(!slot||!Object.hasOwn(slot,'value')||
-     typeof slot.value!=='string'||slot.value.length===0)return null;
+     typeof slot.value!=='string'||!slot.value.trim())return null;
    snapshot.push(slot.value);
   }
   return snapshot;

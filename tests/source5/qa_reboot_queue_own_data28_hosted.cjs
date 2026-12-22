@@ -18,7 +18,7 @@ assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 const updated=fs.readFileSync(sourceNew,'utf8'),orig=restoreRebootFence(restoreReadyFence(restoreCanonicalLength(restorePostwriteOwner(restoreReadyDigest(restoreQA132Ledger(restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(updated))))))))))));
 assert.equal(sha(orig),'3AD6E6CE901DCD06DFFB3B3F24AE329BB0F36D050154B235947C400DD506278F');
-assert.equal(sha(updated),'01D2D3B5C32A353B3361C19A81EB0CCCA7A83CE0D55D0DB5023B9F4A28417B91');
+assert.equal(sha(updated),'35341038F80F71E604EE1A06695FEB4B3B60CA70E875709D9865D53E258D044D');
 const fn=(txt,name)=>{const start=txt.indexOf(name),end=txt.indexOf('\n}\n',start)+2;assert(start>=0&&end>start);return txt.slice(start,end)};
 const compare=fn(updated,'function sameCanonicalPromptArray(');
 const oldFn=fn(orig,'async function awaitPostRebootQuiescence(');

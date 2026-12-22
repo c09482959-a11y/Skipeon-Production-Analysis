@@ -12,8 +12,8 @@ assert(['PRIMARY','IDENTICAL'].includes(lane));
 const hash=t=>crypto.createHash('sha256').update(t).digest('hex').toUpperCase();
 const candidate=fs.readFileSync(candidatePath,'utf8');
 const prior=restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(candidate)))));
-assert.equal(hash(prior),'EB889B5E1C900D2276BEC5F22774210E22A35F0E125D3E67D0F45A6375A0DE2F');
-assert.equal(hash(candidate),'01D2D3B5C32A353B3361C19A81EB0CCCA7A83CE0D55D0DB5023B9F4A28417B91');
+assert.equal(hash(prior),'0ED316A9819E1682354EB48E30D9F7831E4FFB2564017F502B75A14C10C03B3F');
+assert.equal(hash(candidate),'35341038F80F71E604EE1A06695FEB4B3B60CA70E875709D9865D53E258D044D');
 function sourceFunction(s,name) {
  const a=s.indexOf('function '+name+'(');
  assert(a>=0,name);const b=s.indexOf('\n}\n',a)+2;

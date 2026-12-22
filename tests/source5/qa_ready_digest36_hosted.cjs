@@ -14,7 +14,7 @@ assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 const modern=fs.readFileSync(newFile,'utf8'),previous=restoreReadyDigest(restoreQA132Ledger(restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(modern))))))));
 assert.equal(sha(previous),'AE282ED6A512C4A801295E18EE5B5578D2A4B188571D73EFD4F5FB50975F2734');
-assert.equal(sha(modern),'01D2D3B5C32A353B3361C19A81EB0CCCA7A83CE0D55D0DB5023B9F4A28417B91');
+assert.equal(sha(modern),'35341038F80F71E604EE1A06695FEB4B3B60CA70E875709D9865D53E258D044D');
 const fn=src=>{const a=src.indexOf('function readyBusyTurnFingerprint('),b=src.indexOf('\n}\n',a)+2;assert(a>0&&b>a);return src.slice(a,b);};
 const ctx=src=>{const c=vm.createContext({Array,Object,String,Number,Math,JSON,parseInt,encodeURIComponent,
  normalizeText:x=>String(x||'').trim()});vm.runInContext(fn(src),c);return c.readyBusyTurnFingerprint};
