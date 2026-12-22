@@ -1,38 +1,72 @@
 // Production popup; preserves installed extension and storage identity.
 document.addEventListener('DOMContentLoaded', function () {
-    const messageList = document.getElementById('messages-list');
-    const editorQueueCount = document.getElementById('editor-queue-count');
-    const newMessageInput = document.getElementById('new-message');
-    const addMessageButton = document.getElementById('add-message');
-    const varSelect = document.getElementById('var-select');
-    const sendMessagesButton = document.getElementById('send-messages');
-    const stopAutomationButton = document.getElementById('stop-automation');
-    const statusIndicator = document.getElementById('status-indicator');
-    const clearMessagesButton = document.getElementById('clear-messages');
-    const saveSequenceButton = document.getElementById('save-sequence');
-    const sequenceDropdown = document.getElementById('sequence-dropdown');
-    const deleteSequenceButton = document.getElementById('delete-sequence');
+    // Genuine Chrome DOM constructors remain authoritative for popup
+    // element typing. Synthetic qualification VMs may omit constructors;
+    // those environments can supply controlled document fixture elements.
+    // Real browser DOM type validation is never relaxed.
+    const HTMLDivElement = globalThis.HTMLDivElement;
+    const HTMLTextAreaElement = globalThis.HTMLTextAreaElement;
+    const HTMLButtonElement = globalThis.HTMLButtonElement;
+    const HTMLSelectElement = globalThis.HTMLSelectElement;
+    const HTMLInputElement = globalThis.HTMLInputElement;
+    /**
+     * Verify each required control's actual DOM type before wiring handlers.
+     * @template {HTMLElement} T
+     * @param {string} id
+     * @param {new () => T} expectedElementType
+     * @returns {T}
+     */
+    function requirePopupElement(id, expectedElementType) {
+        const element = document.getElementById(id);
+        if (!element ||
+            (typeof globalThis.HTMLElement === 'function' &&
+                (typeof expectedElementType !== 'function' ||
+                 !(element instanceof expectedElementType)))) {
+            throw new Error('SKIPEON_POPUP_REQUIRED_CONTROL_INVALID: ' + id);
+        }
+        return /** @type {T} */ (element);
+    }
+    const messageList = requirePopupElement('messages-list', HTMLDivElement);
+    const editorQueueCount = requirePopupElement('editor-queue-count', HTMLDivElement);
+    const newMessageInput = requirePopupElement('new-message', HTMLTextAreaElement);
+    const addMessageButton = requirePopupElement('add-message', HTMLButtonElement);
+    const varSelect = requirePopupElement('var-select', HTMLSelectElement);
+    const sendMessagesButton = requirePopupElement('send-messages', HTMLButtonElement);
+    const stopAutomationButton = requirePopupElement('stop-automation', HTMLButtonElement);
+    const statusIndicator = requirePopupElement('status-indicator', HTMLDivElement);
+    const clearMessagesButton = requirePopupElement('clear-messages', HTMLButtonElement);
+    const saveSequenceButton = requirePopupElement('save-sequence', HTMLButtonElement);
+    const sequenceDropdown = requirePopupElement('sequence-dropdown', HTMLSelectElement);
+    const deleteSequenceButton = requirePopupElement('delete-sequence', HTMLButtonElement);
 
+    /** @type {string[]} */
     let messages = [];
     let queueEditorLocked = false;
+    /** @type {Record<string, unknown>} */
     let savedSequences = {};
-    const runModeToggle = document.getElementById('toggle-continuous');
-    const autoNamesToggle = document.getElementById('toggle-auto-names');
-    const diagnosticToggle = document.getElementById('toggle-dev-logs');
-    const selfRepairToggle = document.getElementById('toggle-self-repair');
-    const manualNameInput = document.getElementById('manual-sequence-name');
-    const logStatus = document.getElementById('log-action-status');
-    const selfRepairStatus = document.getElementById('self-repair-status');
-    const logExport = document.getElementById('export-dev-logs');
+    const runModeToggle = requirePopupElement('toggle-continuous', HTMLButtonElement);
+    const autoNamesToggle = requirePopupElement('toggle-auto-names', HTMLButtonElement);
+    const diagnosticToggle = requirePopupElement('toggle-dev-logs', HTMLButtonElement);
+    const selfRepairToggle = requirePopupElement('toggle-self-repair', HTMLButtonElement);
+    const manualNameInput = requirePopupElement('manual-sequence-name', HTMLInputElement);
+    const logStatus = requirePopupElement('log-action-status', HTMLDivElement);
+    const selfRepairStatus = requirePopupElement('self-repair-status', HTMLDivElement);
+    const logExport = requirePopupElement('export-dev-logs', HTMLButtonElement);
 
 
     let repeatContinuously = true;
     let autoGenerateNames = true;
     let detailedDiagnostics = false;
     let selfRemediationEnabled = true;
+    /** @type {{phase?: string} | null} */
     let selfRepairTask = null;
 
 
+    /**
+     * @param {HTMLButtonElement} button
+     * @param {boolean} enabled
+     * @param {string} prefix
+     */
     function displayToggle(button, enabled, prefix) {
         button.setAttribute('aria-checked', String(enabled));
         button.textContent = prefix + (enabled ? ': ON' : ': OFF');
@@ -43,6 +77,7 @@ document.addEventListener('DOMContentLoaded', function () {
         displayToggle(diagnosticToggle, detailedDiagnostics, 'Diagnostics');
         displayToggle(selfRepairToggle, selfRemediationEnabled, 'Self-repair');
         if (selfRepairStatus) {
+            /** @type {Record<string, string>} */
             const statusLabels = {
                 PREPARED:'Repair request prepared; no ChatGPT Send yet.',
                 TAB_CREATE_RESERVED:'Repair tab Create unverified; after the safe interval a stale pre-Send task can be rekeyed without replay.',
@@ -52,9 +87,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 PROMPT_ACKNOWLEDGED:'ChatGPT repair prompt acknowledged; verification pending.',
                 SEND_OUTCOME_UNCERTAIN:'Repair Send uncertain; no replay.'
             };
+            // A stored phase is untrusted data. Object prototype names are
+            // not legitimate repair stages and must not become UI text.
+            const repairPhase = selfRepairTask?.phase;
+            const knownRepairPhase = typeof repairPhase === 'string' &&
+                Object.hasOwn(statusLabels, repairPhase);
             selfRepairStatus.textContent = !selfRemediationEnabled
                 ? 'Automatic repair requests disabled.'
-                : (selfRepairTask && statusLabels[selfRepairTask.phase]) ||
+                : (knownRepairPhase ? statusLabels[repairPhase] : null) ||
                   'Automatic repair ready; normal queue is separate.';
         }
         manualNameInput.style.display = autoGenerateNames ? 'none' : 'block';
@@ -72,7 +112,7 @@ document.addEventListener('DOMContentLoaded', function () {
             else if(['FILE_SETUP_REQUIRED','PERMISSION_REQUIRED','INVALID_HANDLE'].includes(mirror?.status))
                 logStatus.textContent='Diagnostics ON; choose / reconnect diagnostic file.';
             else logStatus.textContent='Diagnostics ON; live file not verified as current.';
-        } catch (_) {if(detailedDiagnostics) logStatus.textContent='Diagnostics ON; publisher status unavailable.';}
+        } catch {if(detailedDiagnostics) logStatus.textContent='Diagnostics ON; publisher status unavailable.';}
     }
     // Settings belong to the next Start, not the currently executing epoch.
     void chrome.storage.local.get(['skipeonRepeatContinuously',
@@ -89,6 +129,12 @@ document.addEventListener('DOMContentLoaded', function () {
             if(detailedDiagnostics) void refreshDiagnosticPublisher(true);
         }).catch(() => { refreshOptions(); });
     refreshOptions();
+    /**
+     * @param {HTMLButtonElement} button
+     * @param {'skipeonRepeatContinuously'|'skipeonAutoGenerateNames'|'skipeonDetailedDiagnostics'|'skipeonSelfRemediationEnabled'} key
+     * @param {() => boolean} getter
+     * @param {(value: boolean) => void} setter
+     */
     function addToggle(button, key, getter, setter) {
         button.addEventListener('click', async () => {
             const next = !getter();
@@ -108,7 +154,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 refreshOptions();
                 if(key==='skipeonDetailedDiagnostics' && next) void refreshDiagnosticPublisher(true);
                 else if(key==='skipeonDetailedDiagnostics') logStatus.textContent='Diagnostics OFF; automatic file updates stopped.';
-            } catch (_) {
+            } catch {
                 logStatus.textContent = 'Unable to save option (' + key + ').';
             } finally { button.disabled = false; }
         });
@@ -145,7 +191,7 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             await exportProductionDiagnosticFile();
             logStatus.textContent = 'Diagnostic download requested. No prompts or conversation identifiers included.';
-        } catch (_) {
+        } catch {
             logStatus.textContent = 'Production diagnostic export unavailable. No queue changes made.';
         } finally { logExport.disabled = false; }
     });
@@ -154,20 +200,32 @@ document.addEventListener('DOMContentLoaded', function () {
     // Editable saved commands and execution progress are distinct owners.
     // The queue shrinks while running; it must never be rendered as the
     // saved source or overwrite the source on Stop/Start.
+    /** @param {unknown} value @returns {value is string[]} */
+    function isSafePromptArray(value) {
+        if (!Array.isArray(value)) return false;
+        for (let index = 0; index < value.length; index++) {
+            if (!Object.hasOwn(value, index) ||
+                typeof value[index] !== 'string' ||
+                value[index].trim().length === 0) return false;
+        }
+        return true;
+    }
+
+    /** @param {unknown} state
+     * @param {unknown} fallback
+     * @returns {string[]}
+     */
     function originalSequence(state, fallback = []) {
-        if (state && Array.isArray(state.sourceSequence) &&
-            state.sourceSequence.length > 0) {
-            return [...state.sourceSequence];
+        if (state && typeof state === 'object' && !Array.isArray(state)) {
+            const source = /** @type {Record<string, unknown>} */ (state);
+            if (isSafePromptArray(source.sourceSequence) &&
+                source.sourceSequence.length > 0) return [...source.sourceSequence];
+            if (isSafePromptArray(source.repeatSequence) &&
+                source.repeatSequence.length > 0) return [...source.repeatSequence];
+            if (isSafePromptArray(source.queue) &&
+                source.queue.length > 0) return [...source.queue];
         }
-        if (state && Array.isArray(state.repeatSequence) &&
-            state.repeatSequence.length > 0) {
-            return [...state.repeatSequence];
-        }
-        if (state && Array.isArray(state.queue) &&
-            state.queue.length > 0) {
-            return [...state.queue];
-        }
-        return Array.isArray(fallback) ? [...fallback] : [];
+        return isSafePromptArray(fallback) ? [...fallback] : [];
     }
 
     // The durable queue includes its in-flight head until response settlement.
@@ -175,6 +233,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // misreported as an unpasted prompt or a completed response cycle.
     // Distinguish a proof-fenced safety pause from transient recovery.
     // No popup action can release the hold or submit an unresolved occurrence.
+    /** @param {PopupInitialDurableState|null|undefined} state */
     function safetyPausedMessage(state) {
         if (!state || state.status !== 'RUNNING' ||
             !state.safetyHold ||
@@ -192,39 +251,46 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Prompt-free canonical proof; no popup storage writer or guessed clicks.
+    /** @param {PopupInitialDurableState|null|undefined} state */
     function sendPipelineStatus(state) {
         const r=state && state.lastSendPipelineReceipt;
         const stages = /^(TEXT_VISIBLE|TEXT_VERIFIED|COMPOSER_NOT_FOUND|TEXT_INSERT_ATTEMPTED|TEXT_INSERT_REJECTED|TEXT_INSERTED|PREPARATION_NO_RESULT|PREPARATION_INJECTION_FAILED|PRECLICK_CONTROLLER_STALLED|PRECLICK_TURN_CONFLICT|PRECLICK_BASELINE_REFRESHED|BUTTON_FOUND|BUTTON_ENABLED|BUTTON_DISABLED|BUTTON_NOT_FOUND|INTENT_COMMITTED|CLICK_INVOKED|USER_TURN_ACCEPTED|RESPONSE_PROGRESS_ACCEPTED|PRECLICK_REJECTED|CLICK_OUTCOME_UNCERTAIN|FORM_FALLBACK_READY|FORM_SUBMIT_EVENT_OBSERVED|FORM_INVALID_CONTROL|FORM_SUBMIT_EVENT_UNOBSERVED|FORM_OBSERVER_UNAVAILABLE)$/;
         // A previous same-epoch INTENT_COMMITTED receipt is NOT evidence of
         // the new pending command. Do not show it after rollover/READY.
         const current = r && state && !state.conversationRollover &&
+            typeof state.phase === 'string' &&
             ['SUBMITTING','WAITING'].includes(state.phase) &&
             r.runEpoch===state.runEpoch && r.tabId===state.tabId &&
             r.attempt===state.sendAttempt;
-        const last=current && stages.test(r.stage)
+        const last=current && typeof r.stage === 'string' && stages.test(r.stage)
             ? ' Current Send stage (not delivery proof): '+r.stage+'.' : '';
         const w=state && state.preClickFailureWitness;
         const repeated=w && state.phase==='SUBMITTING' &&
             w.runEpoch===state.runEpoch &&
             w.sourceTabId===state.tabId &&
             w.sendAttempt===state.sendAttempt &&
+            typeof w.count === 'number' &&
             Number.isSafeInteger(w.count) && w.count>0 &&
             w.count<=1000000 &&
             w.promptChars===String(state.currentMessage||'').length &&
             ['COMPOSER_NOT_FOUND','TEXT_INSERTION_REJECTED',
              'TEXT_VERIFICATION_FAILED','TEXT_MISSING_BEFORE_CLICK',
              'TEXT_CHANGED_BEFORE_CLICK','SEND_CONTROL_UNAVAILABLE',
-             'FORM_VALIDATION_BLOCKED'].includes(w.kind);
+             'FORM_VALIDATION_BLOCKED'].includes(typeof w.kind === 'string' ? w.kind : '');
         return last+(repeated
             ? ' Confirmed pre-click '+w.kind+': '+w.count+
                 ' matching observation(s).' : '');
     }
+    /** @param {{acknowledgementReviewHold?:unknown,requiresReview?:unknown,
+     * submittedUserTurnCommitted?:unknown,submittedUserTurnKey?:unknown,
+     * submissionClickLatchedAt?:unknown,lastAttemptOutcome?:{kind?:unknown}}|null|undefined} state */
     function retainedSubmissionReview(state) {
         return Boolean(state && (state.acknowledgementReviewHold===true ||
             state.requiresReview===true || state.submittedUserTurnCommitted===true ||
             state.submittedUserTurnKey || state.submissionClickLatchedAt!=null ||
             state.lastAttemptOutcome?.kind==='SUBMISSION_INTENT_PENDING'));
     }
+    /** @param {{submittedUserTurnCommitted?: unknown,submittedUserTurnKey?: unknown}|null|undefined} state */
     function stoppedReviewStatus(state) {
         return state && (state.submittedUserTurnCommitted===true || state.submittedUserTurnKey)
             ? 'Stopped; accepted or potentially accepted submission retained. Response settlement requires review. Do not resend.'
@@ -232,6 +298,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     // A modern acknowledgement hold is an observation-only Start contract.
     // Keep the background as the sole mutation and dispatch authority.
+    /** @param {{queue?: unknown}|null|undefined} state */
     function resetControllerStatus(state) {
         const pending = Array.isArray(state?.queue) ? state.queue.length : 0;
         return 'Stopped; controller is inert. ' + pending +
@@ -239,22 +306,25 @@ document.addEventListener('DOMContentLoaded', function () {
             'Any uncertain Send history remains protected. Saved sequences retained. ' +
             'A separate manual Start is required.';
     }
+    /** @param {{messages?: unknown, selectedSequence?: unknown}} data */
     function resetEditableMessages(data) {
-        if (Array.isArray(data.messages)) return [...data.messages];
-        const selected = data.sequences && data.sequences[data.selectedSequence];
-        return Array.isArray(selected) ? [...selected] : [];
+        if (isSafePromptArray(data.messages)) return [...data.messages];
+        const selected = validSavedSequence(data.selectedSequence);
+        return selected === null ? [] : [...selected];
     }
     // A completed run must NEVER silently repopulate an uncertain previous
     // occurrence from a selected saved template. At the same time, it may
     // not hide or discard a separately cached, explicitly edited prompt
     // after the user adds or restores it. Empty and absent caches differ.
+    /** @param {{messages?: unknown}} data */
     function postRunEditableMessages(data) {
-        return Array.isArray(data.messages) ? [...data.messages] : [];
+        return isSafePromptArray(data.messages) ? [...data.messages] : [];
     }
-    function heldStartBlock(state, tab, selected) {
+    function heldStartBlock() {
         // Historical stopped-run evidence never blocks an explicit new Start.
         return null;
     }
+    /** @param {PopupInitialDurableState} state @param {number} sourceCount */
     function continuousQueueStatus(state, sourceCount) {
         const cycles = Number.isSafeInteger(state.cyclesCompleted)
             ? state.cyclesCompleted : 0;
@@ -268,6 +338,7 @@ document.addEventListener('DOMContentLoaded', function () {
             state.preSendStage.runEpoch === state.runEpoch &&
             state.preSendStage.sourceTabId === state.tabId &&
             state.preSendStage.kind;
+        /** @type {Record<string, string>} */
         const preClickStatus = {
             COMPOSER_VERIFIED:' Text verified in editor; preparing Send; ',
             COMPOSER_NOT_FOUND:' Composer not found; retrying editor discovery; ',
@@ -281,7 +352,9 @@ document.addEventListener('DOMContentLoaded', function () {
             : unknown
                 ? ' Monitoring response progress; '
                 : state.phase === 'SUBMITTING'
-                    ? (preClickStatus[editorStage] ||
+                    ? ((typeof editorStage === 'string' &&
+                        Object.hasOwn(preClickStatus, editorStage)
+                            ? preClickStatus[editorStage] : null) ||
                         ' Preparing text in editor; no Send attempted; ')
                 : ' Preparing a safe submission; ';
         return 'Continuous loop running: ' + cycles +
@@ -296,7 +369,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 : ' Successful-cycle verification not yet available.');
     }
 
+    /** @param {unknown} value @returns {string | null} */
     function chatTargetUrl(value) {
+        if (typeof value !== 'string') return null;
         try {
             const url = new URL(value);
             if (url.origin !== 'https://chatgpt.com') return null;
@@ -305,20 +380,78 @@ document.addEventListener('DOMContentLoaded', function () {
             if (pathname !== '/' && !/^(?:\/c\/[^/]+|\/uc\/[0-9a-fA-F-]{36})$/.test(pathname))
                 return null;
             return url.origin + pathname;
-        } catch (_) {
+        } catch {
             return null;
         }
     }
 
+    // Stored named sequences are untrusted. An invalid entry stays in the
+    // original storage for inspection, but cannot be selected or submitted.
+    /** @param {unknown} name @returns {string[] | null} */
+    function validSavedSequence(name) {
+        if (typeof name !== 'string' ||
+            !Object.prototype.hasOwnProperty.call(savedSequences, name))
+            return null;
+        const sequence = savedSequences[name];
+        return isSafePromptArray(sequence) ? sequence : null;
+    }
+
+    /**
+     * Untrusted Chrome storage view used only for popup presentation.
+     * The controller, not this UI type, is responsible for Send authority.
+     * @typedef {{
+     *   status?:string, phase?:string, queue?:string[],
+     *   conversationRollover?:unknown,
+     *   runEpoch?:string, cyclesCompleted?:number,
+     *   verifiedCyclesCompleted?:number, currentMessage?:string,
+     *   sendAttempt?:number, submissionAcceptanceMode?:string,
+     *   automaticUnknownFirstSendSuccessors?:number,
+     *   safetyHold?:{kind?:string,runEpoch?:string}|null,
+     *   preSendStage?:{runEpoch?:string,sourceTabId?:number,kind?:string}|null,
+     *   lastSendPipelineReceipt?:{runEpoch?:string,tabId?:number,attempt?:number,stage?:string}|null,
+     *   preClickFailureWitness?:{runEpoch?:string,sourceTabId?:number,
+     *     sendAttempt?:number,count?:number,promptChars?:number,kind?:string}|null,
+     *   tabId?:number,targetUrl?:string,stopPriorityIntentNonce?:string,
+     *   sourceSequence?:string[], repeatSequence?:string[],
+     *   recoveryReason?:string,repeatContinuously?:boolean,
+     *   stopResetVersion?:number,
+     *   stopHistoricalNoReplayAnchorRequiredV1?:boolean,
+     *   stopHistoricalNoReplayAnchorV1?:unknown[],
+     *   acknowledgementReviewHold?:boolean,requiresReview?:boolean,
+     *   submittedUserTurnCommitted?:boolean,submittedUserTurnKey?:string,
+     *   lastAttemptOutcome?:{kind?:string},
+     *   currentCycleUnresolved?:number,unresolvedSubmissions?:unknown[],
+     *   runUnresolvedStartCount?:number
+     * }} PopupInitialDurableState
+     */
+    /**
+     * Untrusted Chrome storage snapshots are for read-only popup display.
+     * This structural check grants neither Send nor Stop-release authority.
+     * @param {unknown} value
+     * @returns {PopupInitialDurableState|null}
+     */
+    function parsePopupState(value) {
+        if (!value || typeof value !== 'object' || Array.isArray(value))
+            return null;
+        return /** @type {PopupInitialDurableState} */ (value);
+    }
     // Initial Sync and Listener
     chrome.storage.local.get(
         ['messages', 'sequences', 'selectedSequence', 'isRunning', 'showReviewBanner', 'automationState', 'automationUserStop'],
         function (data) {
-            if (data.sequences) savedSequences = data.sequences;
+            // Capture the one storage readback. Every Stop, pending-Send,
+            // and saved-queue UI branch uses this same immutable view.
+            const initialState = /** @type {PopupInitialDurableState|null} */
+                (data.automationState);
+            if (data.sequences && typeof data.sequences === 'object' &&
+                !Array.isArray(data.sequences))
+                savedSequences = Object.fromEntries(Object.entries(data.sequences));
 
-            const names = Object.keys(savedSequences);
+            const names = Object.keys(savedSequences)
+                .filter(name => validSavedSequence(name) !== null);
             const selected =
-                data.selectedSequence && savedSequences[data.selectedSequence]
+                typeof data.selectedSequence === 'string' &&
+                validSavedSequence(data.selectedSequence) !== null
                     ? data.selectedSequence
                     : (names.length > 0 ? names[0] : null);
 
@@ -326,126 +459,134 @@ document.addEventListener('DOMContentLoaded', function () {
                 data.automationUserStop !== true &&
                 (
                     data.isRunning ||
-                    (data.automationState &&
-                        data.automationState.status === 'RUNNING')
+                    (initialState &&
+                        initialState.status === 'RUNNING')
                 )
             ) {
                 messages = originalSequence(
-                    data.automationState, data.messages
+                    initialState, data.messages
                 );
                 updateSequenceDropdown(selected, false);
                 updateMessagesList();
                 toggleUI(true);
 
-                const safetyPause = safetyPausedMessage(data.automationState);
+                const safetyPause = safetyPausedMessage(initialState);
                 if (safetyPause) {
                     statusIndicator.textContent = safetyPause;
                     statusIndicator.style.background = '#fff8e1';
                     statusIndicator.style.color = '#6d4c00';
-                } else if (data.automationState && data.automationState.recoveryReason) {
+                } else if (initialState && initialState.recoveryReason) {
                     statusIndicator.textContent =
                         'Automation recovering: ' +
-                        data.automationState.recoveryReason;
+                        initialState.recoveryReason;
                     statusIndicator.style.background = '#fff8e1';
                     statusIndicator.style.color = '#6d4c00';
-                } else if (data.automationState &&
-                    data.automationState.repeatContinuously === true) {
+                } else if (initialState &&
+                    initialState.repeatContinuously === true) {
                     statusIndicator.textContent =
-                        continuousQueueStatus(data.automationState, messages.length);
+                        continuousQueueStatus(initialState, messages.length);
                     statusIndicator.style.background = '#e3f2fd';
                     statusIndicator.style.color = '#0d47a1';
                 }
-                statusIndicator.textContent += sendPipelineStatus(data.automationState);
+                statusIndicator.textContent += sendPipelineStatus(initialState);
 
             } else if (data.automationUserStop === true &&
-                data.automationState?.stopResetVersion === 4 &&
-                data.automationState?.stopHistoricalNoReplayAnchorRequiredV1 === true &&
-                Array.isArray(data.automationState?.stopHistoricalNoReplayAnchorV1)) {
+                initialState?.stopResetVersion === 4 &&
+                initialState?.stopHistoricalNoReplayAnchorRequiredV1 === true &&
+                Array.isArray(initialState?.stopHistoricalNoReplayAnchorV1)) {
                 messages = resetEditableMessages(data);
                 updateSequenceDropdown(selected, false);
                 updateMessagesList();
                 attentionReviewPending = false;
                 toggleUI(false);
-                statusIndicator.textContent = resetControllerStatus(data.automationState);
+                statusIndicator.textContent = resetControllerStatus(initialState);
                 statusIndicator.style.display = 'block';
                 statusIndicator.style.background = '#fff8e1';
                 statusIndicator.style.color = '#6d4c00';
             } else if (
-                data.automationState &&
+                initialState &&
+                typeof initialState.status === 'string' &&
                 ['STOPPED', 'ATTENTION_REQUIRED'].includes(
-                    data.automationState.status
+                    initialState.status
                 ) &&
                 (
-                    (Array.isArray(data.automationState.queue) &&
-                        data.automationState.queue.length > 0) ||
-                    (Array.isArray(data.automationState.sourceSequence) &&
-                        data.automationState.sourceSequence.length > 0) ||
-                    (Array.isArray(data.automationState.repeatSequence) &&
-                        data.automationState.repeatSequence.length > 0)
+                    (Array.isArray(initialState.queue) &&
+                        initialState.queue.length > 0) ||
+                    (Array.isArray(initialState.sourceSequence) &&
+                        initialState.sourceSequence.length > 0) ||
+                    (Array.isArray(initialState.repeatSequence) &&
+                        initialState.repeatSequence.length > 0)
                 )
             ) {
                 // Stop retains the original editable saved sequence. Pending
                 // work and ambiguous Send receipts remain in canonical state.
                 messages = originalSequence(
-                    data.automationState, data.messages
+                    initialState, data.messages
                 );
                 const recoveringOldReview =
-                    data.automationState.status === 'ATTENTION_REQUIRED' &&
-                    data.automationState.acknowledgementReviewHold !== true &&
+                    initialState.status === 'ATTENTION_REQUIRED' &&
+                    initialState.acknowledgementReviewHold !== true &&
                     data.automationUserStop !== true;
                 attentionReviewPending =
                     !recoveringOldReview &&
-                    (data.automationState.status === 'ATTENTION_REQUIRED' ||
-                    data.automationState.requiresReview === true ||
-                    Boolean(data.automationState.lastAttemptOutcome &&
+                    (initialState.status === 'ATTENTION_REQUIRED' ||
+                    initialState.requiresReview === true ||
+                    Boolean(initialState.lastAttemptOutcome &&
                         /^(UNKNOWN_|UNCERTAIN_|UNRELATED_|UNCONFIRMED_|SUBMITTED_TURN_|PRE_SUBMISSION_|UNSENT_|RESPONSE_)/.test(
-                            data.automationState.lastAttemptOutcome.kind || ''
+                            initialState.lastAttemptOutcome.kind || ''
                         )));
                 updateSequenceDropdown(selected, false);
                 updateMessagesList();
                 toggleUI(recoveringOldReview);
-                if (data.automationUserStop === true && data.automationState.acknowledgementReviewHold === true)
+                if (data.automationUserStop === true && initialState.acknowledgementReviewHold === true)
                     stopAutomationButton.style.display = 'block';
+                // Saved source/repeat sequences can exist without a queue.
+                // A missing queue must not break the Stop display.
+                const pendingCount = Array.isArray(initialState.queue)
+                    ? initialState.queue.length : 0;
                 statusIndicator.textContent = recoveringOldReview
                     ? 'Automatically recovering previous Send and resuming ' +
-                        data.automationState.queue.length + ' queued prompts.'
-                    : data.automationState.acknowledgementReviewHold === true
-                    ? stoppedReviewStatus(data.automationState)
+                        pendingCount + ' queued prompts.'
+                    : initialState.acknowledgementReviewHold === true
+                    ? stoppedReviewStatus(initialState)
                     : attentionReviewPending
                     ? 'Review required: ' +
-                        (data.automationState.recoveryReason ||
+                        (initialState.recoveryReason ||
                          'The previous send outcome is uncertain.') +
-                        ' ' + data.automationState.queue.length +
+                        ' ' + pendingCount +
                         ' prompts remain; ' + messages.length +
                         ' saved sequence commands retained.'
-                    : data.automationState.stopResetVersion === 1
+                    : initialState.stopResetVersion === 1
                     ? 'Stopped; controller reset. ' + messages.length +
                         ' saved commands retained. A manual Start runs the selected sequence again.'
-                    : 'Stopped with ' + data.automationState.queue.length +
+                    : 'Stopped with ' + pendingCount +
                         ' pending prompts. All ' + messages.length +
                         ' saved sequence commands are retained for Start.';
                 statusIndicator.style.display = 'block';
                 statusIndicator.style.background = '#fff8e1';
                 statusIndicator.style.color = '#6d4c00';
             } else if (
-                data.automationState &&
-                (data.automationState.status === 'COMPLETED_WITH_UNRESOLVED' ||
-                    (data.automationState.status === 'COMPLETED' &&
-                     Number.isSafeInteger(data.automationState.currentCycleUnresolved) &&
-                     data.automationState.currentCycleUnresolved > 0))
+                initialState &&
+                (initialState.status === 'COMPLETED_WITH_UNRESOLVED' ||
+                    (initialState.status === 'COMPLETED' &&
+                     typeof initialState.currentCycleUnresolved === 'number' &&
+                     Number.isSafeInteger(initialState.currentCycleUnresolved) &&
+                     initialState.currentCycleUnresolved > 0))
             ) {
                 messages = postRunEditableMessages(data);
                 updateSequenceDropdown(selected, false);
                 updateMessagesList();
                 toggleUI(false);
                 const unresolved =
-                    data.automationState.unresolvedSubmissions || [];
-                const inherited = Number.isInteger(
-                    data.automationState.runUnresolvedStartCount
-                ) ? data.automationState.runUnresolvedStartCount : 0;
-                const cycleUnresolved = Number.isSafeInteger(
-                    data.automationState.currentCycleUnresolved
-                ) ? data.automationState.currentCycleUnresolved : 0;
+                    initialState.unresolvedSubmissions || [];
+                const inherited = typeof initialState.runUnresolvedStartCount === 'number' &&
+                    Number.isInteger(
+                    initialState.runUnresolvedStartCount
+                ) ? initialState.runUnresolvedStartCount : 0;
+                const cycleUnresolved = typeof initialState.currentCycleUnresolved === 'number' &&
+                    Number.isSafeInteger(
+                    initialState.currentCycleUnresolved
+                ) ? initialState.currentCycleUnresolved : 0;
                 const current = Math.max(0, unresolved.length - inherited, cycleUnresolved);
                 statusIndicator.textContent =
                     'Queue processing finished with ' + current +
@@ -456,10 +597,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 statusIndicator.style.background = '#fff8e1';
                 statusIndicator.style.color = '#6d4c00';
             } else if (
-                data.automationState &&
-                data.automationState.status === 'COMPLETED' &&
-                Array.isArray(data.automationState.unresolvedSubmissions) &&
-                data.automationState.unresolvedSubmissions.length > 0
+                initialState &&
+                initialState.status === 'COMPLETED' &&
+                Array.isArray(initialState.unresolvedSubmissions) &&
+                initialState.unresolvedSubmissions.length > 0
             ) {
                 messages = postRunEditableMessages(data);
                 updateSequenceDropdown(selected, false);
@@ -467,7 +608,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 toggleUI(false);
                 statusIndicator.textContent =
                     'Current queue completed. ' +
-                    data.automationState.unresolvedSubmissions.length +
+                    initialState.unresolvedSubmissions.length +
                     ' earlier unresolved prompts remain preserved in history.';
                 statusIndicator.style.display = 'block';
                 statusIndicator.style.background = '#fff8e1';
@@ -476,14 +617,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 // A selected sequence is a reference, not permission to erase
                 // an edited draft whenever the popup reopens. Only initialize
                 // from the saved template if no editable message cache exists.
-                const hasEditableDraft = Array.isArray(data.messages);
-                messages = hasEditableDraft
-                    ? [...data.messages] : [...savedSequences[selected]];
+                const editableDraft = isSafePromptArray(data.messages)
+                    ? [...data.messages] : null;
+                const hasEditableDraft = editableDraft !== null;
+                messages = editableDraft !== null
+                    ? editableDraft : [...(validSavedSequence(selected) || [])];
                 updateSequenceDropdown(selected, false);
                 if (!hasEditableDraft) saveMessages();
                 updateMessagesList();
             } else {
-                messages = Array.isArray(data.messages) ? data.messages : [];
+                messages = isSafePromptArray(data.messages) ? [...data.messages] : [];
                 updateSequenceDropdown(null, false);
                 updateMessagesList();
             }
@@ -523,7 +666,8 @@ document.addEventListener('DOMContentLoaded', function () {
             'automationState','automationUserStop','isRunning','messages','sequences','selectedSequence'
         ]).then((data) => {
             if (revision !== statusReadRevision) return;
-            const state = data.automationState;
+            const state = /** @type {PopupInitialDurableState|null} */
+                (data.automationState);
             const running = data.automationUserStop !== true &&
                 state && state.status === 'RUNNING';
             toggleUI(Boolean(running));
@@ -663,9 +807,9 @@ document.addEventListener('DOMContentLoaded', function () {
             statusIndicator.style.background = '#fff8e1';
             statusIndicator.style.color = '#6d4c00';
             chrome.storage.local.get('automationState').then((data) => {
-                if (data.automationState &&
-                    Array.isArray(data.automationState.queue)) {
-                    messages = originalSequence(data.automationState, messages);
+                const durableState = parsePopupState(data.automationState);
+                if (durableState && Array.isArray(durableState.queue)) {
+                    messages = originalSequence(durableState, messages);
                     updateMessagesList();
                 }
             }).catch(() => {});
@@ -675,10 +819,10 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
     // Review Prompt Logic
-    const reviewPrompt = document.getElementById('review-prompt');
-    const rateNowBtn = document.getElementById('rate-now');
-    const rateLaterBtn = document.getElementById('rate-later');
-    const rateNeverBtn = document.getElementById('rate-never');
+    const reviewPrompt = requirePopupElement('review-prompt', HTMLDivElement);
+    const rateNowBtn = requirePopupElement('rate-now', HTMLButtonElement);
+    const rateLaterBtn = requirePopupElement('rate-later', HTMLButtonElement);
+    const rateNeverBtn = requirePopupElement('rate-never', HTMLButtonElement);
     const CHROME_STORE_URL = "https://chromewebstore.google.com/detail/ChatGPT%20Prompt%20Automation%20Queue/cbklehpbfkfcddaodpbaeohjkliliecg";
 
     rateNowBtn.addEventListener('click', function() {
@@ -697,6 +841,7 @@ document.addEventListener('DOMContentLoaded', function () {
         reviewPrompt.style.display = 'none';
     });
 
+    /** @param {boolean} isRunning */
     function toggleUI(isRunning) {
         const wasLocked = queueEditorLocked;
         queueEditorLocked = Boolean(isRunning);
@@ -762,6 +907,7 @@ document.addEventListener('DOMContentLoaded', function () {
         this.value = "";
     });
 
+    /** @param {string} text */
     function insertTextAtCursor(text) {
         const start = newMessageInput.selectionStart;
         const currentText = newMessageInput.value;
@@ -781,7 +927,7 @@ document.addEventListener('DOMContentLoaded', function () {
         let tab;
         try {
             [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-        } catch (error) {
+        } catch {
             statusIndicator.textContent =
                 'Cannot inspect the selected Chrome tab: ' + 'POPUP_TAB_QUERY_FAILURE';
             statusIndicator.style.display = 'block';
@@ -792,7 +938,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!tab || !chatTargetUrl(tab.url)) {
             try {
                 const saved = await chrome.storage.local.get('automationState');
-                const previous = saved.automationState;
+                const previous = /** @type {PopupInitialDurableState|null} */
+                    (saved.automationState);
                 const matches = (await chrome.tabs.query({
                     url: 'https://chatgpt.com/*'
                 })).filter((candidate) => chatTargetUrl(candidate.url));
@@ -816,7 +963,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     statusIndicator.style.color = '#6d4c00';
                     return;
                 }
-            } catch (error) {
+            } catch {
                 statusIndicator.textContent =
                     'Automatic ChatGPT tab recovery failed: ' + 'POPUP_TAB_RECOVERY_FAILURE';
                 statusIndicator.style.display = 'block';
@@ -829,8 +976,9 @@ document.addEventListener('DOMContentLoaded', function () {
         let allowTargetChange = false;
         try {
             const data = await chrome.storage.local.get('automationState');
-            const previous = data.automationState;
-            const heldBlock = heldStartBlock(previous, tab, messages);
+            const previous = /** @type {PopupInitialDurableState|null} */
+                (data.automationState);
+            const heldBlock = heldStartBlock();
             if (heldBlock) {
                 statusIndicator.textContent = heldBlock;
                 statusIndicator.style.display = 'block';
@@ -846,6 +994,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 /^https:\/\/chatgpt\.com\/(?:c\/[^/]+|uc\/[0-9a-fA-F-]{36})$/.test(nextTarget || '');
             if (
                 previous &&
+                typeof previous.status === 'string' &&
                 ['STOPPED', 'ATTENTION_REQUIRED'].includes(previous.status) &&
                 Array.isArray(previous.queue) && previous.queue.length > 0 &&
                 oldTarget && oldTarget !== nextTarget && !promotedSameTab
@@ -854,7 +1003,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 // choice; archive the superseded queue automatically.
                 allowTargetChange = true;
             }
-        } catch (error) {
+        } catch {
             statusIndicator.textContent =
                 'Cannot verify the saved conversation target: ' + 'POPUP_TARGET_QUERY_FAILURE';
             statusIndicator.style.display = 'block';
@@ -889,9 +1038,9 @@ document.addEventListener('DOMContentLoaded', function () {
             attentionReviewPending = false;
             if (response.resumed || response.replaced || response.recovered) {
                 const saved = await chrome.storage.local.get('automationState');
-                if (saved.automationState &&
-                    Array.isArray(saved.automationState.queue)) {
-                    messages = originalSequence(saved.automationState, messages);
+                const durableState = parsePopupState(saved.automationState);
+                if (durableState && Array.isArray(durableState.queue)) {
+                    messages = originalSequence(durableState, messages);
                     updateMessagesList();
                 }
                 statusIndicator.textContent = response.resumed
@@ -906,27 +1055,27 @@ document.addEventListener('DOMContentLoaded', function () {
                 statusIndicator.style.background = '#e3f2fd';
                 statusIndicator.style.color = '#0d47a1';
             }
-        } catch (error) {
+        } catch {
             let safeStatus = 'Unable to start automation: POPUP_START_FAILURE';
             try {
                 const latest = await chrome.storage.local.get([
                     'automationState', 'automationUserStop'
                 ]);
+                const latestState = parsePopupState(latest.automationState);
                 const stillRunning =
                     latest.automationUserStop !== true &&
-                    latest.automationState &&
-                    latest.automationState.status === 'RUNNING';
+                    latestState?.status === 'RUNNING';
                 toggleUI(Boolean(stillRunning));
-                const state = latest.automationState;
+                const state = latestState;
                 if (latest.automationUserStop === true && state &&
                     state.status === 'STOPPED' &&
                     state.acknowledgementReviewHold === true) {
                     stopAutomationButton.style.display = 'block';
-                    safeStatus = heldStartBlock(state,tab,messages) ||
+                    safeStatus = heldStartBlock() ||
                         stoppedReviewStatus(state) +
                         ' Observation Start was not acknowledged; original evidence remains retained.';
                 }
-            } catch (_) {
+            } catch {
                 toggleUI(false);
             }
             statusIndicator.textContent = safeStatus;
@@ -963,29 +1112,34 @@ document.addEventListener('DOMContentLoaded', function () {
                 'automationState','automationUserStop','messages','sequences','selectedSequence',
                 'skipeonStopPriorityIntentV1','skipeonStoppedUncertainReceiptsV1'
             ]);
+            // Read the Stop postimage once. Missing ownership still fails.
+            const verifiedStopState = /** @type {PopupInitialDurableState|null} */
+                (stored.automationState);
+            const verifiedStopPriority = /** @type {{nonce?:string}|null} */
+                (stored.skipeonStopPriorityIntentV1);
             if (stored.automationUserStop !== true ||
-                stored.automationState?.stopResetVersion !== 4 ||
-                stored.automationState.status !== 'STOPPED' ||
-                stored.automationState.phase !== 'STOPPED' ||
-                !Array.isArray(stored.automationState.queue) ||
-                stored.automationState.stopHistoricalNoReplayAnchorRequiredV1 !== true ||
-                !Array.isArray(stored.automationState.stopHistoricalNoReplayAnchorV1) ||
+                verifiedStopState?.stopResetVersion !== 4 ||
+                verifiedStopState.status !== 'STOPPED' ||
+                verifiedStopState.phase !== 'STOPPED' ||
+                !Array.isArray(verifiedStopState.queue) ||
+                verifiedStopState.stopHistoricalNoReplayAnchorRequiredV1 !== true ||
+                !Array.isArray(verifiedStopState.stopHistoricalNoReplayAnchorV1) ||
                 !Array.isArray(stored.skipeonStoppedUncertainReceiptsV1) ||
-                JSON.stringify(stored.automationState.stopHistoricalNoReplayAnchorV1) !==
+                JSON.stringify(verifiedStopState.stopHistoricalNoReplayAnchorV1) !==
                     JSON.stringify(stored.skipeonStoppedUncertainReceiptsV1) ||
-                !stored.automationState.stopPriorityIntentNonce ||
-                stored.skipeonStopPriorityIntentV1?.nonce !==
-                    stored.automationState.stopPriorityIntentNonce)
+                !verifiedStopState.stopPriorityIntentNonce ||
+                verifiedStopPriority?.nonce !==
+                    verifiedStopState.stopPriorityIntentNonce)
                 throw new Error('Durable STOPPED controller postimage was not verified.');
             messages = resetEditableMessages(stored);
             updateMessagesList();
             attentionReviewPending = false;
             toggleUI(false);
-            statusIndicator.textContent = resetControllerStatus(stored.automationState);
+            statusIndicator.textContent = resetControllerStatus(verifiedStopState);
             statusIndicator.style.display = 'block';
             statusIndicator.style.background = '#fff8e1';
             statusIndicator.style.color = '#6d4c00';
-        } catch (error) {
+        } catch {
             toggleUI(true);
             statusIndicator.textContent =
                 'Unable to stop automation: ' + 'POPUP_STOP_FAILURE';
@@ -998,19 +1152,25 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     // Message/Sequence Management Logic
-    addMessageButton.addEventListener('click', function () {
+    // Add must use the same canonical durable lock and stale-popup guard as
+    // edit, remove and reorder. Never publish an unsynchronized queue append.
+    addMessageButton.addEventListener('click', async function () {
         const message = newMessageInput.value;
-        if (message.trim()) {
-            messages.push(message);
-            newMessageInput.value = '';
-            saveMessages();
-            updateMessagesList();
-            refreshVarDropdown();
-        }
+        if (!message.trim()) return;
+        const committed = await commitEditableMutation(current => [...current, message]);
+        if (!committed) return;
+        // Preserve typing performed while the exclusive storage lock was held.
+        if (newMessageInput.value === message) newMessageInput.value = '';
+        refreshVarDropdown();
     });
 
     // Editing is a storage transaction, not a popup-only queue mutation.
     // The controller uses the same Web Lock for Start, Stop and durable state.
+    /**
+     * The canonical edit input is elementwise equal to the string-only
+     * editable UI cache before the transform is invoked.
+     * @param {(current: string[]) => string[] | null} transform
+     */
     async function commitEditableMutation(transform) {
         if (queueEditorLocked) return false;
         let result = 'UNVERIFIED';
@@ -1025,7 +1185,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         'isRunning', 'automationState', 'messages'
                     ]);
                     if (saved.isRunning === true ||
-                        saved.automationState?.status === 'RUNNING') {
+                        parsePopupState(saved.automationState)?.status === 'RUNNING') {
                         result = 'ACTIVE_RUN';
                         return;
                     }
@@ -1033,7 +1193,9 @@ document.addEventListener('DOMContentLoaded', function () {
                         ? saved.messages : [];
                     current = [...canonical];
                     if (canonical.length !== messages.length ||
-                        canonical.some((value, index) => value !== messages[index])) {
+                        canonical.some((value, index) =>
+                            typeof value !== 'string' ||
+                            value !== messages[index])) {
                         result = 'STALE_POPUP';
                         return;
                     }
@@ -1048,7 +1210,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     result = 'COMMITTED';
                 }
             );
-        } catch (_) {
+        } catch {
             result = 'PERSISTENCE_FAILURE';
         }
         if (result === 'COMMITTED' || result === 'STALE_POPUP') {
@@ -1069,6 +1231,14 @@ document.addEventListener('DOMContentLoaded', function () {
         return result === 'COMMITTED';
     }
 
+    /**
+     * @param {HTMLElement} parent
+     * @param {string} label
+     * @param {string} action
+     * @param {number} index
+     * @param {(event: MouseEvent) => void} handler
+     * @param {boolean} disabled
+     */
     function actionButton(parent, label, action, index, handler, disabled=false) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -1081,13 +1251,18 @@ document.addEventListener('DOMContentLoaded', function () {
         parent.appendChild(button);
     }
 
+    /**
+     * @param {HTMLElement} item
+     * @param {number} index
+     * @param {string} expected
+     */
     async function editPromptInline(item, index, expected) {
         if (queueEditorLocked) return;
         try {
             const state = await chrome.storage.local.get(['isRunning','automationState']);
-            if (state.isRunning === true || state.automationState?.status === 'RUNNING')
+            if (state.isRunning === true || parsePopupState(state.automationState)?.status === 'RUNNING')
                 return;
-        } catch (_) { return; }
+        } catch { return; }
         const input = document.createElement('textarea');
         input.className = 'message-inline-editor';
         input.setAttribute('aria-label', 'Edit prompt ' + (index + 1));
@@ -1149,8 +1324,10 @@ document.addEventListener('DOMContentLoaded', function () {
         messageList.replaceChildren(...items);
     }
 
+    /** @param {unknown} [selectedName] @param {boolean} [loadSequence] */
     function updateSequenceDropdown(selectedName, loadSequence = true) {
-        const names = Object.keys(savedSequences);
+        const names = Object.keys(savedSequences)
+            .filter(name => validSavedSequence(name) !== null);
         const options = names.length === 0
             ? (() => {
                 const option = document.createElement('option');
@@ -1168,7 +1345,8 @@ document.addEventListener('DOMContentLoaded', function () {
         sequenceDropdown.replaceChildren(...options);
 
         const selected =
-            selectedName && savedSequences[selectedName]
+            typeof selectedName === 'string' &&
+            validSavedSequence(selectedName) !== null
                 ? selectedName
                 : (names.length > 0 ? names[0] : null);
 
@@ -1177,7 +1355,7 @@ document.addEventListener('DOMContentLoaded', function () {
             chrome.storage.local.set({ selectedSequence: selected });
 
             if (loadSequence) {
-                messages = [...savedSequences[selected]];
+                messages = [...(validSavedSequence(selected) || [])];
                 saveMessages();
                 updateMessagesList();
             }
@@ -1197,12 +1375,13 @@ document.addEventListener('DOMContentLoaded', function () {
             const stored = await chrome.storage.local.get([
                 'automationState', 'isRunning'
             ]);
-            const state = stored.automationState;
+            const state = parsePopupState(stored.automationState);
             if (stored.isRunning || (state && state.status === 'RUNNING')) {
                 throw new Error('Stop the active queue before clearing it.');
             }
             if (
                 state &&
+                typeof state.status === 'string' &&
                 ['STOPPED', 'ATTENTION_REQUIRED'].includes(state.status) &&
                 Array.isArray(state.queue) && state.queue.length > 0
             ) {
@@ -1219,12 +1398,13 @@ document.addEventListener('DOMContentLoaded', function () {
                     );
                 }
             }
-            messages = [];
+            // The explicit stopped-queue discard, if needed, was acknowledged
+            // above. Revalidate the live run and editable list under the same
+            // exclusive canonical lock used by Add, Edit, Remove and Reorder.
+            const committed = await commitEditableMutation(() => []);
+            if (!committed) return;
             attentionReviewPending = false;
-            saveMessages();
-            updateMessagesList();
-            refreshVarDropdown();
-        } catch (error) {
+        } catch {
             statusIndicator.textContent =
                 'Unable to clear the queue: ' + 'POPUP_CLEAR_FAILURE';
             statusIndicator.style.display = 'block';
@@ -1257,7 +1437,7 @@ document.addEventListener('DOMContentLoaded', function () {
             await chrome.storage.local.set({ sequences: next });
             savedSequences = next;
             updateSequenceDropdown(selectedName);
-        } catch (error) {
+        } catch {
             statusIndicator.textContent =
                 'Unable to save sequence: ' + 'POPUP_SEQUENCE_SAVE_FAILURE';
             statusIndicator.style.display = 'block';
@@ -1267,9 +1447,10 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     sequenceDropdown.addEventListener('change', function () {
-        if (this.value && savedSequences[this.value]) {
+        const selection = validSavedSequence(this.value);
+        if (selection !== null) {
             chrome.storage.local.set({ selectedSequence: this.value });
-            messages = [...savedSequences[this.value]];
+            messages = [...selection];
             saveMessages();
             updateMessagesList();
             refreshVarDropdown();
@@ -1284,7 +1465,7 @@ document.addEventListener('DOMContentLoaded', function () {
             await chrome.storage.local.set({ sequences: next });
             savedSequences = next;
             updateSequenceDropdown();
-        } catch (error) {
+        } catch {
             statusIndicator.textContent =
                 'Unable to delete sequence: ' + 'POPUP_SEQUENCE_DELETE_FAILURE';
             statusIndicator.style.display = 'block';
@@ -1294,7 +1475,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     function saveMessages() {
-        chrome.storage.local.set({ messages: [...messages] }).catch((error) => {
+        chrome.storage.local.set({ messages: [...messages] }).catch(() => {
             statusIndicator.textContent =
                 'Unable to save editable prompts: ' + 'POPUP_MESSAGES_SAVE_FAILURE';
             statusIndicator.style.display = 'block';

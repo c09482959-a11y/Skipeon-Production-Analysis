@@ -3,6 +3,7 @@
 (function(root){
 'use strict';
 const NAME='skipeon-update-generation.json',MAX=65536;
+/** @param {(FileSystemDirectoryHandle & {queryPermission(options: {mode: 'read' | 'readwrite'}): Promise<PermissionState>}) | null | undefined} handle */
 async function readMarkerFromDirectory(handle){
     if(!handle||handle.kind!=='directory'||typeof handle.queryPermission!=='function'||typeof handle.getFileHandle!=='function')return {status:'SETUP_REQUIRED'};
     try{
@@ -19,9 +20,10 @@ async function readMarkerFromDirectory(handle){
         if(!marker||typeof marker!=='object'||Array.isArray(marker))return {status:'INVALID_MARKER'};
         return {status:'READ',marker};
     }catch(e){
-        return {status:e?.name==='NotFoundError'?'MARKER_NOT_FOUND':e?.name==='NotAllowedError'?'PERMISSION_REQUIRED':e?.name==='SyntaxError'?'INVALID_MARKER':'READ_FAILED'};
+        const errorName=(e!==null && (typeof e==='object'||typeof e==='function') && 'name' in e) ? e.name : undefined;
+        return {status:errorName==='NotFoundError'?'MARKER_NOT_FOUND':errorName==='NotAllowedError'?'PERMISSION_REQUIRED':errorName==='SyntaxError'?'INVALID_MARKER':'READ_FAILED'};
     }
 }
 const api=Object.freeze({NAME,readMarkerFromDirectory});
-if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SkipeonUpdateMarkerReader=api;
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else (/** @type {typeof globalThis & {SkipeonUpdateMarkerReader?: typeof api}} */(root)).SkipeonUpdateMarkerReader=api;
 })(globalThis);
