@@ -8,6 +8,8 @@ const hash=crypto.createHash('sha256').update(buf).digest('hex').toUpperCase();
 function cut(a,z){const i=source.indexOf(a),j=source.indexOf(z,i+a.length);
  assert(i>=0&&j>i,a+' -> '+z);return source.slice(i,j);}
 const actualAck=cut('async function commitSubmissionAcknowledgment(','// Text insertion evidence is separate from Send intent');
+// Pull exact Production postwrite ownership implementation, not a stub.
+const actualPostwriteOwner=cut('async function exactReadyPostwriteOwner(','/** @param {SkipeonTabOwnerState & {');
 const bridge=cut('async function qa988PrototypeNativeOnceTerminalToCanonicalWaiting(','// QA708: READ-ONLY provenance recheck');
 const reference='native successor';
 function setup(o={}){
@@ -82,7 +84,9 @@ function setup(o={}){
    if(o.secondProofPatch&&counters.probes===2)Object.assign(p,o.secondProofPatch);
    return o.aliasProof?proof:p;
   },
-  chrome:{storage:{local:{get:async ()=>{
+  chrome:{storage:{session:{get:async ()=>({
+     skipeonStopRecoveryFenceV1:null
+   })},local:{get:async ()=>{
    counters.reads++;
    if(o.storageThrowsAt===counters.reads)throw Error('storage blocked');
    if(o.stopOnRead===counters.reads){local.automationUserStop=true;active=false;}
@@ -109,6 +113,7 @@ function setup(o={}){
    return true;
   }
  });
+ vm.runInContext(actualPostwriteOwner,ctx);
  vm.runInContext(actualAck,ctx);
  vm.runInContext(bridge,ctx);
  return {ctx,state:current,counters,local,durableWrites,proof,attempt,report,
