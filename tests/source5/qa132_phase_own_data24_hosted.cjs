@@ -18,7 +18,7 @@ for(const [newText,oldText] of inverse) {
 }
 
 assert.equal(sha(original),'C8E5CDA97256EB9BF239A75D4D30BD584D75DFFC802E70754A4C6D713EC518EB');
-assert.equal(sha(updated),'BF24B7F0D384DE504101452C19485CE01FFD58566CDDA1D3954A09B962922742');
+assert.equal(sha(updated),'4F38E5D090FB426260F0ACFBECF8146347247F6A61ED2654EB8C7117C732022A');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const func=x=>{const a=x.indexOf('async function clickOrConfirmSubmission('),b=x.indexOf('\n}\n',a)+2;assert(a>0&&b>a);return x.slice(a,b)};
 let trials=[];

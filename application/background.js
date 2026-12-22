@@ -18821,20 +18821,20 @@ function recoveryOwnerFence(state) {
     };
     const initialRunning=isRunning;
     const generation=controllerGeneration,epoch=state.runEpoch,queue=state.queue,
-        queueItems=Array.isArray(queue)?queue.slice():null,
+        queueItems=Array.isArray(queue)?ownArchiveShallowSnapshot(queue):null,
         phase=state.phase,click=state.submissionClickLatchedAt,
         attempt=state.sendAttempt,tab=state.tabId,
         targetUrl=state.targetUrl,currentMessage=state.currentMessage,
         repeatRef=state.repeatSequence,sourceRef=state.sourceSequence,
-        repeatItems=Array.isArray(repeatRef)?repeatRef.slice():repeatRef,
-        sourceItems=Array.isArray(sourceRef)?sourceRef.slice():sourceRef,
+        repeatItems=Array.isArray(repeatRef)?ownArchiveShallowSnapshot(repeatRef):repeatRef,
+        sourceItems=Array.isArray(sourceRef)?ownArchiveShallowSnapshot(sourceRef):sourceRef,
         cycleCount=state.cyclesCompleted,repeatMode=state.repeatContinuously,
         // Exact prior physical Send/turn baseline: a competing owner may
         // change these without touching queue, tab, click latch or epoch.
         priorUserCount=state.userCountBefore,
         priorUserKeysRef=state.userTurnKeysBefore,
         priorUserKeys=Array.isArray(state.userTurnKeysBefore)
-            ? state.userTurnKeysBefore.slice() : state.userTurnKeysBefore,
+            ? ownArchiveShallowSnapshot(state.userTurnKeysBefore) : state.userTurnKeysBefore,
         priorMaxUserOrdinal=state.maxUserTurnOrdinalBefore,
         priorDispatchToken=state.dispatchObservationToken,
         priorDispatchAt=state.dispatchObservationIntentAt,
