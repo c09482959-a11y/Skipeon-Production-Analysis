@@ -17,10 +17,16 @@ assert.equal(thisBlock.split(newOwner).length,2,'UNIQUE_READY_SOURCE_OWNER');
 assert.equal(thisBlock.split(newGuard).length,2,'UNIQUE_READY_GUARD');
 thisBlock=thisBlock.replace(newOwner,oldOwner).replace(newGuard,oldGuard);
 const older=source.slice(0,scopeStart)+thisBlock+source.slice(scopeEnd);
-assert.equal(sha(older),'EA8947748659EDE53707FBDB12B4FE5C4CC7F447D4B3F193F39509BBC98F3201',
- 'RECONSTRUCTED_EXACT_PREDECESSOR_SHA');
+// Pin the exact earlier unsafe READY function and assert that all other
+// source bytes remain unchanged by the negative mutation.
+assert.equal(sha(thisBlock),
+ '8137F67560887A5853A66728EEEDB873E5B923B2FA9A7994C8529996CD873420',
+ 'RECONSTRUCTED_EXACT_READY_FUNCTION_SHA');
+assert.equal(older.slice(0,scopeStart),source.slice(0,scopeStart));
+assert.equal(older.slice(scopeStart+thisBlock.length),source.slice(scopeEnd));
 assert.equal(sha(source),'472D99BB89F13273D2E19808A5E9852C1C703F046AA8006BEB79D8CA2C5619A3');
-assert.equal(sha(older),'EA8947748659EDE53707FBDB12B4FE5C4CC7F447D4B3F193F39509BBC98F3201');
+assert.equal(sha(extract(older)),
+ '8137F67560887A5853A66728EEEDB873E5B923B2FA9A7994C8529996CD873420');
 function extract(src) {
  const a=src.indexOf('async function waitForSafeSubmissionWindow('),b=src.indexOf('async function ',a+8);
  assert(a>=0&&b>a);

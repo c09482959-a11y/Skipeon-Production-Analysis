@@ -23,14 +23,19 @@ function makeUnsafeOriginalSource(source) {
  'archiveOwnerSnapshot(state.unresolvedSubmissions)===archivedEvidenceSnapshot&&');
  const oldOwner=owner.slice(0,initial)+head+tail;
  const oldSource=source.slice(0,start)+oldOwner+source.slice(end);
- assert.equal(sha(oldSource),
- 'DCEBD661E71B9E292F720AD7C4B09C4C884659313DEBB7FD7C950CD0DF4F4D72',
- 'MUTANT_RECONSTRUCTION_NOT_EXACT');
+ // Pin the historical unsafe *function*, not unrelated source bytes.
+ assert.equal(sha(oldOwner),
+ '0E66E2E9B8AE0ED03AB7FE9D8BB8AD70C3B9770B9281E6AE075BB73459BF2D30',
+ 'MUTANT_OWNER_FUNCTION_NOT_EXACT');
+ assert.equal(oldSource.slice(0,start),source.slice(0,start));
+ assert.equal(oldSource.slice(start+oldOwner.length),source.slice(end));
  return oldSource;
 }
 const older=makeUnsafeOriginalSource(current);
 assert.equal(sha(current),'472D99BB89F13273D2E19808A5E9852C1C703F046AA8006BEB79D8CA2C5619A3');
-assert.equal(sha(older),'DCEBD661E71B9E292F720AD7C4B09C4C884659313DEBB7FD7C950CD0DF4F4D72');
+assert.equal(sha(older.slice(older.indexOf('function recoveryOwnerFence('),
+ older.indexOf('async function commitPreparedSubmissionIntent(',older.indexOf('function recoveryOwnerFence(')))),
+ '0E66E2E9B8AE0ED03AB7FE9D8BB8AD70C3B9770B9281E6AE075BB73459BF2D30');
 function context(source) {
  const a=source.indexOf('function sameCanonicalPromptArray('),b=source.indexOf('async function commitPreparedSubmissionIntent(',a);
  assert(a>=0&&b>a);
