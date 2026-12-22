@@ -25,7 +25,7 @@ function makeUnsafeOriginalSource(source) {
  const oldSource=source.slice(0,start)+oldOwner+source.slice(end);
  // Pin the historical unsafe *function*, not unrelated source bytes.
  assert.equal(sha(oldOwner),
- '0E66E2E9B8AE0ED03AB7FE9D8BB8AD70C3B9770B9281E6AE075BB73459BF2D30',
+ '0140D5B9BFB825368CC326E126249ACE098B0029EA4E94A3A86A8F7169687F08',
  'MUTANT_OWNER_FUNCTION_NOT_EXACT');
  assert.equal(oldSource.slice(0,start),source.slice(0,start));
  assert.equal(oldSource.slice(start+oldOwner.length),source.slice(end));
@@ -35,7 +35,7 @@ const older=makeUnsafeOriginalSource(current);
 assert.equal(sha(current),'4F38E5D090FB426260F0ACFBECF8146347247F6A61ED2654EB8C7117C732022A');
 assert.equal(sha(older.slice(older.indexOf('function recoveryOwnerFence('),
  older.indexOf('async function commitPreparedSubmissionIntent(',older.indexOf('function recoveryOwnerFence(')))),
- '0E66E2E9B8AE0ED03AB7FE9D8BB8AD70C3B9770B9281E6AE075BB73459BF2D30');
+ '0140D5B9BFB825368CC326E126249ACE098B0029EA4E94A3A86A8F7169687F08');
 function context(source) {
  const a=source.indexOf('function sameCanonicalPromptArray('),b=source.indexOf('async function commitPreparedSubmissionIntent(',a);
  assert(a>=0&&b>a);

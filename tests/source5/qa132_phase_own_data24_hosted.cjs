@@ -17,6 +17,18 @@ for(const [newText,oldText] of inverse) {
  original=original.replace(newText,oldText);
 }
 
+// Reconstruct the exact historical predecessor by reversing ONLY the four
+// separately SHA-pinned, source-bound array-capture edits.
+for (const [current,prior] of [
+ ['queueItems=Array.isArray(queue)?ownArchiveShallowSnapshot(queue):null,','queueItems=Array.isArray(queue)?queue.slice():null,'],
+ ['repeatItems=Array.isArray(repeatRef)?ownArchiveShallowSnapshot(repeatRef):repeatRef,','repeatItems=Array.isArray(repeatRef)?repeatRef.slice():repeatRef,'],
+ ['sourceItems=Array.isArray(sourceRef)?ownArchiveShallowSnapshot(sourceRef):sourceRef,','sourceItems=Array.isArray(sourceRef)?sourceRef.slice():sourceRef,'],
+ ['? ownArchiveShallowSnapshot(state.userTurnKeysBefore) : state.userTurnKeysBefore,','? state.userTurnKeysBefore.slice() : state.userTurnKeysBefore,']
+]) {
+ assert.equal(original.split(current).length,2,'Unexpected extra source mutation beyond own-array capture');
+ original=original.replace(current,prior);
+}
+
 assert.equal(sha(original),'C8E5CDA97256EB9BF239A75D4D30BD584D75DFFC802E70754A4C6D713EC518EB');
 assert.equal(sha(updated),'4F38E5D090FB426260F0ACFBECF8146347247F6A61ED2654EB8C7117C732022A');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
