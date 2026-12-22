@@ -5,7 +5,7 @@ const crypto=require('node:crypto'),cp=require('node:child_process');
 const ROOT=path.resolve(__dirname,'../..');
 const SOURCE=path.join(ROOT,'application','background.js');
 const FIXTURE=path.join(__dirname,'qa3828_losttab108.cjs');
-const SOURCE_PIN='885998AD15CBC5197806A89D6EA997F3F2A996A05EB3E3462C4CDCC12594AB3B';
+const SOURCE_PIN='961715113DEC160AA6E34F3219A65EDF430E8C9E858321ED6695D39E4928BFE6';
 const FIXTURE_PIN='87CE5BCBE328582646740C32E8E98F84C64613CF297C3935286098986A25D45C';
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
 assert.equal(sha(SOURCE),SOURCE_PIN,'Source4 identity mismatch');

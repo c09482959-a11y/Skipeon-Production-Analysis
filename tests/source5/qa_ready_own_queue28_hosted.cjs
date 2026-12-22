@@ -3,10 +3,11 @@ const fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto'),
 const [lane]=process.argv.slice(2);
 const newPath=require('node:path').resolve('application','background.js');
 const {restoreReadyFence}=require('./qa_ready_predecessor_reconstruct.cjs');
+const {restoreCanonicalLength}=require('./qa_canonical_length_predecessor_reconstruct.cjs');
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex').toUpperCase();
-const modern=fs.readFileSync(newPath,'utf8'),old=restoreReadyFence(modern);
+const modern=fs.readFileSync(newPath,'utf8'),old=restoreReadyFence(restoreCanonicalLength(modern));
 assert.equal(sha(old),'3D82AE4B287474ABBEB1670A5B5A95E1A7ADB587FC7D2F45E33D7B014B1D3171');
-assert.equal(sha(modern),'885998AD15CBC5197806A89D6EA997F3F2A996A05EB3E3462C4CDCC12594AB3B');
+assert.equal(sha(modern),'961715113DEC160AA6E34F3219A65EDF430E8C9E858321ED6695D39E4928BFE6');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const isolate=(source,prefix)=>{
  const a=source.indexOf(prefix),b=source.indexOf('\n}\n',a)+2;

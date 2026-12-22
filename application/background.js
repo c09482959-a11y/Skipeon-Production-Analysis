@@ -18753,9 +18753,19 @@ function sameCanonicalPromptArray(left,right) {
     // Never trust Array.from() or [] access for a durable queue owner:
     // a custom iterator or accessor can forge the comparison after the
     // original queue has changed. Compare OWN data descriptors only.
-    if (left.length!==right.length) return false;
     try {
-        for (let index=0;index<left.length;index++) {
+        // Array Proxies can execute a get trap for .length even though
+        // the array's own length data descriptor remains genuine.
+        // Refuse unprovable length before inspecting any queue element.
+        const leftLength=Object.getOwnPropertyDescriptor(left,'length');
+        const rightLength=Object.getOwnPropertyDescriptor(right,'length');
+        if (!leftLength || !rightLength ||
+            !Object.hasOwn(leftLength,'value') ||
+            !Object.hasOwn(rightLength,'value') ||
+            !Number.isSafeInteger(leftLength.value) ||
+            leftLength.value>10000 ||
+            leftLength.value!==rightLength.value) return false;
+        for (let index=0;index<leftLength.value;index++) {
             const a=Object.getOwnPropertyDescriptor(left,index);
             const b=Object.getOwnPropertyDescriptor(right,index);
             if (!a || !b || !Object.hasOwn(a,'value') ||
