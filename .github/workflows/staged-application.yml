@@ -188,6 +188,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'QA132 own data PRIMARY source exact suite failed' }
           node tests/source5/qa132_own_descriptor37_hosted.cjs IDENTICAL
           if ($LASTEXITCODE -ne 0) { throw 'QA132 own data IDENTICAL source exact suite failed' }
+      - name: Source5 QA132 two-phase prepare-only no-replay failure matrix, 24 paired cases
+        shell: pwsh
+        run: |
+          node tests/source5/qa132_two_phase12_hosted.cjs PRIMARY
+          if ($LASTEXITCODE -ne 0) { throw 'QA132 two-phase PRIMARY source exact negative suite failed' }
+          node tests/source5/qa132_two_phase12_hosted.cjs IDENTICAL
+          if ($LASTEXITCODE -ne 0) { throw 'QA132 two-phase IDENTICAL source exact negative suite failed' }
 
   source4-losttab-two-stage:
     name: Source4 exact two-stage lost-tab 212 paired positives plus unsafe Stop mutant (nonrelease)
