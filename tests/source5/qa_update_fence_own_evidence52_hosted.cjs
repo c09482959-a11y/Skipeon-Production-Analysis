@@ -13,7 +13,7 @@ const hash=t=>crypto.createHash('sha256').update(t).digest('hex').toUpperCase();
 const candidate=fs.readFileSync(candidatePath,'utf8');
 const prior=restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(candidate)))));
 assert.equal(hash(prior),'66D25FDFD820945828A76DBC6A7F6F23DAB79F99B61F53908323C77342FEFA9B');
-assert.equal(hash(candidate),'DACD47E4DF7D8CB54AB29699CD715525F4BBD2B181C8F9A5FA7E8158D1010836');
+assert.equal(hash(candidate),'0949ED476721AAB22C07E67966BE0D6CE318E5A51354B43B4F9E4B7078443E94');
 function sourceFunction(s,name) {
  const a=s.indexOf('function '+name+'(');
  assert(a>=0,name);const b=s.indexOf('\n}\n',a)+2;

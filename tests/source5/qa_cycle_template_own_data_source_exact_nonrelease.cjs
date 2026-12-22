@@ -5,7 +5,7 @@ const vm=require('node:vm');
 const crypto=require('node:crypto');
 const oldSource="function validContinuousCycle(state) {\n    return Boolean(\n        state && state.repeatContinuously === true &&\n        Array.isArray(state.repeatSequence) &&\n        state.repeatSequence.length > 0 &&\n        // Array.every skips sparse holes. Check every position in the\n        // admitted cycle, including a missing (unassigned) command.\n        Array.from(state.repeatSequence).every((message) =>\n            typeof message === 'string' && message.trim().length > 0\n        )\n    );\n}";
 const newSource=fs.readFileSync(require('node:path').resolve('application','background.js'),'utf8');
-const oldSHA='58A3AD35D2A2F410BFB4F38437C4872CE8070B0FE03ACD2093D03B9200C0CA3A',newSHA='DACD47E4DF7D8CB54AB29699CD715525F4BBD2B181C8F9A5FA7E8158D1010836';
+const oldSHA='58A3AD35D2A2F410BFB4F38437C4872CE8070B0FE03ACD2093D03B9200C0CA3A',newSHA='0949ED476721AAB22C07E67966BE0D6CE318E5A51354B43B4F9E4B7078443E94';
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex').toUpperCase();
 assert.equal(sha(newSource),newSHA);
 const start=newSource.indexOf('function validContinuousCycle(state) {');
@@ -47,6 +47,17 @@ const bad=state(['A']);Object.defineProperty(bad,'repeatSequence',{get(){return 
 test('accessor-backed template field fails closed',bad,false,true);
 const badProxy=new Proxy(['A'],{ownKeys(){throw Error('hostile descriptor')}});
 test('throwing descriptor Proxy fails closed',state(badProxy),false,true);
+// Early length-cap checks must not enumerate millions of descriptor keys.
+for (const n of [8193,2000000]) {
+  let ownKeysCalls=0;
+  const tooLarge=new Proxy(new Array(n),{
+    ownKeys(){ownKeysCalls++;throw Error('unbounded descriptor enumeration');}
+  });
+  const got=fixed({repeatContinuously:true,repeatSequence:tooLarge});
+  assert.equal(got,false,'Oversized array must fail closed');
+  assert.equal(ownKeysCalls,0,'Oversized array must be rejected BEFORE ownKeys');
+  cases.push({name:'early bounded descriptor size '+n,prior:'NOT_RUN_INTENTIONALLY_UNBOUNDED',actual:got,expected:false});
+}
 console.log(JSON.stringify({testCount:cases.length,passes:cases.length,
   originalAcceptedUnsafe:cases.filter(x=>x.prior===true&&x.actual===false).map(x=>x.name),
   sourceSHA256:newSHA,originalSourceSHA256:oldSHA,cases}));

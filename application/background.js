@@ -18011,7 +18011,10 @@ function validContinuousCycle(state) {
             !Object.hasOwn(own.repeatSequence, 'value')) return false;
         const sequence = own.repeatSequence.value;
         if (!Array.isArray(sequence)) return false;
-        const cells = Object.getOwnPropertyDescriptors(sequence);
+        // Query the non-configurable array-length descriptor FIRST.
+        // A hostile dense array may have millions of numeric properties;
+        // enumerating them before the 8192 cap defeats the bounded guard
+        // and can exhaust time or memory even for a rejected cycle.
         const lengthCell = Object.getOwnPropertyDescriptor(
             sequence, 'length');
         const length = lengthCell &&
@@ -18019,6 +18022,7 @@ function validContinuousCycle(state) {
             ? lengthCell.value : 0;
         if (!Number.isSafeInteger(length) ||
             length < 1 || length > 8192) return false;
+        const cells = Object.getOwnPropertyDescriptors(sequence);
         // A dense array must possess exactly length own numeric slots.
         // Object.keys(cells) does not invoke a custom iterator or getter.
         let ownedIndices = 0;
