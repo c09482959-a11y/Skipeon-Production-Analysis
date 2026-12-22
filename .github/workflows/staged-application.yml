@@ -145,6 +145,9 @@ jobs:
       - name: Require immutable exact source and test SHA-256 then detect unsafe Stop mutation
         shell: pwsh
         run: node tests/source4/qa3828-hosted.cjs
+      - name: Prove post-ACK physical and durable receipt rechecks with 216 paired cases and three unsafe mutants
+        shell: pwsh
+        run: node tests/source4/qa3828-losttab108-hosted.cjs
 
   source4-native-postwrite-owner:
     name: Source4 genuine source-extracted QA988 postwrite PRIMARY and IDENTICAL (84 checks)
