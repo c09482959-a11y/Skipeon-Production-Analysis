@@ -18000,23 +18000,30 @@ function provableCycleCoverage(state) {
         admitted.length === 0 || source.length !== admitted.length) {
         return false;
     }
-    // New runs explicitly admit a length-preserving variable-resolved
-    // template. A true coverage flag does not waive the required count
-    // equality; it only permits the intentional resolved text difference.
-    // A persisted true coverage flag cannot waive existence or validity
-    // of a command at ANY ordinal. Array.from visits sparse array holes;
-    // legacy Array.every silently skipped them and admitted false coverage.
-    // Original templates may contain unresolved variable placeholders,
-    // while a committed true flag legitimately admits different resolved
-    // bytes. Require a dense nonempty string at both matching ordinals.
-    if (!Array.from(source).every((message, index) =>
-        typeof message === 'string' && message.trim().length > 0 &&
-        typeof admitted[index] === 'string' &&
-        admitted[index].trim().length > 0)) return false;
-    if (state.cycleCoverageComplete === true) return true;
-    // A missing historical flag has no trustworthy variable resolution
-    // commitment. Require exact contents for conservative requalification.
-    return source.every((message, i) => message === admitted[i]);
+    // Cycle coverage must come from OWN source and template data. Indexing
+    // an ordinary or sparse Array may read a prototype-supplied prompt,
+    // while Array.from and Array.every can invoke an accessor or custom
+    // iterator. None of these can establish completion of a physical Send.
+    // Read both ordinals once from their own DATA descriptors. For historic
+    // runs without a true admission flag, compare the captured strings
+    // byte-for-byte and never read the original arrays again.
+    for (let index=0; index<source.length; index++) {
+        let sourceSlot, admittedSlot;
+        try {
+            sourceSlot=Object.getOwnPropertyDescriptor(source,index);
+            admittedSlot=Object.getOwnPropertyDescriptor(admitted,index);
+        } catch { return false; }
+        if (!sourceSlot || !admittedSlot ||
+            !Object.hasOwn(sourceSlot,'value') ||
+            !Object.hasOwn(admittedSlot,'value') ||
+            typeof sourceSlot.value!=='string' ||
+            typeof admittedSlot.value!=='string' ||
+            sourceSlot.value.trim().length===0 ||
+            admittedSlot.value.trim().length===0) return false;
+        if (state.cycleCoverageComplete !== true &&
+            sourceSlot.value!==admittedSlot.value) return false;
+    }
+    return true;
 }
 
 // A successful cycle requires a complete, ordered proof for every

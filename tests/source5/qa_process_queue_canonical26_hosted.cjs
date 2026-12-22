@@ -16,7 +16,7 @@ assert.equal(fresh.slice(a,b),newBlock,'EXACT_SOURCE_BLOCK_MISMATCH');
 const previous=fresh.slice(0,a)+oldBlock+fresh.slice(b);
 assert.equal(sha(previous),'A511A8E0E3978A1A6B30E6C256D9110429DDC33B4ECAC3AC8BF2F01CEE6408A1',
  'MUTANT_NOT_EXACT_PREDECESSOR');
-assert.equal(sha(fresh),'472D99BB89F13273D2E19808A5E9852C1C703F046AA8006BEB79D8CA2C5619A3');
+assert.equal(sha(fresh),'83A75DB2C0C4CD8F3FBBAB8968DC317155A2862730D0D257E9F4DD546D09487F');
 assert.equal(sha(previous),'A511A8E0E3978A1A6B30E6C256D9110429DDC33B4ECAC3AC8BF2F01CEE6408A1');
 function wrap(src) {
  const a=src.indexOf('function sameCanonicalPromptArray('),b=src.indexOf('async function commitPreparedSubmissionIntent(',a);
