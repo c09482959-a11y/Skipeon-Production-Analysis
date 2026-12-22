@@ -9,8 +9,8 @@ const {restoreSubmissionSnapshot}=require('./qa_submission_snapshot_predecessor_
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 const modern=fs.readFileSync(newPath,'utf8'),old=restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(modern))));
-assert.equal(sha(old),'22BE368CE79F5182EE04C9B0FC1FF1137CDC5C25B3FD2760CB79F80F34CB1878');
-assert.equal(sha(modern),'3B55BAFB1F757B2076123FDF295730DFCA66C2F8486EFDCFBD6C0E60B7C839A1');
+assert.equal(sha(old),'5B729CEEEF6F4980C2BBF20654C28E781C60E51B8CF0EC36D87F6A19B9669685');
+assert.equal(sha(modern),'9F1E24786E86799E1CB93BFBDDC3FDD4A88659304C628C6C66FA09EA8CAC8951');
 function extract(s,name){
  const a=s.indexOf('function '+name+'(');
  assert(a>=0,name);

@@ -13,8 +13,8 @@ const {restoreSubmissionSnapshot}=require('./qa_submission_snapshot_predecessor_
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 const modern=fs.readFileSync(newFile,'utf8'),previous=restoreReadyDigest(restoreQA132Ledger(restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(modern))))))));
-assert.equal(sha(previous),'AE282ED6A512C4A801295E18EE5B5578D2A4B188571D73EFD4F5FB50975F2734');
-assert.equal(sha(modern),'3B55BAFB1F757B2076123FDF295730DFCA66C2F8486EFDCFBD6C0E60B7C839A1');
+assert.equal(sha(previous),'C42FB1310C35D9830DD920880126EF22C767ED980098BE1C6DF5C4183B656A19');
+assert.equal(sha(modern),'9F1E24786E86799E1CB93BFBDDC3FDD4A88659304C628C6C66FA09EA8CAC8951');
 const fn=src=>{const a=src.indexOf('function readyBusyTurnFingerprint('),b=src.indexOf('\n}\n',a)+2;assert(a>0&&b>a);return src.slice(a,b);};
 const ctx=src=>{const c=vm.createContext({Array,Object,String,Number,Math,JSON,parseInt,encodeURIComponent,
  normalizeText:x=>String(x||'').trim()});vm.runInContext(fn(src),c);return c.readyBusyTurnFingerprint};

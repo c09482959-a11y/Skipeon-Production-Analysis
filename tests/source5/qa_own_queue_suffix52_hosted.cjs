@@ -10,8 +10,8 @@ const {restoreRenderedOwnData}=require('./qa_rendered_own_data_predecessor_recon
 const {restoreSubmissionSnapshot}=require('./qa_submission_snapshot_predecessor_reconstruct.cjs');
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 const modern=fs.readFileSync(newFile,'utf8'),old=restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(modern))))));
-assert.equal(sha(old),'2E6B61E3F86F33EF0E862D7828080B7BA186D8F2CB9787DB573A39B9CEF3C521');
-assert.equal(sha(modern),'3B55BAFB1F757B2076123FDF295730DFCA66C2F8486EFDCFBD6C0E60B7C839A1');
+assert.equal(sha(old),'983656E549EBA732D1A7B2C20A9CCC1A170C7C5E62A58CEC5F64194B2A2FDD35');
+assert.equal(sha(modern),'9F1E24786E86799E1CB93BFBDDC3FDD4A88659304C628C6C66FA09EA8CAC8951');
 const pick=(s,name)=>{const a=s.indexOf(name),b=s.indexOf('\n}\n',a)+2;assert(a>=0&&b>a,name);return s.slice(a,b)};
 const dense=(s)=>{const a=s.indexOf('function denseStrings(xs){'),b=s.indexOf('/** @param {unknown} a @param {unknown} b */',a);assert(a>0&&b>a);return s.slice(a,b)};
 function launch(source) {
@@ -29,7 +29,7 @@ const previous=launch(old),repaired=launch(modern),cases=[];
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x),'utf8').digest('hex');
 function state(){
  const g={schema:'ARCHIVE_SOURCE_PRE_SEND_GUARD_V1',runEpoch:'E',sourceMessage:'source',sourceUrl:'https://chatgpt.com/c/abcd',
-  sourceTabId:17,documentId:'document-1',clickLatchedAt:100};
+  sourceTabId:17,documentId:'document-1',clickLatchedAt:100,sourceUserCount:0,sourceUserKeys:'[]'};
  const orig={runEpoch:'E',sourceTabId:17,sourceUrlAtSend:g.sourceUrl,sourceClickIntentAt:100,
   replayAllowed:false,possibleSubmission:true,message:'source'};
  const receipt={runEpoch:'E',cycle:1,ordinal:1,id:'E/1/1',kind:'UNRESOLVED',messageSha256:hash('source')};

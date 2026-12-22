@@ -15,7 +15,7 @@ const deep=x=>structuredClone(x);
 function fresh(){
  const guard={schema:'ARCHIVE_SOURCE_PRE_SEND_GUARD_V1',runEpoch:'run-1',
  sourceMessage:'original',sourceTabId:11,sourceUrl:'https://chatgpt.com/c/abc',
- documentId:'document-original',clickLatchedAt:100};
+ documentId:'document-original',clickLatchedAt:100,sourceUserCount:0,sourceUserKeys:'[]'};
  const original={runEpoch:'run-1',message:'original',replayAllowed:false,
  possibleSubmission:true,sourceTabId:11,sourceUrlAtSend:guard.sourceUrl,
  sourceClickIntentAt:100};
