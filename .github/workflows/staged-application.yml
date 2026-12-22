@@ -195,6 +195,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'QA132 two-phase PRIMARY source exact negative suite failed' }
           node tests/source5/qa132_two_phase12_hosted.cjs IDENTICAL
           if ($LASTEXITCODE -ne 0) { throw 'QA132 two-phase IDENTICAL source exact negative suite failed' }
+      - name: Source5 QA132 exact own-data phase input negatives and predecessor mutants, 48 paired cases
+        shell: pwsh
+        run: |
+          node tests/source5/qa132_phase_own_data24_hosted.cjs PRIMARY
+          if ($LASTEXITCODE -ne 0) { throw 'QA132 phase own-data PRIMARY source exact negative suite failed' }
+          node tests/source5/qa132_phase_own_data24_hosted.cjs IDENTICAL
+          if ($LASTEXITCODE -ne 0) { throw 'QA132 phase own-data IDENTICAL source exact negative suite failed' }
 
   source4-losttab-two-stage:
     name: Source4 exact two-stage lost-tab 212 paired positives plus unsafe Stop mutant (nonrelease)
