@@ -11,8 +11,8 @@
       "IDENTICAL": "5E7B98F36459ECC44003113063FB993A737420F4FD5EE5E780E877E76DF8CD94"
     },
     "FROZEN": {
-      "PRIMARY": "590FDFAD86FE5C8AA0EEECFFB7D6BE2112E928C32EA7E21489A254EE89CDE5F5",
-      "IDENTICAL": "590FDFAD86FE5C8AA0EEECFFB7D6BE2112E928C32EA7E21489A254EE89CDE5F5"
+      "PRIMARY": "603B5028C0E7C1CDD065E795CC11CE42652A06193E832F770589EBE7D1CADD2F",
+      "IDENTICAL": "603B5028C0E7C1CDD065E795CC11CE42652A06193E832F770589EBE7D1CADD2F"
     }
   },
   "expectedPreviousPassCounts": {
@@ -31,16 +31,18 @@
     "parentCommit": "8f934d1fd2d31dc9a06c9e70f9d452f3b9ae95d6",
     "historicalImmutableOriginalEightLanePassed": 1806,
     "historicalImmutableOriginalEightLaneFailed": 786,
-    "newSourceExactFixtureEightLanePassed": 1822,
-    "newSourceExactFixtureEightLaneFailed": 770,
+    "newSourceExactFixtureEightLanePassed": 1826,
+    "newSourceExactFixtureEightLaneFailed": 766,
     "changedFixtures": 6,
-    "fixedTestIdentities": 5,
-    "additionalFixturePasses": 16,
+    "fixedTestIdentities": 7,
+    "additionalFixturePasses": 20,
     "originalTestAssertionsModified": 0,
     "applicationSourceModified": false,
     "originalHistoricalFixturesRetainedInParentCommit": true,
     "G16ReleaseReady": false,
     "sourceExactNativeClassifier": true,
-    "sourceExactStopSessionKeyReadFromApplication": true
+    "sourceExactStopSessionKeyReadFromApplication": true,
+    "sourceExactUncertainSendLocalSessionStores": true,
+    "sourceExactUncertainSendComparator": true
   }
 }

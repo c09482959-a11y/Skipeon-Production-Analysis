@@ -5660,6 +5660,22 @@ async function test(name, callback) {
         const state={status:'RUNNING',phase:'CORRUPTED_LEGACY_PHASE',
             queue:['possibly sent','next'],currentMessage:'possibly sent',
             submissionClickLatchedAt:101,submittedUserTurnCommitted:false};
+        // Native control state is already durably committed BEFORE this
+        // restored controller is allowed to inspect a possibly-clicked Send.
+        // Model the actual two independent Stop stores, not a bypass.
+        state.runEpoch='G16-frozen-restore-owner';
+        const storedControl={
+            isRunning:true,automationUserStop:false,
+            automationRunEpoch:state.runEpoch,
+            automationState:structuredClone(state),
+            skipeonStopPriorityIntentV1:null
+        };
+        ctx.chrome={storage:{
+            local:{get:async()=>structuredClone(storedControl)},
+            session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+        }};
+        // Source-exact serializer comparator, never a lax test substitute.
+        vm.runInContext(between('function sameDurableSerializedOwners(', '\n}\n')+'\n}',ctx);
         assert.equal(ctx.hasUnconfirmedLatchedOccurrence(state),true);
         await ctx.processQueue(state);
         assert.equal(retain,1);
@@ -6647,6 +6663,22 @@ async function test(name, callback) {
             queue:['possibly sent','later'],
             currentMessage:null,submissionClickLatchedAt:null,
             sendAttempt:1,lastAttemptOutcome:{kind:'SUBMISSION_INTENT_PENDING'}};
+        // Native control state is already durably committed BEFORE this
+        // restored controller is allowed to inspect a possibly-clicked Send.
+        // Model the actual two independent Stop stores, not a bypass.
+        state.runEpoch='G16-frozen-restore-owner';
+        const storedControl={
+            isRunning:true,automationUserStop:false,
+            automationRunEpoch:state.runEpoch,
+            automationState:structuredClone(state),
+            skipeonStopPriorityIntentV1:null
+        };
+        ctx.chrome={storage:{
+            local:{get:async()=>structuredClone(storedControl)},
+            session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+        }};
+        // Source-exact serializer comparator, never a lax test substitute.
+        vm.runInContext(between('function sameDurableSerializedOwners(', '\n}\n')+'\n}',ctx);
         assert.equal(ctx.hasUnconfirmedLatchedOccurrence(state),true);
         await ctx.processQueue(state);
         assert.equal(retain,1);
