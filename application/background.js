@@ -14787,8 +14787,14 @@ function readyBusyTurnFingerprint(snapshot) {
         /** @type {string[]} */
         const ownedQueue=[];
         try {
-            if (!snapshot.length) return '';
-            for (let index=0;index<snapshot.length;index++) {
+            // A Proxy get('length') can spoof a shorter prefix of the
+            // immutable ordered queue. A cryptographic receipt must bind
+            // the genuine own length descriptor, not intercepted reads.
+            const length=Object.getOwnPropertyDescriptor(snapshot,'length');
+            if (!length || !Object.hasOwn(length,'value') ||
+                !Number.isSafeInteger(length.value) ||
+                length.value>10000 || length.value===0) return '';
+            for (let index=0;index<length.value;index++) {
                 const slot=Object.getOwnPropertyDescriptor(snapshot,index);
                 if (!slot || !Object.hasOwn(slot,'value') ||
                     typeof slot.value !== 'string') return '';

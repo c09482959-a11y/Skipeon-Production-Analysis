@@ -8,8 +8,9 @@ const {restoreRebootFence}=require('./qa_reboot_predecessor_reconstruct.cjs');
 const {restoreReadyFence}=require('./qa_ready_predecessor_reconstruct.cjs');
 const {restoreCanonicalLength}=require('./qa_canonical_length_predecessor_reconstruct.cjs');
 const {restorePostwriteOwner}=require('./qa_postwrite_predecessor_reconstruct.cjs');
+const {restoreReadyDigest}=require('./qa_ready_digest_predecessor_reconstruct.cjs');
 const now=fs.readFileSync(sourceNew,'utf8');
-let old=restoreRebootFence(restoreReadyFence(restoreCanonicalLength(restorePostwriteOwner(now))));
+let old=restoreRebootFence(restoreReadyFence(restoreCanonicalLength(restorePostwriteOwner(restoreReadyDigest(now)))));
 for(const [newPart,oldPart] of [
  ['queueItems=Array.isArray(queue)?ownArchiveShallowSnapshot(queue):null,','queueItems=Array.isArray(queue)?queue.slice():null,'],
  ['repeatItems=Array.isArray(repeatRef)?ownArchiveShallowSnapshot(repeatRef):repeatRef,','repeatItems=Array.isArray(repeatRef)?repeatRef.slice():repeatRef,'],
@@ -19,7 +20,7 @@ for(const [newPart,oldPart] of [
  old=old.replace(newPart,oldPart);
 }
 assert.equal(sha(old),'BF24B7F0D384DE504101452C19485CE01FFD58566CDDA1D3954A09B962922742');
-assert.equal(sha(now),'75A1E7B35008089DA9F4E803443AA6365A321ED3C62F26D0030A79F3376F3B6F');
+assert.equal(sha(now),'B649026998146F9EE7B3CAF5625E2C7A459CF016A02CC51F19EDA70CFA891F0C');
 const snippet=(source,prefix)=>{
  const a=source.indexOf(prefix),b=source.indexOf('\n}\n',a)+2;
  assert(a>=0&&b>a,prefix);

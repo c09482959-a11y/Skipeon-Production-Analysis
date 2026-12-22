@@ -3,11 +3,12 @@ const fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto'),
 const [lane]=process.argv.slice(2);
 const newPath=require('node:path').resolve('application','background.js');
 const {restorePostwriteOwner}=require('./qa_postwrite_predecessor_reconstruct.cjs');
+const {restoreReadyDigest}=require('./qa_ready_digest_predecessor_reconstruct.cjs');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-const updated=fs.readFileSync(newPath,'utf8'),older=restorePostwriteOwner(updated);
+const updated=fs.readFileSync(newPath,'utf8'),older=restorePostwriteOwner(restoreReadyDigest(updated));
 assert.equal(sha(older),'961715113DEC160AA6E34F3219A65EDF430E8C9E858321ED6695D39E4928BFE6');
-assert.equal(sha(updated),'75A1E7B35008089DA9F4E803443AA6365A321ED3C62F26D0030A79F3376F3B6F');
+assert.equal(sha(updated),'B649026998146F9EE7B3CAF5625E2C7A459CF016A02CC51F19EDA70CFA891F0C');
 const extract=src=>{const a=src.indexOf('async function exactReadyPostwriteOwner('),b=src.indexOf('\n}\n',a)+2;assert(a>0&&b>a);return src.slice(a,b)};
 const oldSrc=extract(older),nowSrc=extract(updated);
 const names=[];
