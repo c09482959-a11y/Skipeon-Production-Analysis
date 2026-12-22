@@ -2,8 +2,8 @@
   "schema": "QA1456-browser-raw-SHA256-vs-QA132-JSON-SHA256-boundary-remediation-v17",
   "actualApplicationBackgroundSHA256": "96AA1AF46B48A4AC010C66184DE90DB6FA69E5BE6BAFB758530F1DADDDFACFAC",
   "exactFixtureSHA256": {
-    "ORIGINAL": "3872AE098D95E64601C1B94F8DDE6F8407D67E5F29EA3D5607DF579AAA3E7DA4",
-    "ADAPTED": "6B987C8A0BE45D9C17F252AE204B01244DD2B6CAE3140448C13F4818ED54C918"
+    "ORIGINAL": "B14601C77BEF2BAF69741796E454A755F25005A0844D59C70CE284B6AA456EC4",
+    "ADAPTED": "983169B6B92EF2BAF8B31207106FCA5D5CA71DA6CDFA1B292BB9F7321CA441F6"
   },
   "casePopulationPerSuite": 324,
   "casePopulation": 648,
@@ -105,6 +105,9 @@
     "applicationSourceModified": false,
     "originalHistoricalFixturesRetainedInParentCommit": true,
     "G16ReleaseReady": false,
+    "cumulativeQualifiedCurrentG16Passed": 1834,
+    "cumulativeQualifiedCurrentG16Failed": 758,
+    "realPostwriteRecoveryFixtureVerified": true,
     "sourceExactUncertainSendLegacyStopStores": true
   }
 }

@@ -2818,15 +2818,27 @@ async function test(name, callback) {
 
 
     await test('Recoverable faults remain RUNNING and preserve all queued prompts',async()=>{
-        let notices=0,pauses=0,saved=0;
+        let notices=0,pauses=0,saved=0,durablePostwrite=null;
         const ctx=makeContext({
-            persistState:async(s,r)=>{saved++;assert.equal(r,true);return true;},
+            persistState:async(s,r)=>{saved++;assert.equal(r,true);durablePostwrite={...s,queue:[...s.queue]};return true;},
             notifyPopup:(action)=>{if(action==='automationRecovering')notices++;},
             sleep:async()=>{pauses++;},
             recoveryDelay:()=>2000
         });
         evaluate(ctx,between('async function requireManualReview(', 'function normalizeChatTargetUrl('));
-        const state={status:'RUNNING',phase:'SUBMITTING',
+        vm.runInContext(source.slice(source.indexOf('async function exactReadyPostwriteOwner('),
+            source.indexOf('\n}\n',source.indexOf('async function exactReadyPostwriteOwner('))+3),ctx);
+        vm.runInContext(source.slice(source.indexOf('function durableStateFingerprint('),
+            source.indexOf('\n}\n',source.indexOf('function durableStateFingerprint('))+3),ctx);
+        vm.runInContext(source.slice(source.indexOf('function sameDurableSerializedOwners('),
+            source.indexOf('\n}\n',source.indexOf('function sameDurableSerializedOwners('))+3),ctx);
+        ctx.chrome={storage:{
+            local:{get:async()=>({isRunning:true,automationUserStop:false,
+                automationRunEpoch:'E1',automationState:durablePostwrite,
+                skipeonStopPriorityIntentV1:null})},
+            session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+        }};
+        const state={status:'RUNNING',runEpoch:'E1',phase:'SUBMITTING',
             queue:['big prompt','next prompt'],submissionClickLatchedAt:1234};
         await ctx.requireManualReview(state,'Transient ChatGPT error','RECOVERABLE');
         assert.equal(state.status,'RUNNING');
