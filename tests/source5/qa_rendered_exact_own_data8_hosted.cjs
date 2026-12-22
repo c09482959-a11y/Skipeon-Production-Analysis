@@ -9,8 +9,8 @@ const lane=process.argv[2];
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const crypto=require('node:crypto');
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-assert.equal(sha(beforeText),'DA86971365819F34DB0DC5FD24053A7427FB6652865C6F67B3BB27F917B0DB2D');
-assert.equal(sha(fs.readFileSync(currentPath,'utf8')),'0949ED476721AAB22C07E67966BE0D6CE318E5A51354B43B4F9E4B7078443E94');
+assert.equal(sha(beforeText),'68B6A15E5F0DE9DF287C2F7376C8D3423499063342DEFC0B8842EE011515412F');
+assert.equal(sha(fs.readFileSync(currentPath,'utf8')),'9F57582625D195D6B09A48509A95A004F048331244413873DF0B12DBA97D1F1C');
 const get=(s)=>{
  const a=s.indexOf('function exactRenderedUserTextMatches(');
  const b=s.indexOf('// Only a negative classification',a);

@@ -14,8 +14,8 @@ const {restoreSubmissionSnapshot}=require('./qa_submission_snapshot_predecessor_
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
 const updated=fs.readFileSync(newPath,'utf8'),older=restorePostwriteOwner(restoreReadyDigest(restoreQA132Ledger(restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(updated)))))))));
-assert.equal(sha(older),'961715113DEC160AA6E34F3219A65EDF430E8C9E858321ED6695D39E4928BFE6');
-assert.equal(sha(updated),'0949ED476721AAB22C07E67966BE0D6CE318E5A51354B43B4F9E4B7078443E94');
+assert.equal(sha(older),'F4874F818DBF5C6DBDB282B93BE103234C1D66D5A5D7D6C8330A9D3FB469A3DA');
+assert.equal(sha(updated),'9F57582625D195D6B09A48509A95A004F048331244413873DF0B12DBA97D1F1C');
 const extract=src=>{const a=src.indexOf('async function exactReadyPostwriteOwner('),b=src.indexOf('\n}\n',a)+2;assert(a>0&&b>a);return src.slice(a,b)};
 const oldSrc=extract(older),nowSrc=extract(updated);
 const names=[];

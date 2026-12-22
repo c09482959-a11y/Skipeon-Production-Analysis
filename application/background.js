@@ -15073,7 +15073,8 @@ function readyObservationOwner(state) {
                 for (let i=0;i<length;i++) {
                     const desc=Object.getOwnPropertyDescriptor(queueRef,i);
                     if(!desc || !Object.hasOwn(desc,'value') ||
-                        typeof desc.value!=='string') {
+                        typeof desc.value!=='string' ||
+                        !desc.value.trim()) {
                         valid=false;break;
                     }
                     snapshot.push(desc.value);
