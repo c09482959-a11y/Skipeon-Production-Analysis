@@ -16206,7 +16206,55 @@ function ownSubmissionBaselineKeys(xs) {
       ? null : ownSubmissionBaselineKeys(originalBaseline);
     if(originalBaseline!==null&&ownBeforeKeys===null)return null;
 
-    if (!state || !snapshot || snapshot.ok === false) return null;
+    if(!state||!snapshot||typeof snapshot!=='object')return null;
+    // The live DOM observer normally returns structured-clone data.
+    // Snapshot its OWN data without invoking a foreign getter or iterator.
+    // This is only observation evidence: it never grants Send authority.
+    /** @param {unknown} x @returns {unknown[] | null} */
+    const copyOwnEvidenceArray=x=>{
+        if(!Array.isArray(x))return null;
+        try {
+            const length=Object.getOwnPropertyDescriptor(x,'length');
+            if(!length||!Object.hasOwn(length,'value')||
+               !Number.isSafeInteger(length.value)||length.value>10000)return null;
+            /** @type {unknown[]} */ const copied=[];
+            for(let i=0;i<length.value;i++){
+                const slot=Object.getOwnPropertyDescriptor(x,i);
+                if(!slot||!Object.hasOwn(slot,'value'))return null;
+                copied.push(slot.value);
+            }
+            return copied;
+        }catch{return null;}
+    };
+    let data;
+    try{
+        const fields=Object.getOwnPropertyDescriptors(snapshot);
+        data=Object.create(null);
+        for(const [key,slot] of Object.entries(fields)){
+            if(!Object.hasOwn(slot,'value'))return null;
+            let value=slot.value;
+            if(Array.isArray(value)){
+                const copied=copyOwnEvidenceArray(value);
+                if(!copied)return null;
+                value=copied;
+                if(key==='userExactTextVariants'){
+                    /** @type {unknown[]} */ const nested=[];
+                    for(const element of copied){
+                        if(!Array.isArray(element)){nested.push(element);continue;}
+                        const inner=copyOwnEvidenceArray(element);
+                        if(!inner)return null;
+                        nested.push(inner);
+                    }
+                    value=nested;
+                }
+            }
+            Object.defineProperty(data,key,{
+                value,enumerable:true,writable:false,configurable:false
+            });
+        }
+    }catch{return null;}
+    snapshot=data;
+    if(snapshot.ok===false)return null;
     // No new turn can be attributed to a duplicate historical identity.
     // Keep unresolved uncertainty rather than collapsing old keys in Set.
     if ((ownBeforeKeys != null &&
