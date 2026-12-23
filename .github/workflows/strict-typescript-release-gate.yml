@@ -1,7 +1,7 @@
 name: Skipeon strict TypeScript 7.1.2 release gate (unwaived)
 on:
   push:
-    branches: [main]
+    branches: [main, "qualification/**"]
     paths:
       - "application/**"
       - "tests/strict-typescript/**"
