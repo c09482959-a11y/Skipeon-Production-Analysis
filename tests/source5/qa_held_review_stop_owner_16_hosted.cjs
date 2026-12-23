@@ -10,7 +10,7 @@ const root=path.resolve(__dirname,'..','..');
 const sourceBytes=fs.readFileSync(path.join(root,'application','background.js'));
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex').toUpperCase();
 const applicationSHA='96AA1AF46B48A4AC010C66184DE90DB6FA69E5BE6BAFB758530F1DADDDFACFAC';
-const fixtureSHA='58D9A80B81AB5A875B893E5055FB635FF6C8E1BFD85C7131B3523B4F52F2A4C4';
+const fixtureSHA='58A65A38B1121D6AD8BBB071ECCB3414CA7E754EEDC11A4AB58232EA150AB14A';
 assert.equal(hash(sourceBytes),applicationSHA,'No source substitution');
 const manifest=JSON.parse(fs.readFileSync(path.join(root,'tests','g16_modern',
     'G16_MODERN_SIX_LANE_SOURCE_MANIFEST.json'),'utf8'));

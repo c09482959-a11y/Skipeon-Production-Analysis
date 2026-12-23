@@ -1674,6 +1674,7 @@ async function test(name, callback) {
             normalizeText,
             resolveTargetTab:async()=>({id:33}),
             inspectConversation:async()=>({
+                href:'https://chatgpt.com/c/a',
                 userCount:0,userTurnKeys:[],userTurnOrdinals:[],
                 userTexts:[],composerText:'',busy:false,errorText:null
             }),
@@ -1690,12 +1691,78 @@ async function test(name, callback) {
             sleep:async()=>{throw Error('Should not repeat');}
         });
         evaluate(ctx,between('async function reconcileOrSubmit(', 'async function observeResponse('));
+        vm.runInContext(between('const SEND_PIPELINE_STAGE_ALLOWLIST',
+            'function recordDevelopmentPageTrace('),ctx);
+        vm.runInContext(between('async function commitPreparedSubmissionIntent(',
+            'async function commitSubmissionIntent('),ctx);
+        // The contemporary worker separates composer preparation from its
+        // durable physical-Send attempt. Only the latter may return UNKNOWN.
+        ctx.clickOrConfirmSubmission=async (state,options)=>{
+            if(options.prepareOnly===true)return {
+                prepared:true,submitted:false,clicked:false,uncertain:false,
+                preSendStage:'COMPOSER_VERIFIED',
+                diagnosticStages:['TEXT_VERIFIED','COMPOSER_VERIFIED']
+            };
+            assert.equal(options.verifiedOnly,true);
+            return {submitted:false,clicked:null,uncertain:true,
+                reason:'No submission result was returned'};
+        };
         const state={status:'RUNNING',phase:'SUBMITTING',
+            runEpoch:'owner',targetUrl:'https://chatgpt.com/c/a',
+            sourceSequence:['P'],repeatSequence:['P'],sendAttempt:1,
             queue:['P'],currentMessage:'P',tabId:33,userCountBefore:0,userTurnKeysBefore:[]};
         await ctx.reconcileOrSubmit(state);
         assert.equal(reviews,1);
         assert.equal(state.lastAttemptOutcome.kind,'UNKNOWN_INJECTION_RESULT');
         assert.ok(state.submissionClickLatchedAt);
+
+        // Rejected pre-click durable state may NEVER grant dispatch.
+        // The original queue and user-turn ownership remain unchanged.
+        const preClick={
+            status:'RUNNING',phase:'SUBMITTING',runEpoch:'owner',
+            targetUrl:'https://chatgpt.com/c/a',
+            sourceSequence:['P'],repeatSequence:['P'],sendAttempt:1,
+            queue:['P'],currentMessage:'P',tabId:33,
+            userCountBefore:0,userTurnKeysBefore:[]
+        };
+        const originalOwner=structuredClone(preClick);
+        let physicalDispatches=0;
+        ctx.persistState=async()=>false;
+        ctx.clickOrConfirmSubmission=async(s,options)=>{
+            if(options.prepareOnly===true)return {
+                prepared:true,submitted:false,clicked:false,uncertain:false,
+                preSendStage:'COMPOSER_VERIFIED',
+                diagnosticStages:['TEXT_VERIFIED','COMPOSER_VERIFIED']
+            };
+            physicalDispatches++;
+            throw Error('physical Send must not follow rejected intent');
+        };
+        await ctx.reconcileOrSubmit(preClick);
+        assert.equal(physicalDispatches,0);
+        assert.equal(preClick.submissionClickLatchedAt,undefined);
+        assert.equal(preClick.submittedUserTurnCommitted,undefined);
+        assert.deepEqual([...preClick.queue],originalOwner.queue);
+        assert.equal(reviews,1);
+
+        // An apparent prepared result without an independently verified
+        // composer/intent stage must also remain non-dispatchable.
+        const missingStage=structuredClone(originalOwner);
+        ctx.persistState=async()=>true;
+        ctx.clickOrConfirmSubmission=async(s,options)=>{
+            if(options.prepareOnly===true)return {
+                prepared:true,submitted:false,clicked:false,uncertain:false,
+                preSendStage:'COMPOSER_VERIFIED',diagnosticStages:[]
+            };
+            physicalDispatches++;
+            throw Error('physical Send must not follow missing stage');
+        };
+        await ctx.reconcileOrSubmit(missingStage);
+        assert.equal(physicalDispatches,0);
+        assert.equal(missingStage.submittedUserTurnCommitted,undefined);
+        assert.equal(missingStage.submissionClickLatchedAt,undefined);
+        assert.deepEqual([...missingStage.queue],originalOwner.queue);
+        assert.equal(reviews,1);
+
     });
 
 
