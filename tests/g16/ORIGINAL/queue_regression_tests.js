@@ -3241,7 +3241,7 @@ async function test(name, callback) {
 
     await test('Rejected pending-Send acknowledgment does not publish recovery metadata before commit',async()=>{
         let writes=0,recoveries=0,clicks=0;
-        const state={status:'RUNNING',phase:'SUBMITTING',tabId:33,
+        const state={status:'RUNNING',phase:'SUBMITTING',tabId:33,runEpoch:'owned',
             targetUrl:'https://chatgpt.com/c/a',
             queue:['uncertain send','next'],
             currentMessage:'uncertain send',sendAttempt:1,
@@ -3249,7 +3249,15 @@ async function test(name, callback) {
             submissionClickSawBusy:false,
             userCountBefore:0,userTurnKeysBefore:[],
             recoveryReason:'Original reason',recoveryAttempt:2};
+        const localControl={
+            automationState:structuredClone(state),automationRunEpoch:state.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,isRunning:true
+        };
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             isRunning:true,
             resolveTargetTab:async()=>({id:33}),
             inspectConversation:async()=>({
@@ -6253,17 +6261,24 @@ async function test(name, callback) {
     });
 
     await test('Unknown phase with committed user turn resumes WAITING not resend',async()=>{
-        let savedPhase=null, observations=0;
+        let savedPhase=null, observations=0, durableControl=null;
         const ctx=makeContext({
-            isRunning:true,chrome:{},
-            persistState:async candidate=>{savedPhase=candidate.phase;return true;},
+            isRunning:true,chrome:{storage:{
+                local:{get:async()=>structuredClone(durableControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
+            persistState:async candidate=>{savedPhase=candidate.phase;durableControl.automationState=structuredClone(candidate);return true;},
             waitForResponse:async state=>{observations++;state.status='STOPPED';}
         });
         evaluate(ctx,queueRunner);
         const state={status:'RUNNING',phase:'UNRECOGNIZED',
             queue:['already sent'],currentMessage:'already sent',
             submittedUserTurnCommitted:true,submittedUserTurnKey:'turn-123',
-            sendAttempt:1,userTurnKeysBefore:[],runEpoch:'run-1'};
+            sendAttempt:1,userTurnKeysBefore:['turn-122'],runEpoch:'run-1'};
+        durableControl={
+            isRunning:true,automationUserStop:false,automationRunEpoch:state.runEpoch,
+            automationState:structuredClone(state),skipeonStopPriorityIntentV1:null
+        };
         // Reject absent physical attempt, fallback key, and duplicate pre-Send key.
         for (const weaker of [
             {...state,sendAttempt:0},
