@@ -86,6 +86,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Possible Send fail-closed PRIMARY suite failed' }
           node tests/source5/qa_g16_unqualified_archive_no_replay_hosted.cjs IDENTICAL
           if ($LASTEXITCODE -ne 0) { throw 'Possible Send fail-closed IDENTICAL suite failed' }
+      - name: Source-exact held possible-Send review preserves Stop and durable owner, 16 paired cases
+        shell: pwsh
+        run: |
+          node tests/source5/qa_held_review_stop_owner_16_hosted.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Held review Stop and owner 16 source-exact cases failed' }
   native-qa132-browser-webcrypto:
     name: Actual source Chrome WebCrypto QA132 occurrence parity, 114 cases (nonrelease)
     runs-on: windows-2025
