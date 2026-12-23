@@ -79,6 +79,13 @@ jobs:
         run: |
           node tests/source5/qa_canonical_queue_owner40_hosted.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Canonical queue owner 40 source-exact adversarial cases failed' }
+      - name: Source-exact unqualified possible-Send cannot retire or replay, 20 paired negative cases
+        shell: pwsh
+        run: |
+          node tests/source5/qa_g16_unqualified_archive_no_replay_hosted.cjs PRIMARY
+          if ($LASTEXITCODE -ne 0) { throw 'Possible Send fail-closed PRIMARY suite failed' }
+          node tests/source5/qa_g16_unqualified_archive_no_replay_hosted.cjs IDENTICAL
+          if ($LASTEXITCODE -ne 0) { throw 'Possible Send fail-closed IDENTICAL suite failed' }
   native-qa132-browser-webcrypto:
     name: Actual source Chrome WebCrypto QA132 occurrence parity, 114 cases (nonrelease)
     runs-on: windows-2025
