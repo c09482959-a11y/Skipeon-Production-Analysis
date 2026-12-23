@@ -126,6 +126,8 @@ function makeContext(extra = {}) {
             clear:async()=>{for(const k of Object.keys(sessionState))delete sessionState[k]}
         };
     }
+    // Native exact-current-source comparator; no mocked owner acceptance.
+    vm.runInContext(between('function sameDurableSerializedOwners(', '\n}\n')+'\n}',context);
     vm.runInContext(source.slice(source.indexOf('async function exactReadyPostwriteOwner('), source.indexOf('\n}\n',source.indexOf('async function exactReadyPostwriteOwner('))+3), context);
     vm.runInContext(between('async function withPageReadDeadline(', 'async function lightweightTabReadiness('), context);
     // Keep current pure Send-evidence helpers in the legacy VM fixture.
@@ -10456,10 +10458,13 @@ async function test(name, callback) {
             latestAssistantSignature:'streaming token 2',
             userCount:2,assistantCount:2,latestTurnRole:'assistant',
             latestUserTurnKey:'same-user',latestUserText:'prior message'};
-        let writes=0,newTabs=0,clicks=0;
+        let writes=0,newTabs=0,clicks=0,localControl=null;
         const ctx=makeContext({
-            isRunning:true,persistState:async()=>{writes++;return true;},
-            chrome:{tabs:{
+            isRunning:true,persistState:async(next)=>{writes++;localControl.automationState=JSON.parse(JSON.stringify(next));return true;},
+            chrome:{storage:{
+                local:{get:async()=>JSON.parse(JSON.stringify(localControl))},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            },tabs:{
                 get:async id=>{assert.equal(id,7);return {id:7,url:chat,status:'complete',windowId:1};},
                 create:async()=>{newTabs++;throw Error('False rollover must not create tab');}
             }},
@@ -10474,6 +10479,9 @@ async function test(name, callback) {
             readyBusyStableSince:Date.now()-4*60*1000,
             readyBusyTurnFingerprint:ctx.readyBusyTurnFingerprint(snap),
             readyBusyFingerprint:'prior assistant text fingerprint'};
+        localControl={automationState:JSON.parse(JSON.stringify(state)),
+            automationRunEpoch:state.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         const result=await ctx.waitForSafeSubmissionWindow(state);
         assert.equal(result.kind,'PRE_SEND_OBSERVATION_PENDING');
         assert.ok(writes>=1);
