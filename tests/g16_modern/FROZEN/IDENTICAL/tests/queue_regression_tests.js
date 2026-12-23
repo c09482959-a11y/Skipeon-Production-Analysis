@@ -518,7 +518,7 @@ async function test(name, callback) {
     });
 
     await test('Idle prior response without buttons eventually allows next submission', async () => {
-        let clock = 1000;
+        let clock = 1000,localControl=null;
         class FakeDate extends Date {static now(){return clock;}}
         const context=makeContext({
             Date:FakeDate,isRunning:true,
@@ -529,12 +529,19 @@ async function test(name, callback) {
                 latestAssistantPostResponseAction:false,
                 latestAssistantSignature:'done',href:'https://chatgpt.com/c/a'
             }),
-            persistState:async () => true,
+            persistState:async next=>{localControl.automationState=JSON.parse(JSON.stringify(next));return true;},
+            chrome:{storage:{
+               local:{get:async()=>JSON.parse(JSON.stringify(localControl))},
+               session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             clearRecovery:()=>{},
             sleep:async ms => {clock+=ms;}
         });
         evaluate(context, waitSafe);
-        const state={status:'RUNNING',tabId:33,queue:['last']};
+        const state={status:'RUNNING',phase:'READY',runEpoch:'owner',tabId:33,targetUrl:'https://chatgpt.com/c/a',queue:['last'],sendAttempt:0,currentMessage:null};
+        localControl={automationState:JSON.parse(JSON.stringify(state)),
+            automationRunEpoch:state.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         const window=await context.waitForSafeSubmissionWindow(state);
         assert.equal(window.kind,'ASSISTANT');
         assert.ok(clock >= 61000);
@@ -679,6 +686,7 @@ async function test(name, callback) {
 
     await test('Durable pre-click write occurs before any injected send attempt', async () => {
         const timeline=[];
+        let durableCurrent=null;
         const context=makeContext({
             isRunning:true, normalizeText,
             resolveTargetTab:async()=>({id:33}),
@@ -687,22 +695,49 @@ async function test(name, callback) {
                 userTurnOrdinals:[],busy:false,composerText:''
             }),
             submissionAlreadyObserved:()=>false,
-            clickOrConfirmSubmission:async state=>{
+            clickOrConfirmSubmission:async (state,options)=>{
+                if (options?.prepareOnly===true) {
+                    timeline.push(['prepare',state.submissionClickLatchedAt]);
+                    return {prepared:true,submitted:false,clicked:false,uncertain:false,
+                        preSendStage:'COMPOSER_VERIFIED',
+                        diagnosticStages:['TEXT_VERIFIED','COMPOSER_VERIFIED']};
+                }
+                assert.equal(options?.verifiedOnly,true);
                 timeline.push(['click',state.submissionClickLatchedAt]);
                 return {submitted:true,userCount:3,userTurnKey:'new-key'};
             },
+            recoveryOwnerFence:state=>()=>{
+                return state.status==='RUNNING' && state.phase==='SUBMITTING' &&
+                    state.runEpoch==='case11-owned-epoch' &&
+                    state.tabId===33 && state.queue[0]==='last message';
+            },
+            verifyArchivalSourceGuard:async()=>true,
+            appendSendPipelineStages:(state,stages)=>{state.sendPipelineHistory=[...(state.sendPipelineHistory||[]),...stages]},
             persistState:async state=>{
                 timeline.push(['persist',state.submissionClickLatchedAt]);
+                durableCurrent=JSON.parse(JSON.stringify(state));
                 return true;
             },
+            chrome:{storage:{
+                local:{get:async()=>({
+                    isRunning:true,automationUserStop:false,
+                    automationRunEpoch:'case11-owned-epoch',
+                    automationState:durableCurrent,
+                    skipeonStopPriorityIntentV1:null
+                })},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             clearRecovery:()=>{},
             notifyPopup:()=>{},
             enterRecovery:async()=>{throw Error('Unexpected recovery');},
             sleep:async()=>{}
         });
         evaluate(context,between('async function reconcileOrSubmit(', 'async function observeResponse('));
+        vm.runInContext(between('async function commitPreparedSubmissionIntent(', 'async function commitSubmissionIntent('),context);
         const state={status:'RUNNING',phase:'SUBMITTING',tabId:33,
-            queue:['last message'],currentMessage:'last message',userTurnKeysBefore:[],userCountBefore:2};
+            runEpoch:'case11-owned-epoch',targetUrl:'https://chatgpt.com/c/a',
+            queue:['last message'],currentMessage:'last message',
+            userTurnKeysBefore:[],userCountBefore:2,sendAttempt:1};
         await context.reconcileOrSubmit(state);
         const clickAt=timeline.findIndex(x=>x[0]==='click');
         const intentAt=timeline.findIndex(x=>x[0]==='persist' && x[1]>0);
@@ -1112,6 +1147,11 @@ async function test(name, callback) {
     await test('New run state and epoch are committed in the same storage transaction', async () => {
         const writes=[];
         let launched=false;
+        // Real Chrome durable session Stop tombstone and fresh Start owner
+        // instead of the obsolete local-only storage mock.
+        const durable={isRunning:false,automationUserStop:true,
+          skipeonStopPriorityIntentV1:null};
+        const session={skipeonStopRecoveryFenceV1:null};
         const ctx=makeContext({
             executionPromise:null,isRunning:false,restoreInFlight:false,startInFlight:false,
             normalizeChatTargetUrl:v=>v,
@@ -1125,12 +1165,23 @@ async function test(name, callback) {
             startHeartbeat:async()=>{},
             awaitPostRebootQuiescence:async()=>{},
             runState:()=>{launched=true;},
+            navigator:{locks:{request:async (name,options,fn)=>{
+                assert(['skipeon-canonical-storage-v1',
+                  'skipeon-stop-session-emergency-write-v1'].includes(name));
+                assert.equal(options.mode,'exclusive');
+                return fn({name,mode:'exclusive'});
+            }}},
             chrome:{
-                tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/valid'})},
-                storage:{local:{
-                    get:async()=>({isRunning:false,automationUserStop:true}),
-                    set:async v=>writes.push(v)
-                }}
+                tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/valid',
+                    windowId:1,incognito:false,status:'complete'})},
+                storage:{
+                    session:{get:async keys=>structuredClone(session),
+                        set:async values=>Object.assign(session,structuredClone(values))},
+                    local:{
+                        get:async keys=>structuredClone(durable),
+                        set:async v=>{writes.push(structuredClone(v));Object.assign(durable,structuredClone(v));}
+                    }
+                }
             }
         });
         evaluate(ctx,between('async function startSequence(', 'async function stopSequence('));
@@ -1714,6 +1765,7 @@ async function test(name, callback) {
                 runEpoch:'stopped',targetUrl:'https://chatgpt.com/c/a',tabId:33}
         };
         let writes=0;
+        store.skipeonStopPriorityIntentV1=null;
         const ctx=makeContext({
             executionPromise:null,isRunning:false,restoreInFlight:false,startInFlight:false,
             durableStateFingerprint:()=> 'v',lastStateWrittenAt:0,lastStateFingerprint:null,
@@ -1722,8 +1774,12 @@ async function test(name, callback) {
             awaitPostRebootQuiescence:async()=>true,runState:()=>{},
             AUTOMATION_STATE_KEY:'automationState',AUTOMATION_STOP_KEY:'automationUserStop',
             AUTOMATION_EPOCH_KEY:'automationRunEpoch',
-            chrome:{tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/a'})},
-                storage:{local:{get:async()=>store,set:async v=>{writes++;Object.assign(store,v);}}}}
+            navigator:{locks:{request:async(name,opts,fn)=>{
+               assert(['skipeon-canonical-storage-v1','skipeon-stop-session-emergency-write-v1'].includes(name));
+               assert.equal(opts.mode,'exclusive');return fn({name,mode:'exclusive'});
+            }}},
+            chrome:{tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/a',windowId:1,incognito:false,status:'complete'})},
+                storage:{session:{get:async()=>({skipeonStopRecoveryFenceV1:null}),set:async()=>{}},local:{get:async()=>store,set:async v=>{writes++;Object.assign(store,v);}}}}
         });
         evaluate(ctx,between('async function startSequence(', 'async function stopSequence('));
         assert.equal(await ctx.startSequence({tabId:33,messages:selected,repeatContinuously:false}),undefined);
@@ -1757,13 +1813,37 @@ async function test(name, callback) {
             serializedStorageMutation:fn=>fn(),
             chrome:{storage:{local:{
                 get:async()=>({automationState:{status:'ATTENTION_REQUIRED',
-                    requiresReview:true,queue:['uncertain'],
+                    requiresReview:true,queue:['uncertain'],sourceSequence:['uncertain'],
                     lastAttemptOutcome:{kind:'UNKNOWN_INJECTION_RESULT'}}}),
                 set:async v=>{saved=v;}
             }}},
             stopHeartbeat:async()=>{},
             notifyPopup:()=>{}
         });
+        // Modern test-only exact Chrome local/session readback. The immutable
+        // application Stop must still commit history and verify the stored postimage.
+        const originalLocalGet=ctx.chrome.storage.local.get;
+        const originalLocalSet=ctx.chrome.storage.local.set;
+        let verifiedLocal=await originalLocalGet(['automationState']);
+        ctx.chrome.storage.local.get=async()=>verifiedLocal;
+        ctx.chrome.storage.local.set=async v=>{
+            await originalLocalSet(v);
+            Object.assign(verifiedLocal,v);
+        };
+        const verifiedSession={skipeonStopRecoveryFenceV1:null};
+        ctx.chrome.storage.session={
+            get:async()=>structuredClone(verifiedSession),
+            set:async v=>Object.assign(verifiedSession,structuredClone(v))
+        };
+        ctx.navigator={locks:{request:async(name,options,callback)=>{
+            assert(['skipeon-canonical-storage-v1',
+                'skipeon-stop-session-emergency-write-v1'].includes(name));
+            assert.equal(options.mode,'exclusive');
+            return callback({name,mode:'exclusive'});
+        }}};
+        // Import exact first-party constant; no synthetic fallback.
+        vm.runInContext(between('const SELF_REPAIR_SESSION_TAB_KEY',
+            '// Source-only, one-use physical Create.'),ctx);
         evaluate(ctx,between('async function stopSequence(', 'function ensureExecution('));
         await ctx.stopSequence();
         assert.equal(saved.automationState.requiresReview,true);
@@ -2003,7 +2083,7 @@ async function test(name, callback) {
     await test('New Start target automatically archives stopped queue without modal',async()=>{
         const store={isRunning:false,automationUserStop:true,
             automationState:{status:'STOPPED',queue:['remaining'],
-                tabId:33,targetUrl:'https://chatgpt.com/c/old'}};
+                tabId:33,targetUrl:'https://chatgpt.com/c/old'},skipeonStopPriorityIntentV1:null};
         const ctx=makeContext({
             executionPromise:null,isRunning:false,restoreInFlight:false,startInFlight:false,
             durableStateFingerprint:()=> 'f',lastStateWrittenAt:0,lastStateFingerprint:null,
@@ -2012,8 +2092,13 @@ async function test(name, callback) {
             awaitPostRebootQuiescence:async()=>{},runState:()=>{},
             AUTOMATION_STATE_KEY:'automationState',AUTOMATION_STOP_KEY:'automationUserStop',
             AUTOMATION_EPOCH_KEY:'automationRunEpoch',
-            chrome:{tabs:{get:async()=>({id:44,url:'https://chatgpt.com/c/new'})},
-                storage:{local:{get:async()=>store,set:async v=>Object.assign(store,v)}}}
+            navigator:{locks:{request:async(name,opts,fn)=>{
+                assert(['skipeon-canonical-storage-v1',
+                  'skipeon-stop-session-emergency-write-v1'].includes(name));
+                assert.equal(opts.mode,'exclusive');return fn({name,mode:'exclusive'});
+            }}},
+            chrome:{tabs:{get:async()=>({id:44,url:'https://chatgpt.com/c/new',windowId:1,incognito:false,status:'complete'})},
+                storage:{session:{get:async()=>({skipeonStopRecoveryFenceV1:null}),set:async()=>{}},local:{get:async()=>store,set:async v=>Object.assign(store,v)}}}
         });
         evaluate(ctx,between('async function startSequence(', 'async function stopSequence('));
         await ctx.startSequence({tabId:44,messages:['remaining']});
@@ -2023,7 +2108,7 @@ async function test(name, callback) {
     });
 
     await test('Long-running generation continues automated monitoring without review',async()=>{
-        let checks=0,reviews=0;
+        let checks=0,reviews=0,localControl=null;
         class FakeDate extends Date {static now(){return 3*60*60*1000;}}
         const ctx=makeContext({
             Date:FakeDate,isRunning:true,
@@ -2031,12 +2116,19 @@ async function test(name, callback) {
             inspectConversation:async()=>{checks++;return {
                 busy:true,href:'https://chatgpt.com/c/a'
             };},
-            persistState:async()=>true,
+            persistState:async next=>{localControl.automationState=JSON.parse(JSON.stringify(next));return true;},
+            chrome:{storage:{
+               local:{get:async()=>JSON.parse(JSON.stringify(localControl))},
+               session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             requireManualReview:async()=>{reviews++;},
             sleep:async()=>{ctx.isRunning=false;}
         });
         evaluate(ctx,waitSafe);
-        const s={status:'RUNNING',phase:'READY',readyWaitStartedAt:1000,queue:['pending']};
+        const s={status:'RUNNING',phase:'READY',runEpoch:'owner',tabId:3,targetUrl:'https://chatgpt.com/c/a',readyWaitStartedAt:1000,queue:['pending'],sendAttempt:0,currentMessage:null};
+        localControl={automationState:JSON.parse(JSON.stringify(s)),
+            automationRunEpoch:s.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         const result=await ctx.waitForSafeSubmissionWindow(s);
         assert.equal(result,null);
         assert.equal(reviews,0);
@@ -2340,6 +2432,30 @@ async function test(name, callback) {
             stopHeartbeat:async()=>{},
             notifyPopup:()=>{}
         });
+        // Modern test-only exact Chrome local/session readback. The immutable
+        // application Stop must still commit history and verify the stored postimage.
+        const originalLocalGet=ctx.chrome.storage.local.get;
+        const originalLocalSet=ctx.chrome.storage.local.set;
+        let verifiedLocal=await originalLocalGet(['automationState']);
+        ctx.chrome.storage.local.get=async()=>verifiedLocal;
+        ctx.chrome.storage.local.set=async v=>{
+            await originalLocalSet(v);
+            Object.assign(verifiedLocal,v);
+        };
+        const verifiedSession={skipeonStopRecoveryFenceV1:null};
+        ctx.chrome.storage.session={
+            get:async()=>structuredClone(verifiedSession),
+            set:async v=>Object.assign(verifiedSession,structuredClone(v))
+        };
+        ctx.navigator={locks:{request:async(name,options,callback)=>{
+            assert(['skipeon-canonical-storage-v1',
+                'skipeon-stop-session-emergency-write-v1'].includes(name));
+            assert.equal(options.mode,'exclusive');
+            return callback({name,mode:'exclusive'});
+        }}};
+        // Import exact first-party constant; no synthetic fallback.
+        vm.runInContext(between('const SELF_REPAIR_SESSION_TAB_KEY',
+            '// Source-only, one-use physical Create.'),ctx);
         evaluate(ctx,between('async function stopSequence(', 'async function discardStoppedQueue('));
         await ctx.stopSequence();
         assert.equal(saved.automationState.requiresReview,true);
@@ -2360,12 +2476,36 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>({automationState:{status:'RUNNING',
                     phase:'WAITING',currentMessage:'submitted',
-                    submittedUserTurnCommitted:true,queue:['submitted']}}),
+                    submittedUserTurnCommitted:true,queue:['submitted'],sourceSequence:['submitted']}}),
                 set:async values=>{saved=values;}
             }}},
             stopHeartbeat:async()=>{},
             notifyPopup:()=>{}
         });
+        // Modern test-only exact Chrome local/session readback. The immutable
+        // application Stop must still commit history and verify the stored postimage.
+        const originalLocalGet=ctx.chrome.storage.local.get;
+        const originalLocalSet=ctx.chrome.storage.local.set;
+        let verifiedLocal=await originalLocalGet(['automationState']);
+        ctx.chrome.storage.local.get=async()=>verifiedLocal;
+        ctx.chrome.storage.local.set=async v=>{
+            await originalLocalSet(v);
+            Object.assign(verifiedLocal,v);
+        };
+        const verifiedSession={skipeonStopRecoveryFenceV1:null};
+        ctx.chrome.storage.session={
+            get:async()=>structuredClone(verifiedSession),
+            set:async v=>Object.assign(verifiedSession,structuredClone(v))
+        };
+        ctx.navigator={locks:{request:async(name,options,callback)=>{
+            assert(['skipeon-canonical-storage-v1',
+                'skipeon-stop-session-emergency-write-v1'].includes(name));
+            assert.equal(options.mode,'exclusive');
+            return callback({name,mode:'exclusive'});
+        }}};
+        // Import exact first-party constant; no synthetic fallback.
+        vm.runInContext(between('const SELF_REPAIR_SESSION_TAB_KEY',
+            '// Source-only, one-use physical Create.'),ctx);
         evaluate(ctx,between('async function stopSequence(', 'async function discardStoppedQueue('));
         await ctx.stopSequence();
         assert.equal(saved.automationState.requiresReview,true);
@@ -2391,6 +2531,30 @@ async function test(name, callback) {
             stopHeartbeat:async()=>{},
             notifyPopup:()=>{}
         });
+        // Modern test-only exact Chrome local/session readback. The immutable
+        // application Stop must still commit history and verify the stored postimage.
+        const originalLocalGet=ctx.chrome.storage.local.get;
+        const originalLocalSet=ctx.chrome.storage.local.set;
+        let verifiedLocal=await originalLocalGet(['automationState']);
+        ctx.chrome.storage.local.get=async()=>verifiedLocal;
+        ctx.chrome.storage.local.set=async v=>{
+            await originalLocalSet(v);
+            Object.assign(verifiedLocal,v);
+        };
+        const verifiedSession={skipeonStopRecoveryFenceV1:null};
+        ctx.chrome.storage.session={
+            get:async()=>structuredClone(verifiedSession),
+            set:async v=>Object.assign(verifiedSession,structuredClone(v))
+        };
+        ctx.navigator={locks:{request:async(name,options,callback)=>{
+            assert(['skipeon-canonical-storage-v1',
+                'skipeon-stop-session-emergency-write-v1'].includes(name));
+            assert.equal(options.mode,'exclusive');
+            return callback({name,mode:'exclusive'});
+        }}};
+        // Import exact first-party constant; no synthetic fallback.
+        vm.runInContext(between('const SELF_REPAIR_SESSION_TAB_KEY',
+            '// Source-only, one-use physical Create.'),ctx);
         evaluate(ctx,between('async function stopSequence(', 'async function discardStoppedQueue('));
         await ctx.stopSequence();
         assert.notEqual(saved.automationState.requiresReview,true);
@@ -2627,19 +2791,24 @@ async function test(name, callback) {
     await test('Failed unsent-editor latch-release write preserves durable Send intent and never clicks',async()=>{
         let checks=0,clicks=0,recovered=0;
         const originalLatch=Date.now()-70000;
-        const state={status:'RUNNING',phase:'SUBMITTING',tabId:33,
+        let localControl=null;
+        const state={status:'RUNNING',phase:'SUBMITTING',runEpoch:'owned-source5',targetUrl:'https://chatgpt.com/c/a',tabId:33,
             currentMessage:'Exact pending prompt',
             queue:['Exact pending prompt','next'],
             submissionClickLatchedAt:originalLatch,
             userCountBefore:0,userTurnKeysBefore:[],
             lastAttemptOutcome:{kind:'SUBMISSION_INTENT_PENDING'}};
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             isRunning:true,normalizeText,
             resolveTargetTab:async()=>({id:33}),
             inspectConversation:async()=>({
                 busy:false,composerText:'Exact pending prompt',
                 userCount:0,userTurnKeys:[],userTurnOrdinals:[],
-                userTexts:[],errorText:null
+                userTexts:[],errorText:null,href:'https://chatgpt.com/c/a'
             }),
             submissionAlreadyObserved:()=>false,
             clickOrConfirmSubmission:async()=>{clicks++;},
@@ -2659,6 +2828,9 @@ async function test(name, callback) {
         });
         evaluate(ctx,between('async function reconcileOrSubmit(',
             'async function observeResponse('));
+        localControl={automationState:structuredClone(state),
+            automationRunEpoch:state.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         await ctx.reconcileOrSubmit(state);
         assert.equal(checks,1);
         assert.equal(recovered,1);
@@ -2671,11 +2843,19 @@ async function test(name, callback) {
     await test('Failed busy Send receipt does not publish uncommitted in-flight flags',async()=>{
         let clicks=0,recoveries=0;
         const latch=Date.now()-5000;
-        const state={status:'RUNNING',phase:'SUBMITTING',tabId:3,
+        const state={status:'RUNNING',phase:'SUBMITTING',tabId:3,runEpoch:'owned',targetUrl:'https://chatgpt.com/c/a',
             queue:['possible send','next'],currentMessage:'possible send',
             submissionClickLatchedAt:latch,submissionClickSawBusy:false,
             responseBusySeen:false,userTurnKeysBefore:[]};
+        const localControl={
+            automationState:structuredClone(state),automationRunEpoch:state.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,isRunning:true
+        };
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             isRunning:true,resolveTargetTab:async()=>({id:3}),
             inspectConversation:async()=>({
                 busy:true,composerText:'',userCount:0,
@@ -2878,7 +3058,7 @@ async function test(name, callback) {
 
     await test('Rejected pending-Send acknowledgment does not publish recovery metadata before commit',async()=>{
         let writes=0,recoveries=0,clicks=0;
-        const state={status:'RUNNING',phase:'SUBMITTING',tabId:33,
+        const state={status:'RUNNING',phase:'SUBMITTING',tabId:33,runEpoch:'owned',
             targetUrl:'https://chatgpt.com/c/a',
             queue:['uncertain send','next'],
             currentMessage:'uncertain send',sendAttempt:1,
@@ -2886,7 +3066,15 @@ async function test(name, callback) {
             submissionClickSawBusy:false,
             userCountBefore:0,userTurnKeysBefore:[],
             recoveryReason:'Original reason',recoveryAttempt:2};
+        const localControl={
+            automationState:structuredClone(state),automationRunEpoch:state.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,isRunning:true
+        };
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             isRunning:true,
             resolveTargetTab:async()=>({id:33}),
             inspectConversation:async()=>({
@@ -3258,6 +3446,7 @@ async function test(name, callback) {
             automationUserStop:false,automationRunEpoch:'old-epoch',
             automationSupersededRuns:[]};
         let launches=0;
+        store.skipeonStopPriorityIntentV1=null;
         const ctx=makeContext({
             executionPromise:Promise.resolve(),
             isRunning:true,restoreInFlight:false,startInFlight:false,
@@ -3272,9 +3461,15 @@ async function test(name, callback) {
             startHeartbeat:async()=>{},
             awaitPostRebootQuiescence:async()=>{},
             runState:()=>{launches++;},
+            navigator:{locks:{request:async(name,options,fn)=>{
+                assert(['skipeon-canonical-storage-v1',
+                  'skipeon-stop-session-emergency-write-v1'].includes(name));
+                assert.equal(options.mode,'exclusive');
+                return fn({name,mode:'exclusive'});
+            }}},
             chrome:{
-                tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/new'})},
-                storage:{local:{
+                tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/new',windowId:1,incognito:false,status:'complete'})},
+                storage:{session:{get:async()=>({skipeonStopRecoveryFenceV1:null}),set:async()=>{}},local:{
                     get:async()=>store,
                     set:async values=>Object.assign(store,values)
                 }}
@@ -3452,7 +3647,7 @@ async function test(name, callback) {
             targetUrl:'https://chatgpt.com/c/same',tabId:33,
             queue:['old pending'],requiresReview:false};
         const store={automationUserStop:true,isRunning:false,
-            automationState:previous,automationRunEpoch:null};
+            automationState:previous,automationRunEpoch:null,skipeonStopPriorityIntentV1:null};
         const ctx=makeContext({
             executionPromise:Promise.resolve(),
             isRunning:false,restoreInFlight:false,startInFlight:false,
@@ -3467,9 +3662,15 @@ async function test(name, callback) {
             startHeartbeat:async()=>{},
             awaitPostRebootQuiescence:async()=>{},
             runState:()=>{},
+            navigator:{locks:{request:async(name,options,fn)=>{
+                assert(['skipeon-canonical-storage-v1',
+                  'skipeon-stop-session-emergency-write-v1'].includes(name));
+                assert.equal(options.mode,'exclusive');
+                return fn({name,mode:'exclusive'});
+            }}},
             chrome:{
-                tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/same'})},
-                storage:{local:{
+                tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/same',windowId:1,incognito:false,status:'complete'})},
+                storage:{session:{get:async()=>({skipeonStopRecoveryFenceV1:null}),set:async()=>{}},local:{
                     get:async()=>store,
                     set:async changes=>Object.assign(store,changes)
                 }}
@@ -3554,7 +3755,7 @@ async function test(name, callback) {
 
     await test('Unbound variable is durably deferred and remaining prompts launch',async()=>{
         const store={isRunning:false,automationUserStop:false,
-            automationVariables:{known:'A'}};
+            automationVariables:{known:'A'},skipeonStopPriorityIntentV1:null};
         const ctx=makeContext({
             executionPromise:null,isRunning:false,restoreInFlight:false,startInFlight:false,
             AUTOMATION_STATE_KEY:'automationState',AUTOMATION_STOP_KEY:'automationUserStop',
@@ -3564,8 +3765,9 @@ async function test(name, callback) {
             lastStateWrittenAt:0,redundantMessageCacheRemoved:false,
             startHeartbeat:async()=>{},awaitPostRebootQuiescence:async()=>{},
             runState:()=>{},
-            chrome:{tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/a'})},
-                storage:{local:{get:async()=>store,
+            navigator:{locks:{request:async(name,opts,fn)=>{assert(['skipeon-canonical-storage-v1','skipeon-stop-session-emergency-write-v1'].includes(name));assert.equal(opts.mode,'exclusive');return fn({name,mode:'exclusive'});}}},
+            chrome:{tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/a',windowId:1,incognito:false,status:'complete'})},
+                storage:{session:{get:async()=>({skipeonStopRecoveryFenceV1:null}),set:async()=>{}},local:{get:async()=>store,
                     set:async changes=>Object.assign(store,changes)}}}
         });
         evaluate(ctx,between('async function startSequence(', 'async function stopSequence('));
@@ -3629,6 +3831,7 @@ async function test(name, callback) {
             requiresReview:true,lastAttemptOutcome:{kind:'STOPPED_IN_FLIGHT'}};
         const store={automationUserStop:true,isRunning:false,
             automationState:previous,automationRunEpoch:null};
+        store.skipeonStopPriorityIntentV1=null;
         const ctx=makeContext({
             executionPromise:null,isRunning:false,restoreInFlight:false,startInFlight:false,
             AUTOMATION_STATE_KEY:'automationState',AUTOMATION_STOP_KEY:'automationUserStop',
@@ -3639,8 +3842,14 @@ async function test(name, callback) {
             lastStateFingerprint:null,lastStateWrittenAt:0,
             redundantMessageCacheRemoved:false,
             startHeartbeat:async()=>{},awaitPostRebootQuiescence:async()=>{},runState:()=>{},
-            chrome:{tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/same'})},
-                storage:{local:{get:async()=>store,
+            navigator:{locks:{request:async(name,options,fn)=>{
+                assert(['skipeon-canonical-storage-v1',
+                  'skipeon-stop-session-emergency-write-v1'].includes(name));
+                assert.equal(options.mode,'exclusive');
+                return fn({name,mode:'exclusive'});
+            }}},
+            chrome:{tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/same',windowId:1,incognito:false,status:'complete'})},
+                storage:{session:{get:async()=>({skipeonStopRecoveryFenceV1:null}),set:async()=>{}},local:{get:async()=>store,
                     set:async changes=>Object.assign(store,changes)}}}
         });
         evaluate(ctx,between('async function startSequence(', 'async function stopSequence('));
@@ -4747,15 +4956,22 @@ async function test(name, callback) {
             unresolvedSubmissions:[{kind:'OLDER',message:'historical'}]};
         const store={automationUserStop:true,isRunning:false,
             automationState:previous,automationVariables:{}};
+        store.skipeonStopPriorityIntentV1=null;
         const ctx=makeContext({
             executionPromise:null,isRunning:false,restoreInFlight:false,startInFlight:false,
             normalizeChatTargetUrl:v=>v,serializedStorageMutation:fn=>fn(),
             durableStateFingerprint:()=> 'fp',lastStateFingerprint:null,
             lastStateWrittenAt:0,redundantMessageCacheRemoved:false,
             startHeartbeat:async()=>{},awaitPostRebootQuiescence:async()=>{},runState:()=>{},
+            navigator:{locks:{request:async(name,options,fn)=>{
+                assert(['skipeon-canonical-storage-v1',
+                  'skipeon-stop-session-emergency-write-v1'].includes(name));
+                assert.equal(options.mode,'exclusive');
+                return fn({name,mode:'exclusive'});
+            }}},
             chrome:{
-                tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/same'})},
-                storage:{local:{
+                tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/same',windowId:1,incognito:false,status:'complete'})},
+                storage:{session:{get:async()=>({skipeonStopRecoveryFenceV1:null}),set:async()=>{}},local:{
                     get:async()=>store,set:async value=>Object.assign(store,value)
                 }}
             }
@@ -4776,15 +4992,22 @@ async function test(name, callback) {
             requiresReview:true,targetUrl:'https://chatgpt.com/c/same'};
         const store={automationUserStop:true,isRunning:false,
             automationState:previous,automationVariables:{}};
+        store.skipeonStopPriorityIntentV1=null;
         const ctx=makeContext({
             executionPromise:null,isRunning:false,restoreInFlight:false,startInFlight:false,
             normalizeChatTargetUrl:v=>v,serializedStorageMutation:fn=>fn(),
             durableStateFingerprint:()=> 'fp',lastStateFingerprint:null,
             lastStateWrittenAt:0,redundantMessageCacheRemoved:false,
             startHeartbeat:async()=>{},awaitPostRebootQuiescence:async()=>{},runState:()=>{},
+            navigator:{locks:{request:async(name,options,fn)=>{
+                assert(['skipeon-canonical-storage-v1',
+                  'skipeon-stop-session-emergency-write-v1'].includes(name));
+                assert.equal(options.mode,'exclusive');
+                return fn({name,mode:'exclusive'});
+            }}},
             chrome:{
-                tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/same'})},
-                storage:{local:{
+                tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/same',windowId:1,incognito:false,status:'complete'})},
+                storage:{session:{get:async()=>({skipeonStopRecoveryFenceV1:null}),set:async()=>{}},local:{
                     get:async()=>store,set:async value=>Object.assign(store,value)
                 }}
             }
@@ -5207,7 +5430,12 @@ async function test(name, callback) {
 
     await test('Acknowledged Send storage failure retains original phase, latch and pending queue',async()=>{
         let writes=0;
+        let localControl=null;
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             persistState:async()=>{
                 writes++;throw Error('durable storage unavailable');
             }
@@ -5215,9 +5443,13 @@ async function test(name, callback) {
         evaluate(ctx);
         const state={status:'RUNNING',phase:'SUBMITTING',
             queue:['sent maybe','next'],currentMessage:'sent maybe',
-            runEpoch:'owned',submissionClickLatchedAt:7777,
+            runEpoch:'owned',submissionClickLatchedAt:7777,sendAttempt:1,
             submittedUserTurnCommitted:false,submittedUserTurnKey:null,
             recoveryReason:'click pending'};
+        localControl={
+            automationState:structuredClone(state),automationRunEpoch:state.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,isRunning:true
+        };
         await assert.rejects(ctx.commitSubmissionAcknowledgment(state,{
             submitted:true,userCount:3,userTurnKey:'new-user-turn'
         }),/durable storage unavailable/);
@@ -5231,20 +5463,30 @@ async function test(name, callback) {
     });
 
     await test('Durable positive Send acknowledgment commits WAITING before modifying active worker',async()=>{
-        let committed=null;
+        let committed=null,localControl=null;
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             persistState:async candidate=>{
                 assert.equal(candidate.phase,'WAITING');
                 assert.equal(candidate.submissionClickLatchedAt,null);
                 committed=JSON.parse(JSON.stringify(candidate));
+                localControl.automationState=structuredClone(candidate);
                 return true;
             }
         });
         evaluate(ctx);
         const state={status:'RUNNING',phase:'SUBMITTING',
             queue:['sent maybe','next'],currentMessage:'sent maybe',
-            runEpoch:'owned',submissionClickLatchedAt:7777,
+            runEpoch:'owned',submissionClickLatchedAt:7777,sendAttempt:1,
             responseBusySeen:false,submittedUserTurnCommitted:false};
+        localControl={
+            isRunning:true,automationRunEpoch:state.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,
+            automationState:structuredClone(state)
+        };
         assert.equal(await ctx.commitSubmissionAcknowledgment(state,{
             submitted:true,userCount:3,userTurnKey:'user-key',busy:true
         }),true);
@@ -5257,7 +5499,12 @@ async function test(name, callback) {
     });
 
     await test('Superseded Send acknowledgment cannot overwrite newer run or erase uncertainty',async()=>{
+        let localControl=null;
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             persistState:async candidate=>{
                 candidate.status='STOPPED';return false;
             }
@@ -5265,8 +5512,12 @@ async function test(name, callback) {
         evaluate(ctx);
         const state={status:'RUNNING',phase:'SUBMITTING',
             queue:['possibly sent','next'],currentMessage:'possibly sent',
-            runEpoch:'obsolete',submissionClickLatchedAt:345,
+            runEpoch:'obsolete',submissionClickLatchedAt:345,sendAttempt:1,
             submittedUserTurnCommitted:false};
+        localControl={
+            automationState:structuredClone(state),automationRunEpoch:state.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,isRunning:true
+        };
         assert.equal(await ctx.commitSubmissionAcknowledgment(state,{
             submitted:true,userCount:12,userTurnKey:'key'
         }),false);
@@ -5763,15 +6014,34 @@ async function test(name, callback) {
 
     await test('Unknown phase with committed user turn resumes WAITING not resend',async()=>{
         let savedPhase=null, observations=0;
+        // Fully committed, source-bound unique user turn (not just a
+        // flag). Every accepted state write is independently read back.
+        let durableControl=null;
         const ctx=makeContext({
             isRunning:true,
-            persistState:async candidate=>{savedPhase=candidate.phase;return true;},
-            waitForResponse:async state=>{observations++;state.status='STOPPED';}
+            persistState:async candidate=>{
+                savedPhase=candidate.phase;
+                durableControl.automationState=structuredClone(candidate);
+                return true;
+            },
+            waitForResponse:async state=>{observations++;state.status='STOPPED';},
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(durableControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }}
         });
         evaluate(ctx,queueRunner);
         const state={status:'RUNNING',phase:'UNRECOGNIZED',
             queue:['already sent'],currentMessage:'already sent',
-            submittedUserTurnCommitted:true,submittedUserTurnKey:'turn-123'};
+            submittedUserTurnCommitted:true,submittedUserTurnKey:'turn-123',
+            sendAttempt:1,runEpoch:'real-durable-accepted-turn',
+            userTurnKeysBefore:['turn-122']};
+        durableControl={
+            isRunning:true,automationUserStop:false,
+            automationRunEpoch:state.runEpoch,
+            automationState:structuredClone(state),
+            skipeonStopPriorityIntentV1:null
+        };
         await ctx.processQueue(state);
         assert.equal(savedPhase,'WAITING');
         assert.equal(observations,1);
@@ -5788,7 +6058,17 @@ async function test(name, callback) {
         evaluate(ctx,queueRunner);
         const state={status:'RUNNING',phase:'UNKNOWN',
             queue:['pending'],currentMessage:'pending',
-            submissionClickLatchedAt:101};
+            submissionClickLatchedAt:101,runEpoch:'G16-error-owner'};
+        const localControl={
+            isRunning:true,automationUserStop:false,
+            automationRunEpoch:state.runEpoch,
+            automationState:structuredClone(state),
+            skipeonStopPriorityIntentV1:null
+        };
+        ctx.chrome={storage:{
+            local:{get:async()=>structuredClone(localControl)},
+            session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+        }};
         await assert.rejects(ctx.processQueue(state),/storage unavailable/);
         assert.equal(state.phase,'UNKNOWN');
         assert.equal(state.submissionClickLatchedAt,101);
@@ -6016,7 +6296,7 @@ async function test(name, callback) {
     });
 
     await test('Deferred unanswered prior user turn qualifies for unattended next prompt only after stable idle',async()=>{
-        let clock=120000, observations=0,writes=0;
+        let clock=120000, observations=0,writes=0,localControl=null;
         class FakeDate extends Date{static now(){return clock;}}
         const snap={
             href:'https://chatgpt.com/c/locked',busy:false,errorText:null,
@@ -6029,7 +6309,12 @@ async function test(name, callback) {
             inspectConversation:async()=>{observations++;return {...snap};},
             resolveTargetTab:async()=>({id:33,url:snap.href}),
             reconcileObservedChatTarget:(_state,url)=>url===snap.href,
-            persistState:async()=>{writes++;return true;},
+            persistState:async next=>{
+                writes++;localControl.automationState=JSON.parse(JSON.stringify(next));return true;},
+            chrome:{storage:{
+               local:{get:async()=>JSON.parse(JSON.stringify(localControl))},
+               session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             clearRecovery:state=>{state.recoveryReason=null;state.recoveryAttempt=0;},
             sleep:async()=>{clock+=30000;}
         });
@@ -6048,6 +6333,9 @@ async function test(name, callback) {
                 runEpoch:'owner',recordedAt:1000
             }],runUnresolvedStartCount:0
         };
+        localControl={automationState:JSON.parse(JSON.stringify(state)),
+            automationRunEpoch:state.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         const window=await ctx.waitForSafeSubmissionWindow(state);
         assert.equal(window.kind,'DEFERRED_IDLE');
         assert.equal(state.lastPreSubmissionOutcome.kind,'DEFERRED_PREDECESSOR_IDLE');
@@ -6137,7 +6425,7 @@ async function test(name, callback) {
     });
 
     await test('READY observes a direct timeout predecessor and automatically admits distinct next prompt after stable idle',async()=>{
-        let clock=200000,reads=0,writes=0;
+        let clock=200000,reads=0,writes=0,localControl=null;
         class Clock extends Date{static now(){return clock;}}
         const snap={
             href:'https://chatgpt.com/c/locked',busy:false,errorText:null,
@@ -6150,7 +6438,11 @@ async function test(name, callback) {
             inspectConversation:async()=>{reads++;return {...snap};},
             resolveTargetTab:async()=>({id:33,url:snap.href}),
             reconcileObservedChatTarget:()=>true,
-            persistState:async()=>{writes++;return true;},
+            persistState:async next=>{writes++;localControl.automationState=JSON.parse(JSON.stringify(next));return true;},
+            chrome:{storage:{
+                local:{get:async()=>JSON.parse(JSON.stringify(localControl))},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             clearRecovery:state=>{state.recoveryReason=null;state.recoveryAttempt=0;},
             sleep:async()=>{clock+=30000;}
         });
@@ -6166,6 +6458,9 @@ async function test(name, callback) {
                 replayAllowed:false
             }]
         };
+        localControl={automationState:JSON.parse(JSON.stringify(state)),
+            automationRunEpoch:state.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         const ready=await ctx.waitForSafeSubmissionWindow(state);
         assert.equal(ready.kind,'DEFERRED_IDLE');
         assert.ok(reads>=3);
@@ -6175,7 +6470,7 @@ async function test(name, callback) {
     });
 
     await test('READY recognizes an unchanged pre-Send delivery banner on a directly timed-out predecessor',async()=>{
-        let clock=200000,reads=0;
+        let clock=200000,reads=0,localControl=null;
         class Clock extends Date{static now(){return clock;}}
         const old='Message delivery timed out. Please try again.';
         const snap={
@@ -6189,7 +6484,11 @@ async function test(name, callback) {
             inspectConversation:async()=>{reads++;return {...snap};},
             resolveTargetTab:async()=>({id:33,url:snap.href}),
             reconcileObservedChatTarget:()=>true,
-            persistState:async()=>true,
+            persistState:async next=>{localControl.automationState=JSON.parse(JSON.stringify(next));return true;},
+            chrome:{storage:{
+                local:{get:async()=>JSON.parse(JSON.stringify(localControl))},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             clearRecovery:state=>{state.recoveryReason=null;state.recoveryAttempt=0;},
             sleep:async()=>{clock+=30000;}
         });
@@ -6206,6 +6505,9 @@ async function test(name, callback) {
                 replayAllowed:false
             }]
         };
+        localControl={automationState:JSON.parse(JSON.stringify(state)),
+            automationRunEpoch:state.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         const ready=await ctx.waitForSafeSubmissionWindow(state);
         assert.equal(ready.kind,'DEFERRED_IDLE');
         assert.ok(reads>=3);
@@ -6515,8 +6817,12 @@ async function test(name, callback) {
     });
 
     await test('Unidentifiable click storage failure preserves original queue and latch',async()=>{
-        let clicks=0;
+        let clicks=0,localControl=null;
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             isRunning:true,normalizeText,
             persistState:async()=>{throw Error('storage unavailable');},
             notifyPopup:()=>{},
@@ -6527,9 +6833,12 @@ async function test(name, callback) {
                 'async function commitSubmissionIntent('),
             between('async function reconcileOrSubmit(',
                 'async function observeResponse('));
-        const state={status:'RUNNING',phase:'SUBMITTING',
+        const state={status:'RUNNING',phase:'SUBMITTING',runEpoch:'exact-uncertain-owner',tabId:33,targetUrl:'https://chatgpt.com/c/a',
             queue:['possibly clicked','distinct next'],currentMessage:null,
             submissionClickLatchedAt:123,unresolvedSubmissions:[]};
+        localControl={automationState:structuredClone(state),
+            automationRunEpoch:state.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         await assert.rejects(ctx.reconcileOrSubmit(state),/storage unavailable/);
         assert.equal(clicks,0);
         assert.deepEqual([...state.queue],['possibly clicked','distinct next']);
@@ -6862,12 +7171,24 @@ async function test(name, callback) {
             let saved=null;
             const state={status:'RUNNING',phase:'REVIEW_REQUIRED',
                 queue:['not resend'],currentMessage:null,
-                automaticRecoveryCount:0,...evidence};
+                automaticRecoveryCount:0,runEpoch:'G16-review-owner',...evidence};
+            const localControl={
+                isRunning:true,automationUserStop:false,
+                automationRunEpoch:state.runEpoch,
+                automationState:structuredClone(state),
+                skipeonStopPriorityIntentV1:null
+            };
             const ctx=makeContext({
                 persistState:async candidate=>{
                     assert.equal(state.phase,'REVIEW_REQUIRED');
-                    saved={...candidate};return true;
+                    saved={...candidate};
+                    localControl.automationState=structuredClone(candidate);
+                    return true;
                 },
+                chrome:{storage:{
+                    local:{get:async()=>structuredClone(localControl)},
+                    session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+                }},
                 sleep:async()=>{},notifyPopup:()=>{}
             });
             evaluate(ctx,between('async function requireManualReview(',
@@ -7467,6 +7788,7 @@ async function test(name, callback) {
         const store={isRunning:false,automationUserStop:true,
             automationState:null};
         let launches=0,checks=0;
+        store.skipeonStopPriorityIntentV1=null;
         const ctx=makeContext({
             executionPromise:null,isRunning:false,
             restoreInFlight:false,startInFlight:false,
@@ -7481,9 +7803,13 @@ async function test(name, callback) {
             AUTOMATION_STATE_KEY:'automationState',
             AUTOMATION_STOP_KEY:'automationUserStop',
             AUTOMATION_EPOCH_KEY:'automationRunEpoch',
-            chrome:{tabs:{get:async()=>({
-                id:44,url:'https://chatgpt.com/c/locked'
-            })},storage:{local:{
+            navigator:{locks:{request:async(name,options,fn)=>{
+                assert(['skipeon-canonical-storage-v1',
+                  'skipeon-stop-session-emergency-write-v1'].includes(name));
+                assert.equal(options.mode,'exclusive');
+                return fn({name,mode:'exclusive'});
+            }}},
+            chrome:{tabs:{get:async()=>({id:44,url:'https://chatgpt.com/c/locked',windowId:1,incognito:false,status:'complete'})},storage:{session:{get:async()=>({skipeonStopRecoveryFenceV1:null}),set:async()=>{}},local:{
                 get:async()=>store,
                 set:async update=>Object.assign(store,update)
             }}}
@@ -9183,6 +9509,7 @@ async function test(name, callback) {
             automationVariables:{},isRunning:false,
             messages:[...originals],sequences:{saved:[...originals]}
         };
+        store.skipeonStopPriorityIntentV1=null;
         const ctx=makeContext({
             executionPromise:null,isRunning:false,
             restoreInFlight:false,startInFlight:false,
@@ -9194,9 +9521,13 @@ async function test(name, callback) {
             startHeartbeat:async()=>{},
             awaitPostRebootQuiescence:async()=>{},
             runState:()=>{},
-            chrome:{tabs:{get:async()=>({
-                id:42,url:'https://chatgpt.com/c/saved'
-            })},storage:{local:{
+            navigator:{locks:{request:async(name,options,fn)=>{
+                assert(['skipeon-canonical-storage-v1',
+                  'skipeon-stop-session-emergency-write-v1'].includes(name));
+                assert.equal(options.mode,'exclusive');
+                return fn({name,mode:'exclusive'});
+            }}},
+            chrome:{tabs:{get:async()=>({id:42,url:'https://chatgpt.com/c/saved',windowId:1,incognito:false,status:'complete'})},storage:{session:{get:async()=>({skipeonStopRecoveryFenceV1:null}),set:async()=>{}},local:{
                 get:async()=>store,
                 set:async update=>Object.assign(store,update)
             }}}
@@ -9230,6 +9561,7 @@ async function test(name, callback) {
             automationState:old,automationVariables:{},
             sequences:{saved:[...originals]}
         };
+        store.skipeonStopPriorityIntentV1=null;
         const ctx=makeContext({
             executionPromise:null,isRunning:false,
             restoreInFlight:false,startInFlight:false,
@@ -9241,8 +9573,14 @@ async function test(name, callback) {
             startHeartbeat:async()=>{},
             awaitPostRebootQuiescence:async()=>{},
             runState:()=>{},
-            chrome:{tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/same'})},
-                storage:{local:{
+            navigator:{locks:{request:async(name,options,fn)=>{
+                assert(['skipeon-canonical-storage-v1',
+                  'skipeon-stop-session-emergency-write-v1'].includes(name));
+                assert.equal(options.mode,'exclusive');
+                return fn({name,mode:'exclusive'});
+            }}},
+            chrome:{tabs:{get:async()=>({id:33,url:'https://chatgpt.com/c/same',windowId:1,incognito:false,status:'complete'})},
+                storage:{session:{get:async()=>({skipeonStopRecoveryFenceV1:null}),set:async()=>{}},local:{
                     get:async()=>store,
                     set:async update=>Object.assign(store,update)
                 }}}
@@ -9971,10 +10309,14 @@ async function test(name, callback) {
             latestAssistantSignature:'streaming token 2',
             userCount:2,assistantCount:2,latestTurnRole:'assistant',
             latestUserTurnKey:'same-user',latestUserText:'prior message'};
-        let writes=0,newTabs=0,clicks=0;
+        let writes=0,newTabs=0,clicks=0,localControl=null;
         const ctx=makeContext({
-            isRunning:true,persistState:async()=>{writes++;return true;},
-            chrome:{tabs:{
+            isRunning:true,persistState:async candidate=>{
+                writes++;localControl.automationState=JSON.parse(JSON.stringify(candidate));return true;},
+            chrome:{storage:{
+              local:{get:async()=>JSON.parse(JSON.stringify(localControl))},
+              session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            },tabs:{
                 get:async id=>{assert.equal(id,7);return {id:7,url:chat,status:'complete',windowId:1};},
                 create:async()=>{newTabs++;throw Error('False rollover must not create tab');}
             }},
@@ -9989,6 +10331,9 @@ async function test(name, callback) {
             readyBusyStableSince:Date.now()-4*60*1000,
             readyBusyTurnFingerprint:ctx.readyBusyTurnFingerprint(snap),
             readyBusyFingerprint:'prior assistant text fingerprint'};
+        localControl={automationState:JSON.parse(JSON.stringify(state)),
+            automationRunEpoch:state.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         const result=await ctx.waitForSafeSubmissionWindow(state);
         assert.equal(result.kind,'PRE_SEND_OBSERVATION_PENDING');
         assert.ok(writes>=1);
