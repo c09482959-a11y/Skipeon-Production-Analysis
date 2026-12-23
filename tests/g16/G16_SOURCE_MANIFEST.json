@@ -2,8 +2,8 @@
   "schema": "QA1456-browser-raw-SHA256-vs-QA132-JSON-SHA256-boundary-remediation-v17",
   "actualApplicationBackgroundSHA256": "96AA1AF46B48A4AC010C66184DE90DB6FA69E5BE6BAFB758530F1DADDDFACFAC",
   "exactFixtureSHA256": {
-    "ORIGINAL": "B14601C77BEF2BAF69741796E454A755F25005A0844D59C70CE284B6AA456EC4",
-    "ADAPTED": "983169B6B92EF2BAF8B31207106FCA5D5CA71DA6CDFA1B292BB9F7321CA441F6"
+    "ORIGINAL": "C66EAD4C30A9E0422C37FBA2172A0C69D89D5CBCCD3F17726B7F1079B8904C2A",
+    "ADAPTED": "225590C163C3C353E21E65122C6CF8B2AC59C4B2639CD444CD8FA85A5D435DCE"
   },
   "casePopulationPerSuite": 324,
   "casePopulation": 648,
@@ -105,9 +105,10 @@
     "applicationSourceModified": false,
     "originalHistoricalFixturesRetainedInParentCommit": true,
     "G16ReleaseReady": false,
-    "cumulativeQualifiedCurrentG16Passed": 1834,
-    "cumulativeQualifiedCurrentG16Failed": 758,
+    "cumulativeQualifiedCurrentG16Passed": 1838,
+    "cumulativeQualifiedCurrentG16Failed": 754,
     "realPostwriteRecoveryFixtureVerified": true,
-    "sourceExactUncertainSendLegacyStopStores": true
+    "sourceExactUncertainSendLegacyStopStores": true,
+    "sourceExactCommittedPendingSendReviewFixtureVerified": true
   }
 }

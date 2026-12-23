@@ -3289,15 +3289,18 @@ async function test(name, callback) {
     });
 
     await test('Accepted pending-Send metadata becomes visible only after committed storage',async()=>{
-        let writes=0,notices=0;
-        const state={status:'RUNNING',phase:'SUBMITTING',tabId:33,
+        let writes=0,notices=0,localControl=null;
+        const state={status:'RUNNING',phase:'SUBMITTING',runEpoch:'run-review-owner',tabId:33,
             targetUrl:'https://chatgpt.com/c/a',
-            queue:['latched send','next'],currentMessage:'latched send',
+            queue:['latched send','next'],sourceSequence:['latched send','next'],repeatSequence:['latched send','next'],currentMessage:'latched send',
             submissionClickLatchedAt:Date.now()-20000,sendAttempt:1,
             userCountBefore:0,userTurnKeysBefore:[],
             recoveryReason:'old pending'};
         const ctx=makeContext({
-            isRunning:true,resolveTargetTab:async()=>({id:33}),
+            isRunning:true,chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},resolveTargetTab:async()=>({id:33}),
             inspectConversation:async()=>({
                 href:'https://chatgpt.com/c/a',busy:false,composerText:'',
                 userCount:0,userTurnKeys:[],userTurnOrdinals:[],
@@ -3308,11 +3311,15 @@ async function test(name, callback) {
                 writes++;
                 assert.equal(candidate.recoveryReason,'Possible submission retained; observing original conversation only. No further Send is permitted.');
                 assert.equal(state.recoveryReason,'old pending');
+                localControl.automationState=structuredClone(candidate);
                 return true;
             },
             sleep:async()=>{ctx.isRunning=false;},
             enterRecovery:async()=>{throw Error('no recovery necessary');}
         });
+        vm.runInContext(between('function sameDurableSerializedOwners(', '\n}\n')+'\n}',ctx);
+        localControl={automationState:structuredClone(state),automationRunEpoch:state.runEpoch,
+          automationUserStop:false,skipeonStopPriorityIntentV1:null,isRunning:true};
         evaluate(ctx,between('async function reconcileOrSubmit(',
             'async function observeResponse('));
         await ctx.reconcileOrSubmit(state);
