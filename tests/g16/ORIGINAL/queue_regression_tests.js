@@ -776,6 +776,7 @@ async function test(name, callback) {
 
     await test('Durable pre-click write occurs before any injected send attempt', async () => {
         const timeline=[];
+        let durableCurrent=null;
         const context=makeContext({
             isRunning:true, normalizeText,
             resolveTargetTab:async()=>({id:33}),
@@ -798,8 +799,17 @@ async function test(name, callback) {
             },
             persistState:async state=>{
                 timeline.push(['persist',state.submissionClickLatchedAt]);
+                durableCurrent=structuredClone(state);
                 return true;
             },
+            chrome:{storage:{
+                local:{get:async()=>({
+                    isRunning:true,automationUserStop:false,automationRunEpoch:'owner',
+                    automationState:structuredClone(durableCurrent),
+                    skipeonStopPriorityIntentV1:null
+                })},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             clearRecovery:()=>{},
             notifyPopup:()=>{},
             enterRecovery:async()=>{throw Error('Unexpected recovery');},
@@ -833,6 +843,7 @@ async function test(name, callback) {
             sourceSequence:['last message'],repeatSequence:['last message'],
             userTurnKeysBefore:['old-key-1','old-key-2'],userCountBefore:2};
         const before=structuredClone(state);
+        durableCurrent=structuredClone(state);
         await context.reconcileOrSubmit(state);
         const clickAt=timeline.findIndex(x=>x[0]==='click');
         const intentAt=timeline.findIndex(x=>x[0]==='persist' && x[1]>0);
@@ -847,6 +858,7 @@ async function test(name, callback) {
         const uncommitted=structuredClone(before);
         const predenialQueue=JSON.stringify(uncommitted.queue);
         context.persistState=async()=>false;
+        durableCurrent=structuredClone(uncommitted);
         await context.reconcileOrSubmit(uncommitted);
         assert.equal(timeline.filter(x=>x[0]==='click').length,beforeDeniedClicks);
         assert.equal(JSON.stringify(uncommitted.queue),predenialQueue);
@@ -860,7 +872,8 @@ async function test(name, callback) {
         const invalidUserTurnKeys=['fallback-turn-3','old-key-1',''];
         for(const badKey of invalidUserTurnKeys){
             const uncertain=structuredClone(before);
-            context.persistState=async()=>true;
+            durableCurrent=structuredClone(uncertain);
+            context.persistState=async candidate=>{durableCurrent=structuredClone(candidate);return true;};
             context.clickOrConfirmSubmission=async (s,options)=>{
                 if(options.prepareOnly===true)return {
                     prepared:true,submitted:false,clicked:false,uncertain:false,
