@@ -74,6 +74,11 @@ jobs:
       - name: Prove QA132 archived original turn-key nonempty and unique identity with six new unsafe variants
         shell: pwsh
         run: node tests/source5/qa132_archived_source_key_identity20_hosted.cjs
+      - name: Qualify exact-source canonical queue owner against 40 malicious array and Proxy cases
+        shell: pwsh
+        run: |
+          node tests/source5/qa_canonical_queue_owner40_hosted.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Canonical queue owner 40 source-exact adversarial cases failed' }
   native-qa132-browser-webcrypto:
     name: Actual source Chrome WebCrypto QA132 occurrence parity, 114 cases (nonrelease)
     runs-on: windows-2025
