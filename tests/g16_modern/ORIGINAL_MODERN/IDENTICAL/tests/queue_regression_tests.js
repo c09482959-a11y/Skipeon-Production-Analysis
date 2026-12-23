@@ -10279,20 +10279,20 @@ async function test(name, callback) {
             currentMessage:null,submittedUserTurnCommitted:false,
             readyBusyStableSince:Date.now()-11*60*1000};
         base.readyBusyFingerprint=ctx.readyBusyFingerprint(shot);
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover({
+        assert.equal(await ctx.recordBusyReadyObservation({
             ...base,readyBusyStableSince:Date.now()-1000},shot),false);
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover({
+        assert.equal(await ctx.recordBusyReadyObservation({
             ...base,readyBusyStableSince:Date.now()-2*60*1000},shot),false,
             'a still-recoverable two-minute generation must not be interrupted');
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover({
+        assert.equal(await ctx.recordBusyReadyObservation({
             ...base,sendAttempt:1},shot),false);
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover({...base},{
+        assert.equal(await ctx.recordBusyReadyObservation({...base},{
             ...shot,composerText:'user draft'
         }),false);
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover({...base},{
+        assert.equal(await ctx.recordBusyReadyObservation({...base},{
             ...shot,href:'https://chatgpt.com/c/different'
         }),false);
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover(
+        assert.equal(await ctx.recordBusyReadyObservation(
             {...base},shot),false,
             'second inspection discovered changing assistant output');
         assert.equal(writes,0);
