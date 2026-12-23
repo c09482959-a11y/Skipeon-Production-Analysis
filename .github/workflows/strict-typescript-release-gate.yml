@@ -1,0 +1,62 @@
+name: Skipeon strict TypeScript 7.1.2 release gate (unwaived)
+on:
+  push:
+    branches: [main]
+    paths:
+      - "application/**"
+      - "tests/strict-typescript/**"
+      - ".github/workflows/strict-typescript-release-gate.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  strict-typecheck:
+    name: Exact staged JavaScript, pinned Chrome ambient, strict noEmit
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Setup pinned Node.js 24.14
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Check exact staged application SHA
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $manifest=Get-Content tests/g16/G16_SOURCE_MANIFEST.json -Raw | ConvertFrom-Json
+          $actual=(Get-FileHash application/background.js -Algorithm SHA256).Hash
+          if($actual -ne $manifest.actualApplicationBackgroundSHA256) {
+            throw 'Strict TS source hash does not match exact staged G16 source'
+          }
+      - name: Install strictly locked TypeScript and Chrome ambient declarations
+        shell: pwsh
+        run: |
+          npm ci --prefix tests/strict-typescript --ignore-scripts --no-audit --no-fund
+          if($LASTEXITCODE -ne 0) { throw 'Pinned strict TypeScript dependency install failed' }
+      - name: Verify exact compiler version and strict options
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $ts='tests/strict-typescript/node_modules/typescript/bin/tsc'
+          $version=& node $ts --version
+          if($LASTEXITCODE -ne 0 -or $version -ne 'Version 7.1.2') {
+            throw ('Unexpected strict compiler: '+$version)
+          }
+          $cfg=Get-Content tests/strict-typescript/tsconfig.json -Raw | ConvertFrom-Json
+          if($cfg.compilerOptions.strict -ne $true -or
+             $cfg.compilerOptions.allowJs -ne $true -or
+             $cfg.compilerOptions.checkJs -ne $true -or
+             $cfg.compilerOptions.noEmit -ne $true -or
+             @($cfg.compilerOptions.types).Count -ne 1 -or
+             $cfg.compilerOptions.types[0] -ne 'chrome') {
+            throw 'Strict application TypeScript checks were weakened'
+          }
+      - name: Mandatory clean strict TypeScript build (zero unwaived errors)
+        shell: pwsh
+        run: |
+          & node tests/strict-typescript/node_modules/typescript/bin/tsc --project tests/strict-typescript/tsconfig.json --pretty false
+          if($LASTEXITCODE -ne 0) {
+            throw 'Strict TypeScript release gate failed; no Production release authority'
+          }

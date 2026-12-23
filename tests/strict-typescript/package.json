@@ -1,0 +1,9 @@
+{
+  "name": "skipeon-strict-ts712-chrome-ambient-nonrelease",
+  "private": true,
+  "version": "0.0.1",
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "@types/chrome": "0.3.10"
+  }
+}
