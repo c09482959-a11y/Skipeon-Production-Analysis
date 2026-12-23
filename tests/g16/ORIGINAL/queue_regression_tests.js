@@ -10384,24 +10384,36 @@ async function test(name, callback) {
         const chat='https://chatgpt.com/c/original';
         const snapshot={href:chat,busy:true,composerExists:true,composerText:'',
             latestAssistantSignature:'prior response unchanged',userCount:3,
+            latestUserTurnKey:'physical-user-3',latestUserText:'prior physical user prompt',observerDocumentId:'document-7',
             assistantCount:3,latestTurnRole:'assistant'};
         let persists=0,created=0;
+        let durable=null;
         const ctx=makeContext({
             sleep:async()=>{},
-            persistState:async()=>{persists++;return true;},
+            persistState:async(next)=>{persists++;durable=JSON.parse(JSON.stringify(next));return true;},
             chrome:{tabs:{
                 get:async()=>({id:7,url:chat}),
                 create:async()=>{created++;throw Error('not in staging');}
+            },storage:{
+                local:{get:async()=>({
+                    isRunning:true,automationUserStop:false,automationRunEpoch:'r',
+                    automationState:JSON.parse(JSON.stringify(durable)),
+                    skipeonStopPriorityIntentV1:null
+                })},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
             }},
             inspectConversation:async()=>({...snapshot})
         });
+        vm.runInContext(between('function sameDurableSerializedOwners(', '\n}\n')+'\n}',ctx);
         evaluate(ctx,waitSafe);
         const state={status:'RUNNING',phase:'READY',runEpoch:'r',
             tabId:7,targetUrl:chat,queue:['unsent'],currentMessage:null,
             sendAttempt:0,submittedUserTurnCommitted:false,
             readyBusyStableSince:Date.now()-11*60*1000};
         state.readyBusyFingerprint=ctx.readyBusyFingerprint(snapshot);
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover(
+        state.readyBusyTurnFingerprint=ctx.readyBusyTurnFingerprint(snapshot);
+        durable=JSON.parse(JSON.stringify(state));
+        assert.equal(await ctx.recordBusyReadyObservation(
             state,snapshot),true);
         assert.equal(state.phase,'READY');
         assert.equal(state.queue[0],'unsent');
@@ -10494,11 +10506,20 @@ async function test(name, callback) {
         const snap={href:chat,busy:true,composerExists:true,composerText:'',
             latestAssistantSignature:'still streaming 1',userCount:3,
             assistantCount:3,latestTurnRole:'assistant',
-            latestUserText:'prior user prompt',latestUserTurnKey:'user123'};
-        const ctx=makeContext({sleep:async()=>{},persistState:async()=>true,
-            chrome:{tabs:{get:async()=>({id:7,url:chat})}},
+            latestUserText:'prior user prompt',latestUserTurnKey:'user123',observerDocumentId:'physical-doc-7'};
+        let durable=null;
+        const ctx=makeContext({sleep:async()=>{},persistState:async(next)=>{durable=JSON.parse(JSON.stringify(next));return true;},
+            chrome:{tabs:{get:async()=>({id:7,url:chat})},storage:{
+                local:{get:async()=>({
+                    isRunning:true,automationUserStop:false,automationRunEpoch:'r',
+                    automationState:JSON.parse(JSON.stringify(durable)),
+                    skipeonStopPriorityIntentV1:null
+                })},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             inspectConversation:async()=>({...snap,
                 latestAssistantSignature:'still streaming 2'})});
+        vm.runInContext(between('function sameDurableSerializedOwners(', '\n}\n')+'\n}',ctx);
         evaluate(ctx,waitSafe);
         const state={status:'RUNNING',phase:'READY',runEpoch:'r',
             queue:['unsent'],tabId:7,targetUrl:chat,sendAttempt:0,
@@ -10506,7 +10527,8 @@ async function test(name, callback) {
             readyBusyStableSince:Date.now()-4*60*1000,
             readyBusyFingerprint:ctx.readyBusyFingerprint(snap),
             readyBusyTurnFingerprint:ctx.readyBusyTurnFingerprint(snap)};
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover(state,snap),true);
+        durable=JSON.parse(JSON.stringify(state));
+        assert.equal(await ctx.recordBusyReadyObservation(state,snap),true);
         assert.equal(state.conversationRollover.reason,
             'PRE_SEND_CONTINUOUS_GENERATION');
         assert.equal(state.queue[0],'unsent');
