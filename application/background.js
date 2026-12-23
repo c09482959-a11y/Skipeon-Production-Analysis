@@ -16495,6 +16495,17 @@ function submissionAlreadyObserved(state, snapshot) {
 }
 
 
+/** @typedef {SkipeonTabOwnerState & {
+ * currentMessage?:string|null, userCountBefore?:number|null,
+ * userTurnKeysBefore?:string[],maxUserTurnOrdinalBefore?:number|null,
+ * automaticSendRecoveries?:number,recoveryReason?:string|null,
+ * runEpoch?:string|null,targetUrl?:string|null,
+ * selfRepairTaskId?:string|null,selfRepairTabId?:number|null,
+ * dispatchObservationIntentAt?:number|null,submissionClickLatchedAt?:number|null,
+ * dispatchObservationToken?:string|null
+ * }} SkipeonSendPhaseState
+ */
+/** @param {SkipeonSendPhaseState} state */
 async function clickOrConfirmSubmission(state, options = /** @type {{prepareOnly?:boolean,verifiedOnly?:boolean}} */ ({})) {
     // QA132 dispatch-phase input root fix: read only OWN boolean data.
     // Accessor-backed, proxy-failed, and contradictory phase choices cannot
@@ -16549,6 +16560,16 @@ async function clickOrConfirmSubmission(state, options = /** @type {{prepareOnly
             return {submitted:false,clicked:false,uncertain:true,
                 reason:'Original archived Send source or owner changed; successor Send denied.'};
     }
+    // A missing current source tab, prompt identity, or user-turn baseline
+    // cannot yield renderer or physical Send authority.
+    if (!state || typeof state.tabId!=='number' ||
+        !Number.isSafeInteger(state.tabId) || state.tabId<1 ||
+        typeof state.currentMessage!=='string' || !state.currentMessage ||
+        typeof state.userCountBefore!=='number' ||
+        !Number.isSafeInteger(state.userCountBefore) ||
+        state.userCountBefore<0)
+        return {submitted:false,clicked:false,uncertain:true,
+            reason:'Unverifiable exact Send owner or source baseline; no renderer work.'};
     const prepareOnly=requestedPrepare;
     const verifiedOnly=requestedVerify;
     const chunks=Math.max(1,Math.ceil(
@@ -16561,7 +16582,7 @@ async function clickOrConfirmSubmission(state, options = /** @type {{prepareOnly
     try {
         results = await withPageReadDeadline(chrome.scripting.executeScript({
         target: { tabId: state.tabId },
-        func: async (msg, baselineUserCount, baselineUserTurnKeys, baselineMaxUserTurnOrdinal, forceEditorResync, expectedRunEpoch, expectedTargetUrl, failureCatalog, selfRepairTaskId, selfRepairTabId, prepareOnly, verifiedOnly, receiptTabId, receiptIntentAt, receiptToken) => {
+        func: async (/** @type {string} */ msg, /** @type {number} */ baselineUserCount, /** @type {string[]} */ baselineUserTurnKeys, /** @type {number|null|undefined} */ baselineMaxUserTurnOrdinal, /** @type {boolean} */ forceEditorResync, /** @type {string|null} */ expectedRunEpoch, /** @type {string|null} */ expectedTargetUrl, /** @type {readonly unknown[]} */ failureCatalog, /** @type {string|null} */ selfRepairTaskId, /** @type {number|null} */ selfRepairTabId, /** @type {boolean} */ prepareOnly, /** @type {boolean} */ verifiedOnly, /** @type {number|null} */ receiptTabId, /** @type {number|null} */ receiptIntentAt, /** @type {string|null} */ receiptToken) => {
             let nativeCallEntered=false;
             let nativeBoundaryPublished=false;
             /**
@@ -16574,6 +16595,7 @@ async function clickOrConfirmSubmission(state, options = /** @type {{prepareOnly
                 if (nativeBoundaryPublished || prepareOnly || !verifiedOnly || selfRepairTaskId ||
                     !receiptToken || !Number.isSafeInteger(receiptTabId) ||
                     !Number.isSafeInteger(receiptIntentAt) ||
+                    typeof expectedTargetUrl!=='string' ||
                     !/^https:\/\/chatgpt\.com\/(?:c\/[^/?#]+|uc\/[0-9a-fA-F-]{36})$/.test(expectedTargetUrl) ||
                     location.href!==expectedTargetUrl || !globalThis.crypto?.subtle) return;
                 nativeBoundaryPublished=true;
@@ -16617,6 +16639,7 @@ async function clickOrConfirmSubmission(state, options = /** @type {{prepareOnly
             const matchesLockedTarget = () => {
                 try {
                     const live = new URL(location.href);
+                    if (typeof expectedTargetUrl!=='string') return false;
                     const expected = new URL(expectedTargetUrl);
                     /** @param {URL} url */
                     const path = (url) => url.pathname.replace(/\/+$/, '') || '/';
@@ -17126,6 +17149,7 @@ const platformFailureNoClick = (failure) => ({
                 if (Number.isSafeInteger(baselineMaxUserTurnOrdinal) &&
                     typeof identity.ordinal === 'number' &&
                     Number.isSafeInteger(identity.ordinal) &&
+                    typeof baselineMaxUserTurnOrdinal==='number' &&
                     identity.ordinal<=baselineMaxUserTurnOrdinal)
                     return null;
                 if (userVariants(item).some(text=>text===msg))
@@ -17381,7 +17405,8 @@ const platformFailureNoClick = (failure) => ({
             let receiptScopeVerified;
             let receiptRenderDigest=null;
             if (verifiedOnly && !selfRepairTaskId &&
-                Number.isSafeInteger(receiptTabId) && Number.isFinite(receiptIntentAt) &&
+                Number.isSafeInteger(receiptTabId) && typeof receiptIntentAt==='number' &&
+                Number.isFinite(receiptIntentAt) &&
                 receiptIntentAt>0 && globalThis.crypto?.subtle) {
                 try {
                     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(msg));
@@ -17774,12 +17799,19 @@ const platformFailureNoClick = (failure) => ({
                     });
             };
             const observerScopeReady=Boolean(receiptPromptDigest && receiptScopeVerified && verifiedOnly && receiptToken &&
-                !selfRepairTaskId && /^https:\/\/chatgpt\.com\/(?:c\/[^/?#]+|uc\/[0-9a-fA-F-]{36})$/.test(expectedTargetUrl));
+                !selfRepairTaskId && typeof expectedTargetUrl==='string' &&
+                /^https:\/\/chatgpt\.com\/(?:c\/[^/?#]+|uc\/[0-9a-fA-F-]{36})$/.test(expectedTargetUrl));
             const observerBaselineReady=observerScopeReady && receiptBaselineStable();
             if(!observerScopeReady)noteAck('OBSERVER_SCOPE_UNAVAILABLE');
             else if(!observerBaselineReady)noteAck('OBSERVER_BASELINE_UNVERIFIED');
             else if(typeof MutationObserver!=='function')noteAck('OBSERVER_UNSUPPORTED');
-            if(observerBaselineReady && typeof MutationObserver==='function') {
+            if(observerBaselineReady && typeof MutationObserver==='function' &&
+                typeof expectedRunEpoch==='string' &&
+                typeof receiptTabId==='number' &&
+                typeof expectedTargetUrl==='string' &&
+                typeof receiptIntentAt==='number' &&
+                typeof receiptToken==='string' &&
+                typeof receiptPromptDigest==='string') {
                 dispatchReceipt = {epoch:expectedRunEpoch,tabId:receiptTabId,
                     target:expectedTargetUrl,intentAt:receiptIntentAt,
                     digest:receiptPromptDigest,clickedAt,token:receiptToken,witness:null};
@@ -17959,7 +17991,7 @@ const platformFailureNoClick = (failure) => ({
             state.userCountBefore,
             state.userTurnKeysBefore || [],
             state.maxUserTurnOrdinalBefore,
-            state.automaticSendRecoveries > 0 ||
+            (state.automaticSendRecoveries ?? 0) > 0 ||
                 /Send control is temporarily unavailable|editor rejected native text insertion|Send did not commit/i
                     .test(state.recoveryReason || ''),
             state.runEpoch || null,

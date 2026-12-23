@@ -9,7 +9,7 @@ const {createHash}=require('node:crypto');
 const root=path.resolve(__dirname,'..','..');
 const sourceBytes=fs.readFileSync(path.join(root,'application','background.js'));
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex').toUpperCase();
-const applicationSHA='96AA1AF46B48A4AC010C66184DE90DB6FA69E5BE6BAFB758530F1DADDDFACFAC';
+const applicationSHA='DC90C9D40DAF782C53F93C2862461893F47D28B5CE479A16F2F933ED1AF1C0D0';
 assert.equal(hash(sourceBytes),applicationSHA,'No source substitution');
 const modernManifest=JSON.parse(fs.readFileSync(path.join(root,'tests','g16_modern',
     'G16_MODERN_SIX_LANE_SOURCE_MANIFEST.json'),'utf8'));

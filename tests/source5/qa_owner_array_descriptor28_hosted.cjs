@@ -1,4 +1,5 @@
 'use strict';
+const {stripTypedSendChangesFromHistoricalMutation}=require('./qa_v4_reconstitute_previous_immutable_source.cjs');
 const fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),assert=require('node:assert/strict');
 const [lane]=process.argv.slice(2);
 const sourceNew=require('node:path').resolve('application','background.js');
@@ -26,8 +27,9 @@ for(const [newPart,oldPart] of [
  assert.equal(old.split(newPart).length,2,'unexpected owner capture patch beyond this source gate');
  old=old.replace(newPart,oldPart);
 }
+old=stripTypedSendChangesFromHistoricalMutation(old);
 assert.equal(sha(old),'D64EB24338DF2C791956134EB26B87186CE15A607EE4D2CBBECEA27352F17E5D');
-assert.equal(sha(now),'96AA1AF46B48A4AC010C66184DE90DB6FA69E5BE6BAFB758530F1DADDDFACFAC');
+assert.equal(sha(now),'DC90C9D40DAF782C53F93C2862461893F47D28B5CE479A16F2F933ED1AF1C0D0');
 const snippet=(source,prefix)=>{
  const a=source.indexOf(prefix),b=source.indexOf('\n}\n',a)+2;
  assert(a>=0&&b>a,prefix);

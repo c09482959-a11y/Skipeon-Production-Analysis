@@ -1,4 +1,5 @@
 'use strict';
+const {stripTypedSendChangesFromHistoricalMutation}=require('./qa_v4_reconstitute_previous_immutable_source.cjs');
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),{webcrypto}=require('node:crypto');
 const {TextEncoder}=require('node:util');
 function native(source) {
@@ -29,9 +30,10 @@ const currentKeySegment="  sourceKeys.some(key=>typeof key!=='string'||!key||key
 const priorKeySegment="  sourceKeys.some(key=>typeof key!=='string')||\n  JSON.stringify(sourceKeys)!==g.sourceUserKeys)return null;";
 const newSegment="  !Number.isSafeInteger(g.clickLatchedAt)||g.clickLatchedAt<=0)return null;\n // The source producer serializes a complete observed user-turn key array.\n // Never reserve a later Send from malformed, noncanonical or mismatched\n // archived user-turn provenance, even when other source fields agree.\n /** @type {unknown} */\n let sourceKeys;\n try{sourceKeys=JSON.parse(g.sourceUserKeys);}catch{return null;}\n if(!Array.isArray(sourceKeys)||\n  sourceKeys.length!==g.sourceUserCount||\n  sourceKeys.some(key=>typeof key!=='string')||\n  JSON.stringify(sourceKeys)!==g.sourceUserKeys)return null;\n // Every record attributed";
 const oldSegment="  !Number.isSafeInteger(g.clickLatchedAt)||g.clickLatchedAt<=0)return null;\n // Every record attributed";
-assert.equal(SHA(candidateSource),'96AA1AF46B48A4AC010C66184DE90DB6FA69E5BE6BAFB758530F1DADDDFACFAC');
+assert.equal(SHA(candidateSource),'DC90C9D40DAF782C53F93C2862461893F47D28B5CE479A16F2F933ED1AF1C0D0');
 assert.equal(candidateSource.split(currentKeySegment).length,2);
-const priorSource=candidateSource.replace(currentKeySegment,priorKeySegment);
+let priorSource=candidateSource.replace(currentKeySegment,priorKeySegment);
+priorSource=stripTypedSendChangesFromHistoricalMutation(priorSource);
 assert.equal(SHA(priorSource),'1AB73A7BF1516E721A84528A249D13AF0086FAFA2358D152621EE5AF6B8DB760');
 assert.equal(priorSource.split(newSegment).length,2);
 const predecessorSource=priorSource.replace(newSegment,oldSegment);

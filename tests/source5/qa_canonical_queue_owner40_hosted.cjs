@@ -3,7 +3,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const assert=require('node:assert/strict'),{createHash}=require('node:crypto');
 const source=fs.readFileSync(path.join(__dirname,'..','..','application','background.js'),'utf8').replace(/\r\n/g,'\n');
-assert.equal(createHash('sha256').update(source).digest('hex'),'96aa1af46b48a4ac010c66184de90db6fa69e5be6bafb758530f1dadddfacfac','exact source SHA must match');
+assert.equal(createHash('sha256').update(source).digest('hex'),'dc90c9d40daf782c53f93c2862461893f47d28b5ce479a16f2f933ed1af1c0d0','exact source SHA must match');
 const start=source.indexOf('function sameCanonicalPromptArray(');
 assert.ok(start>0);const end=source.indexOf('\n}\n',start);assert.ok(end>start);
 const canonical=source.slice(start,end+3);

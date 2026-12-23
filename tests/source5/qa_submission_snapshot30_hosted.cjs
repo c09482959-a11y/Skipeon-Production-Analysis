@@ -1,4 +1,5 @@
 'use strict';
+const {stripTypedSendChangesFromHistoricalMutation}=require('./qa_v4_reconstitute_previous_immutable_source.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
 const [lane]=process.argv.slice(2);
 const newPath=require('node:path').resolve('application','background.js');
@@ -7,9 +8,10 @@ const {restoreCycleOwnData}=require('./qa_cycle_own_data_predecessor_reconstruct
 const {restoreRenderedOwnData}=require('./qa_rendered_own_data_predecessor_reconstruct.cjs');
 assert(['PRIMARY','IDENTICAL'].includes(lane));
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').toUpperCase();
-const updated=fs.readFileSync(newPath,'utf8'),older=restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(updated)));
+let updated=fs.readFileSync(newPath,'utf8'),older=restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(updated)));
+older=stripTypedSendChangesFromHistoricalMutation(older);
 assert.equal(sha(older),'1A1499148C8417A904A806D1FBECF97639E0EAB6620BE718D71165A20A3FA069');
-assert.equal(sha(updated),'96AA1AF46B48A4AC010C66184DE90DB6FA69E5BE6BAFB758530F1DADDDFACFAC');
+assert.equal(sha(updated),'DC90C9D40DAF782C53F93C2862461893F47D28B5CE479A16F2F933ED1AF1C0D0');
 function extract(src,name) {
  const i=src.indexOf('function '+name+'(');assert(i>=0,name);
  const e=src.indexOf('\n}\n',i)+2;assert(e>i,name);

@@ -1,4 +1,5 @@
 'use strict';
+const {stripTypedSendChangesFromHistoricalMutation}=require('./qa_v4_reconstitute_previous_immutable_source.cjs');
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const [lane]=process.argv.slice(2);
 const freshPath=require('node:path').resolve('application','background.js');
@@ -11,9 +12,10 @@ const {restoreCycleOwnData}=require('./qa_cycle_own_data_predecessor_reconstruct
 const {restoreRenderedOwnData}=require('./qa_rendered_own_data_predecessor_reconstruct.cjs');
 const {restoreSubmissionSnapshot}=require('./qa_submission_snapshot_predecessor_reconstruct.cjs');
 const candidate=fs.readFileSync(freshPath,'utf8');
-assert.equal(sha(candidate),'96AA1AF46B48A4AC010C66184DE90DB6FA69E5BE6BAFB758530F1DADDDFACFAC',
+assert.equal(sha(candidate),'DC90C9D40DAF782C53F93C2862461893F47D28B5CE479A16F2F933ED1AF1C0D0',
  'CURRENT_CANDIDATE_SHA');
-const fresh=restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(candidate))))));
+let fresh=restoreQA132Suffix(restoreUpdateFence(restoreSubmissionBaseline(restoreSubmissionSnapshot(restoreRenderedOwnData(restoreCycleOwnData(candidate))))));
+fresh=stripTypedSendChangesFromHistoricalMutation(fresh);
 const historicalUnsafeBlock="function denseStrings(xs){\n return Array.isArray(xs)&&xs.length>0&&Array.from(xs).every(\n  (v,i)=>Object.hasOwn(xs,i)&&typeof v==='string'&&v.length>0);\n}\n/** @param {unknown} a @param {unknown} b */\nfunction safeEqual(a,b){\n return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&\n Array.from(a).every((v,i)=>Object.hasOwn(a,i)&&Object.hasOwn(b,i)&&v===b[i]);\n}\n";
 const currentExactBlock="function denseStrings(xs){\n  // QA132 owner admission must inspect only OWN queue data. A custom\n  // iterator can yield a valid-looking prompt for a different/null slot,\n  // and an accessor can execute attacker-controlled code at admission.\n  if(!Array.isArray(xs)||xs.length===0)return false;\n  try{\n    for(let i=0;i<xs.length;i++){\n      const slot=Object.getOwnPropertyDescriptor(xs,i);\n      if(!slot||!Object.hasOwn(slot,'value')||\n         typeof slot.value!=='string'||slot.value.length===0)return false;\n    }\n  }catch{return false;}\n  return true;\n }\n/** @param {unknown} a @param {unknown} b */\nfunction safeEqual(a,b){\n  if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;\n  try{\n    for(let i=0;i<a.length;i++){\n      const left=Object.getOwnPropertyDescriptor(a,i);\n      const right=Object.getOwnPropertyDescriptor(b,i);\n      if(!left||!right||\n         !Object.hasOwn(left,'value')||!Object.hasOwn(right,'value')||\n         left.value!==right.value)return false;\n    }\n  }catch{return false;}\n  return true;\n }\n";
 const start=fresh.indexOf('function denseStrings(xs){');

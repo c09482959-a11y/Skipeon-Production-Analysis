@@ -8,7 +8,7 @@ const {TextEncoder}=require('node:util');
 
 const source = fs.readFileSync(path.join(__dirname, '..', '..', 'application', 'background.js'), 'utf8').replace(/\r\n/g, '\n');
 assert.equal(createHash('sha256').update(source).digest('hex').toUpperCase(),
- '96AA1AF46B48A4AC010C66184DE90DB6FA69E5BE6BAFB758530F1DADDDFACFAC');
+ 'DC90C9D40DAF782C53F93C2862461893F47D28B5CE479A16F2F933ED1AF1C0D0');
 const safetyLane=process.argv[2];
 assert(['PRIMARY','IDENTICAL'].includes(safetyLane));
 function between(start, end) {

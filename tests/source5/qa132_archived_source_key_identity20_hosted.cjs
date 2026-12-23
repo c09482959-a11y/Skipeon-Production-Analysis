@@ -1,5 +1,6 @@
 
 'use strict';
+const {stripTypedSendChangesFromHistoricalMutation}=require('./qa_v4_reconstitute_previous_immutable_source.cjs');
 const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm'),{webcrypto}=require('node:crypto');
 const {TextEncoder}=require('node:util');
 function native(s){
@@ -22,10 +23,11 @@ function fixture(){
  const candidateSource=fs.readFileSync(require('node:path').resolve(__dirname,'../../application/background.js'),'utf8');
  const previousSegment="  sourceKeys.some(key=>typeof key!=='string')||\n  JSON.stringify(sourceKeys)!==g.sourceUserKeys)return null;";
  const candidateSegment="  sourceKeys.some(key=>typeof key!=='string'||!key||key!==key.trim())||\n  new Set(sourceKeys).size!==sourceKeys.length||\n  JSON.stringify(sourceKeys)!==g.sourceUserKeys)return null;";
- assert.equal(require('node:crypto').createHash('sha256').update(candidateSource).digest('hex').toUpperCase(),'96AA1AF46B48A4AC010C66184DE90DB6FA69E5BE6BAFB758530F1DADDDFACFAC');
+ assert.equal(require('node:crypto').createHash('sha256').update(candidateSource).digest('hex').toUpperCase(),'DC90C9D40DAF782C53F93C2862461893F47D28B5CE479A16F2F933ED1AF1C0D0');
  assert.equal(candidateSource.split(candidateSegment).length,2);
- const originalSource=candidateSource.replace(candidateSegment,previousSegment);
- assert.equal(require('node:crypto').createHash('sha256').update(originalSource).digest('hex').toUpperCase(),'1AB73A7BF1516E721A84528A249D13AF0086FAFA2358D152621EE5AF6B8DB760');
+ let originalSource=candidateSource.replace(candidateSegment,previousSegment);
+ originalSource=stripTypedSendChangesFromHistoricalMutation(originalSource);
+assert.equal(require('node:crypto').createHash('sha256').update(originalSource).digest('hex').toUpperCase(),'1AB73A7BF1516E721A84528A249D13AF0086FAFA2358D152621EE5AF6B8DB760');
  const old=native(originalSource),fresh=native(candidateSource);
  let passes=0;
  function good(ok,name){assert(ok,name);passes++;}
