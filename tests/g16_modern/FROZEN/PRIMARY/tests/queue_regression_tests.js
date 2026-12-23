@@ -981,7 +981,9 @@ async function test(name, callback) {
             stopInFlightCount:0,
             normalizeChatTargetUrl:v=>v,
             serializedStorageMutation:async()=>{throw Error('audit-controlled start failure');},
-            chrome:{tabs:{get:async()=>{await pending;return {id:33,url:'https://chatgpt.com/c/a'};}}}
+            chrome:{tabs:{get:async()=>{await pending;return {id:33,url:'https://chatgpt.com/c/a'};}},
+                storage:{local:{get:async()=>({skipeonStopPriorityIntentV1:null})},
+                    session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
         evaluate(context,between('async function startSequence(', 'async function stopSequence('));
         const a=context.startSequence({tabId:33,messages:['first']});
@@ -1146,27 +1148,40 @@ async function test(name, callback) {
 
 
     await test('Crash after durable RESPONSE skips a second response wait', async () => {
-        let observed=0,finished=0;
+        let observed=0,finished=0,localControl=null;
         const ctx=makeContext({
+            crypto:require('node:crypto').webcrypto,TextEncoder,
+            __run3815ExactOwnerHarness:true,
             isRunning:true,
             waitForResponse:async()=>{observed++;},
             clearRecovery:()=>{},
-            persistState:async()=>true,
+            persistState:async next=>{localControl.automationState=structuredClone(next);return true;},
             serializedStorageMutation:fn=>fn(),
             stopHeartbeat:async()=>{},
             notifyPopup:action=>{if(action==='automationFinished')finished++;},
             chrome:{storage:{local:{
-                get:async()=>({automationRunEpoch:'run-1',reviewStatus:'never',successCount:0}),
-                set:async()=>{}
-            }}}
+                get:async()=>structuredClone(localControl),
+                set:async v=>{Object.assign(localControl,v);}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }}
         });
         evaluate(ctx,queueRunner);
+        evaluateRealTerminalReceiptProof(ctx);
         const s={
             status:'RUNNING',phase:'WAITING',runEpoch:'run-1',schema:5,
-            queue:['already completed'],currentMessage:'already completed',
+            queue:['already completed'],sourceSequence:['already completed'],
+            repeatSequence:['already completed'],
+            tabId:33,targetUrl:'https://chatgpt.com/c/a',
+            currentMessage:'already completed',sendAttempt:1,responseStartedAt:500,
+            submittedUserTurnKey:'user-committed-1',userCountBefore:0,userTurnKeysBefore:[],
             submittedUserTurnCommitted:true,
-            lastAttemptOutcome:{kind:'RESPONSE',signature:'verified'}
+            lastAttemptOutcome:{kind:'RESPONSE',runEpoch:'run-1',sourceTabId:33,
+                targetUrl:'https://chatgpt.com/c/a',responseStartedAt:500,observedAt:501,
+                sendAttempt:1,submittedUserTurnKey:'user-committed-1'}
         };
+        localControl={isRunning:true,automationRunEpoch:s.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,
+            automationState:structuredClone(s),successCount:0,reviewStatus:'never'};
         await ctx.processQueue(s);
         assert.equal(observed,0);
         assert.equal(s.queue.length,0);
@@ -1222,7 +1237,8 @@ async function test(name, callback) {
             serializedStorageMutation:fn=>fn(),
             chrome:{
                 tabs:{get:async()=>{await pending;return {id:33,url:'https://chatgpt.com/c/a'};}},
-                storage:{local:{get:async()=>({isRunning:false}),set:async v=>writes.push(v)}}
+                storage:{local:{get:async()=>({isRunning:false,skipeonStopPriorityIntentV1:null}),set:async v=>writes.push(v)},
+                    session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}
             }
         });
         evaluate(ctx,between('async function startSequence(', 'async function stopSequence('));
@@ -1273,7 +1289,12 @@ async function test(name, callback) {
         let deferred=0;
         const ctx=makeContext({
             isRunning:true,
-            waitForResponse:async(s)=>{s.lastAttemptOutcome={kind:'ERROR',text:'Task failed'};},
+            waitForResponse:async(s)=>{s.lastAttemptOutcome={
+                kind:'ERROR',text:'Task failed',
+                runEpoch:s.runEpoch,sourceTabId:s.tabId,targetUrl:s.targetUrl,
+                responseStartedAt:s.responseStartedAt,observedAt:Date.now(),
+                sendAttempt:s.sendAttempt,submittedUserTurnKey:s.submittedUserTurnKey
+            };},
             deferUnconfirmedSubmission:async(s,k)=>{
                 deferred++;s.unresolvedSubmissions=[{message:s.queue[0],kind:k}];
                 s.queue.shift();s.status='STOPPED';return true;
@@ -1281,6 +1302,9 @@ async function test(name, callback) {
         });
         evaluate(ctx,queueRunner);
         const s={status:'RUNNING',phase:'WAITING',
+            runEpoch:'verified-terminal-owner',tabId:33,targetUrl:'https://chatgpt.com/c/a',
+            responseStartedAt:Date.now()-1000,sendAttempt:1,
+            submittedUserTurnKey:'physical-user-turn-1',userTurnKeysBefore:[],
             queue:['may have side effects','next'],submittedUserTurnCommitted:true};
         await ctx.processQueue(s);
         assert.equal(deferred,1);
@@ -3005,10 +3029,16 @@ async function test(name, callback) {
     await test('Native composer form submits when no semantic Send button exists',async()=>{
         let formSubmits=0,submitted=false;
         const dims={width:100,height:24,top:150,left:150};
+        let listeners={};
         const form={
-            querySelectorAll:()=>[],
-            contains:()=>false,
-            requestSubmit:()=>{formSubmits++;submitted=true;}
+            querySelectorAll:()=>[],contains:()=>false,
+            addEventListener:(kind,fn)=>{listeners[kind]=fn;},
+            removeEventListener:(kind,fn)=>{if(listeners[kind]===fn)delete listeners[kind];},
+            requestSubmit:()=>{
+                formSubmits++;
+                if(listeners.submit)listeners.submit({target:form,submitter:null});
+                submitted=true;
+            }
         };
         const input={
             tagName:'DIV',innerText:'Queued content',textContent:'Queued content',
@@ -3035,7 +3065,7 @@ async function test(name, callback) {
         class FakeDate extends Date {static now(){return clock;}}
         const ctx=makeContext({
             Date:FakeDate,
-            setTimeout:(callback,ms)=>{clock+=ms;callback();},
+            setTimeout:(callback,ms)=>{if(ms>=40000)return -1;clock+=ms;callback();},
             document:doc,
             window:{getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'})},
             chrome:{
@@ -3045,7 +3075,7 @@ async function test(name, callback) {
         });
         evaluate(ctx,between('async function clickOrConfirmSubmission(', 'async function reconcileOrSubmit('));
         const result=await ctx.clickOrConfirmSubmission({
-            tabId:33,currentMessage:'Queued content',
+            tabId:33,targetUrl:'https://chatgpt.com/c/a',currentMessage:'Queued content',
             userCountBefore:0,userTurnKeysBefore:[]
         });
         assert.equal(result.submitted,true);
@@ -3060,7 +3090,7 @@ async function test(name, callback) {
             return {automationUserStop:false};
         };
         const navigated=await ctx.clickOrConfirmSubmission({
-            tabId:33,currentMessage:'Queued content',
+            tabId:33,targetUrl:'https://chatgpt.com/c/a',currentMessage:'Queued content',
             userCountBefore:0,userTurnKeysBefore:[]
         });
         assert.equal(navigated.targetMismatch,true);
@@ -3083,7 +3113,7 @@ async function test(name, callback) {
             return {automationUserStop:false};
         };
         const newlyBusy=await ctx.clickOrConfirmSubmission({
-            tabId:33,currentMessage:'Queued content',
+            tabId:33,targetUrl:'https://chatgpt.com/c/a',currentMessage:'Queued content',
             userCountBefore:0,userTurnKeysBefore:[]
         });
         assert.equal(newlyBusy.clicked,false);
@@ -3458,7 +3488,7 @@ async function test(name, callback) {
 
     await test('Stale RUNNING storage mirror auto-recovers on watchdog without Start',async()=>{
         const state={schema:5,status:'RUNNING',phase:'READY',queue:['still owed'],
-            runEpoch:'owned-epoch',startedAt:88,tabId:2};
+            runEpoch:'owned-epoch',startedAt:88,tabId:2,targetUrl:'https://chatgpt.com/c/a'};
         const store={automationState:state,automationUserStop:false,
             automationRunEpoch:'owned-epoch',isRunning:false};
         let starts=0,notices=0;
@@ -3472,11 +3502,12 @@ async function test(name, callback) {
             notifyPopup:()=>{notices++;},
             chrome:{storage:{local:{
                 get:async()=>store,set:async value=>Object.assign(store,value)
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        evaluate(ctx,between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}');
         evaluate(ctx,between('async function migrateLegacyQueueSchema(', 'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.equal(store.isRunning,true);
         assert.equal(starts,1);
         assert.equal(notices,1);
@@ -3706,7 +3737,7 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async v=>{writes.push(v);Object.assign(store,v);}
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
         evaluateRealTerminalReceiptProof(ctx);
         evaluate(ctx,between('async function completeQueueOnce(', 'async function processQueue('));
@@ -3745,7 +3776,7 @@ async function test(name, callback) {
                     if(writes===1)throw Error('simulated storage interruption');
                     Object.assign(store,v);
                 }
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
         evaluateRealTerminalReceiptProof(ctx);
         evaluate(ctx,between('async function completeQueueOnce(', 'async function processQueue('));
@@ -3798,7 +3829,7 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async v=>Object.assign(store,v)
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
         evaluate(ctx,between('async function completeQueueOnce(', 'async function processQueue('));
         await ctx.completeQueueOnce({...store.automationState});
@@ -3825,7 +3856,7 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async v=>Object.assign(store,v)
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
         evaluate(ctx,between('async function completeQueueOnce(', 'async function processQueue('));
         evaluate(ctx,between('async function migrateLegacyQueueSchema(', 'function runState('));
@@ -3856,7 +3887,7 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async v=>{changes.push(v);Object.assign(store,v);}
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
         evaluate(ctx,between('async function completeQueueOnce(', 'async function processQueue('));
         assert.equal(await ctx.completeQueueOnce({
@@ -3890,7 +3921,7 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async v=>Object.assign(store,v)
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
         evaluate(ctx,between('async function completeQueueOnce(', 'async function processQueue('));
         evaluate(ctx,between('async function migrateLegacyQueueSchema(', 'function runState('));
@@ -4144,7 +4175,7 @@ async function test(name, callback) {
 
     await test('Paused active epoch is reenrolled when missing, without approval',async()=>{
         const paused={schema:5,status:'ATTENTION_REQUIRED',
-            phase:'REVIEW_REQUIRED',runEpoch:'old',
+            phase:'REVIEW_REQUIRED',runEpoch:'old',tabId:33,targetUrl:'https://chatgpt.com/c/a',
             queue:['pending'],startedAt:155};
         const store={automationState:paused,automationUserStop:false,
             automationRunEpoch:null,isRunning:false};
@@ -4161,11 +4192,12 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async values=>Object.assign(store,values)
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        evaluate(ctx,between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}');
         evaluate(ctx,between('async function migrateLegacyQueueSchema(', 'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.equal(paused.status,'ATTENTION_REQUIRED');
         assert.equal(store.automationState.status,'RUNNING');
         assert.equal(store.automationRunEpoch,'old');
@@ -4212,7 +4244,7 @@ async function test(name, callback) {
 
     await test('RUNNING queue with missing epoch mirror resumes automatically',async()=>{
         const state={schema:5,status:'RUNNING',phase:'READY',
-            runEpoch:'owned',startedAt:111,tabId:33,queue:['work']};
+            runEpoch:'owned',startedAt:111,tabId:33,targetUrl:'https://chatgpt.com/c/a',queue:['work']};
         const store={automationState:state,automationUserStop:false,
             automationRunEpoch:null,isRunning:true};
         const changes=[];
@@ -4226,11 +4258,12 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async update=>{changes.push(update);Object.assign(store,update);}
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        evaluate(ctx,between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}');
         evaluate(ctx,between('async function migrateLegacyQueueSchema(', 'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.equal(store.automationRunEpoch,'owned');
         assert.equal(launches,1);
         assert.equal(state.status,'RUNNING');
@@ -4263,7 +4296,7 @@ async function test(name, callback) {
 
     await test('Missing epoch and stale running mirror repair in one unattended restore',async()=>{
         const state={schema:5,status:'RUNNING',phase:'READY',
-            runEpoch:'owned',startedAt:111,tabId:33,queue:['work']};
+            runEpoch:'owned',startedAt:111,tabId:33,targetUrl:'https://chatgpt.com/c/a',queue:['work']};
         const store={automationState:state,automationUserStop:false,
             automationRunEpoch:null,isRunning:false};
         let launches=0;
@@ -4277,11 +4310,12 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async update=>Object.assign(store,update)
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        evaluate(ctx,between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}');
         evaluate(ctx,between('async function migrateLegacyQueueSchema(', 'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.equal(store.automationRunEpoch,'owned');
         assert.equal(store.isRunning,true);
         assert.equal(launches,1);
@@ -4553,19 +4587,35 @@ async function test(name, callback) {
     await test('Confirmed response advances only after its queue transition is durable',async()=>{
         let committed=null;
         const events=[];
+        let localControl=null;
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             persistState:async state=>{
-                committed=JSON.parse(JSON.stringify(state));return true;
+                committed=JSON.parse(JSON.stringify(state));localControl.automationState=structuredClone(state);return true;
             },
             clearRecovery:state=>{state.recoveryReason=null;},
             notifyPopup:(a,x)=>events.push([a,x])
         });
         evaluate(ctx);
+        ctx.crypto=require('node:crypto').webcrypto;
+        ctx.TextEncoder=TextEncoder;
         const state={status:'RUNNING',phase:'WAITING',runEpoch:'owner',
-            queue:['answer confirmed','next'],
-            currentMessage:'answer confirmed',
-            lastAttemptOutcome:{kind:'RESPONSE'},submittedUserTurnCommitted:true,
+            queue:['answer confirmed','next'],repeatSequence:['answer confirmed','next'],
+            sourceSequence:['answer confirmed','next'],tabId:3,targetUrl:'https://chatgpt.com/c/a',
+            currentMessage:'answer confirmed',sendAttempt:1,responseStartedAt:500,
+            submittedUserTurnKey:'turn-specific-1',userCountBefore:0,userTurnKeysBefore:[],
+            lastAttemptOutcome:{kind:'RESPONSE',runEpoch:'owner',sourceTabId:3,
+              targetUrl:'https://chatgpt.com/c/a',responseStartedAt:500,observedAt:501,
+              sendAttempt:1,submittedUserTurnKey:'turn-specific-1'},
+            submittedUserTurnCommitted:true,
             submissionClickLatchedAt:500,unresolvedSubmissions:[]};
+        localControl={
+            automationState:structuredClone(state),automationRunEpoch:state.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,isRunning:true
+        };
         const result=await ctx.commitNextQueuedOccurrence(state);
         assert.equal(result,true);
         assert.deepEqual(committed.queue,['next']);
@@ -6565,7 +6615,7 @@ async function test(name, callback) {
 
     await test('Pre-v3 restored queued attempt is never reset to READY by schema migration',async()=>{
         const old={schema:2,status:'RUNNING',phase:'READY',
-            runEpoch:'existing',startedAt:1000,
+            runEpoch:'existing',startedAt:1000,tabId:33,targetUrl:'https://chatgpt.com/c/a',
             queue:['possibly sent','later'],currentMessage:null,
             sendAttempt:1,submissionClickLatchedAt:null};
         const store={automationState:old,automationUserStop:false,
@@ -6574,26 +6624,27 @@ async function test(name, callback) {
         const ctx=makeContext({
             isRunning:false,executionPromise:null,restoreInFlight:false,
             serializedStorageMutation:fn=>fn(),
-            persistState:async()=>true,
+            persistState:async next=>{store.automationState=structuredClone(next);return true;},
             startHeartbeat:async()=>{},
             awaitPostRebootQuiescence:async()=>{},
             runState:state=>{observed=state;},
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async values=>Object.assign(store,values)
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
         // The original fixture extracts migration without its actual
         // canonical owner helper. Restore the exact source dependency:
         // no mocked ownership, removed assertion, or production rewrite.
         vm.runInContext(between('function sameCanonicalPromptArray(',
             'async function commitPreparedSubmissionIntent('),ctx);
+        vm.runInContext(between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}',ctx);
         evaluate(ctx,
             between('function legacyInFlightNeedsReview(',
                 'function ensureExecution('),
             between('async function migrateLegacyQueueSchema(', 'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.ok(observed);
         assert.equal(observed.schema,5);
         assert.equal(observed.phase,'SUBMITTING');
@@ -6716,7 +6767,7 @@ async function test(name, callback) {
 
     await test('Legacy epoch enrollment commits state and mirror in the same write',async()=>{
         const original={schema:4,status:'RUNNING',phase:'READY',
-            startedAt:505,queue:['pending'],runEpoch:null};
+            startedAt:505,tabId:33,targetUrl:'https://chatgpt.com/c/a',queue:['pending'],runEpoch:null};
         const store={automationState:original,automationUserStop:false,
             automationRunEpoch:null,isRunning:true};
         let writes=0,launches=0;
@@ -6738,12 +6789,13 @@ async function test(name, callback) {
                         'candidate must not mutate legacy readback before write');
                     Object.assign(store,values);
                 }
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        evaluate(ctx,between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}');
         evaluate(ctx,between('async function migrateLegacyQueueSchema(',
             'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.equal(launches,1);
         assert.equal(writes,1);
         assert.equal(store.automationRunEpoch,'fresh-epoch');
@@ -6769,7 +6821,7 @@ async function test(name, callback) {
                     attempts++;
                     throw Error('Chrome storage interrupted');
                 }
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
         evaluate(ctx,between('async function migrateLegacyQueueSchema(',
             'function runState('));
@@ -7346,7 +7398,7 @@ async function test(name, callback) {
     await test('Watchdog restore never launches RUNNING worker after rejected reboot readiness',async()=>{
         let launches=0,checks=0;
         const state={schema:5,status:'RUNNING',phase:'READY',
-            runEpoch:'owner',startedAt:1000,
+            runEpoch:'owner',startedAt:1000,tabId:33,targetUrl:'https://chatgpt.com/c/a',
             queue:['pending'],repeatContinuously:true,
             repeatSequence:['pending']};
         const store={automationState:state,automationUserStop:false,
@@ -7364,12 +7416,13 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async value=>Object.assign(store,value)
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        evaluate(ctx,between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}');
         evaluate(ctx,between('async function migrateLegacyQueueSchema(',
             'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.equal(checks,1);
         assert.equal(launches,0);
         assert.equal(state.status,'RUNNING');
@@ -7380,7 +7433,7 @@ async function test(name, callback) {
     await test('Watchdog restore proceeds when reboot readiness was accepted',async()=>{
         let launches=0;
         const state={schema:5,status:'RUNNING',phase:'READY',
-            runEpoch:'owner',startedAt:1000,
+            runEpoch:'owner',startedAt:1000,tabId:33,targetUrl:'https://chatgpt.com/c/a',
             queue:['pending'],repeatContinuously:true,
             repeatSequence:['pending']};
         const store={automationState:state,automationUserStop:false,
@@ -7398,12 +7451,13 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async value=>Object.assign(store,value)
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        evaluate(ctx,between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}');
         evaluate(ctx,between('async function migrateLegacyQueueSchema(',
             'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.equal(launches,1);
         assert.equal(state.status,'RUNNING');
         assert.deepEqual([...state.queue],['pending']);
@@ -8113,7 +8167,12 @@ async function test(name, callback) {
 
     await test('Continuous cycle atomically restarts original ordered commands at final advancement',async()=>{
         const writes=[],events=[];
+        let localControl=null;
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             clearRecovery:s=>{s.recoveryReason=null;},
             notifyPopup:(kind,data)=>events.push({kind,data}),
             persistState:async next=>{
@@ -8122,16 +8181,26 @@ async function test(name, callback) {
                     cycles:next.cyclesCompleted,
                     phase:next.phase
                 });
-                return true;
+                localControl.automationState=structuredClone(next);return true;
             }
         });
         evaluate(ctx);
         const state={
-            status:'RUNNING',phase:'WAITING',runEpoch:'loop-epoch',
+            status:'RUNNING',phase:'WAITING',runEpoch:'loop-epoch',tabId:3,targetUrl:'https://chatgpt.com/c/a',responseStartedAt:500,sendAttempt:1,submittedUserTurnKey:'loop-final-turn',userCountBefore:0,userTurnKeysBefore:[],
             queue:['second'],currentMessage:'second',
             repeatContinuously:true,
-            repeatSequence:['first','second'],
-            cyclesCompleted:6,submittedUserTurnCommitted:true
+            repeatSequence:['first','second'],sourceSequence:['first','second'],
+            lastAttemptOutcome:{kind:'RESPONSE',runEpoch:'loop-epoch',sourceTabId:3,
+               targetUrl:'https://chatgpt.com/c/a',responseStartedAt:500,observedAt:501,
+               sendAttempt:1,submittedUserTurnKey:'loop-final-turn'},
+            cyclesCompleted:6,submittedUserTurnCommitted:true,submissionClickLatchedAt:400
+        };
+        const cryptoContext = typeof ctx !== 'undefined' ? ctx : context;
+        cryptoContext.crypto=require('node:crypto').webcrypto;
+        cryptoContext.TextEncoder=TextEncoder;
+        localControl={
+            automationState:structuredClone(state),automationRunEpoch:state.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,isRunning:true
         };
         assert.equal(await ctx.commitNextQueuedOccurrence(state),true);
         assert.deepEqual([...state.queue],['first','second']);
@@ -8147,17 +8216,32 @@ async function test(name, callback) {
     });
 
     await test('Continuous cycle rejected write cannot consume final pending command',async()=>{
+        let localControl=null;
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             clearRecovery:()=>{},notifyPopup:()=>{},
             persistState:async()=>{throw Error('cycle write declined')}
         });
         evaluate(ctx);
         const state={
-            status:'RUNNING',phase:'WAITING',runEpoch:'epoch',
+            status:'RUNNING',phase:'WAITING',runEpoch:'epoch',tabId:3,targetUrl:'https://chatgpt.com/c/a',responseStartedAt:500,sendAttempt:1,submittedUserTurnKey:'loop-final-turn',userCountBefore:0,userTurnKeysBefore:[],
             queue:['last'],currentMessage:'last',
             repeatContinuously:true,
-            repeatSequence:['first','last'],
-            cyclesCompleted:2
+            repeatSequence:['first','last'],sourceSequence:['first','last'],
+            lastAttemptOutcome:{kind:'RESPONSE',runEpoch:'epoch',sourceTabId:3,
+               targetUrl:'https://chatgpt.com/c/a',responseStartedAt:500,observedAt:501,
+               sendAttempt:1,submittedUserTurnKey:'loop-final-turn'},
+            cyclesCompleted:2,submittedUserTurnCommitted:true,submissionClickLatchedAt:400
+        };
+        const cryptoContext = typeof ctx !== 'undefined' ? ctx : context;
+        cryptoContext.crypto=require('node:crypto').webcrypto;
+        cryptoContext.TextEncoder=TextEncoder;
+        localControl={
+            automationState:structuredClone(state),automationRunEpoch:state.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,isRunning:true
         };
         await assert.rejects(ctx.commitNextQueuedOccurrence(state),
             /cycle write declined/);
@@ -8217,7 +8301,7 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>({...data}),
                 set:async next=>{writes++;Object.assign(data,next)}
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
         vm.runInContext(between('function prepareNextQueuedOccurrence(',
             'async function deferUnconfirmedSubmission('),ctx);
@@ -8258,7 +8342,7 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>({...data}),
                 set:async next=>{writes++;Object.assign(data,next);}
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
         vm.runInContext(between('function prepareNextQueuedOccurrence(',
             'async function deferUnconfirmedSubmission('),ctx);
@@ -8310,7 +8394,7 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>({...store}),
                 set:async()=>{writes++;throw Error('storage write rejected');}
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
         vm.runInContext(between('function prepareNextQueuedOccurrence(',
             'async function deferUnconfirmedSubmission('),ctx);
@@ -10097,12 +10181,13 @@ async function test(name, callback) {
                 get:async()=>store,
                 set:async update=>{writes++;
                     Object.assign(store,JSON.parse(JSON.stringify(update)));}
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        vm.runInContext(between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}',ctx);
         vm.runInContext(between('function ensureExecution(',
             'function runState('),ctx);
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.ok(launched,'verified canonical RUNNING owner must be launched');
         assert.equal(ctx.lastStateFingerprint,
             ctx.durableStateFingerprint(store.automationState,true),
