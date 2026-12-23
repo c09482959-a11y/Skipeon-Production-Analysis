@@ -241,10 +241,10 @@ function evaluate(context, ...fragments) {
     if (typeof context.clickOrConfirmSubmission === 'function' &&
         !context.__strictSubmitTarget) {
         const realSubmit = context.clickOrConfirmSubmission;
-        context.clickOrConfirmSubmission = state =>
+        context.clickOrConfirmSubmission = (state, options) =>
             realSubmit(state.targetUrl ? state : {
                 ...state, targetUrl: context.location && context.location.href
-            });
+            }, options);
     }
 }
 function admittedTerminalProof(runEpoch,messages=['synthetic verified response']){
@@ -690,6 +690,7 @@ async function test(name, callback) {
 
     await test('Durable pre-click write occurs before any injected send attempt', async () => {
         const timeline=[];
+        let durableCurrent=null;
         const context=makeContext({
             isRunning:true, normalizeText,
             resolveTargetTab:async()=>({id:33}),
@@ -698,22 +699,49 @@ async function test(name, callback) {
                 userTurnOrdinals:[],busy:false,composerText:''
             }),
             submissionAlreadyObserved:()=>false,
-            clickOrConfirmSubmission:async state=>{
+            clickOrConfirmSubmission:async (state,options)=>{
+                if (options?.prepareOnly===true) {
+                    timeline.push(['prepare',state.submissionClickLatchedAt]);
+                    return {prepared:true,submitted:false,clicked:false,uncertain:false,
+                        preSendStage:'COMPOSER_VERIFIED',
+                        diagnosticStages:['TEXT_VERIFIED','COMPOSER_VERIFIED']};
+                }
+                assert.equal(options?.verifiedOnly,true);
                 timeline.push(['click',state.submissionClickLatchedAt]);
                 return {submitted:true,userCount:3,userTurnKey:'new-key'};
             },
+            recoveryOwnerFence:state=>()=>{
+                return state.status==='RUNNING' && state.phase==='SUBMITTING' &&
+                    state.runEpoch==='case11-owned-epoch' &&
+                    state.tabId===33 && state.queue[0]==='last message';
+            },
+            verifyArchivalSourceGuard:async()=>true,
+            appendSendPipelineStages:(state,stages)=>{state.sendPipelineHistory=[...(state.sendPipelineHistory||[]),...stages]},
             persistState:async state=>{
                 timeline.push(['persist',state.submissionClickLatchedAt]);
+                durableCurrent=JSON.parse(JSON.stringify(state));
                 return true;
             },
+            chrome:{storage:{
+                local:{get:async()=>({
+                    isRunning:true,automationUserStop:false,
+                    automationRunEpoch:'case11-owned-epoch',
+                    automationState:durableCurrent,
+                    skipeonStopPriorityIntentV1:null
+                })},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             clearRecovery:()=>{},
             notifyPopup:()=>{},
             enterRecovery:async()=>{throw Error('Unexpected recovery');},
             sleep:async()=>{}
         });
         evaluate(context,between('async function reconcileOrSubmit(', 'async function observeResponse('));
+        vm.runInContext(between('async function commitPreparedSubmissionIntent(', 'async function commitSubmissionIntent('),context);
         const state={status:'RUNNING',phase:'SUBMITTING',tabId:33,
-            queue:['last message'],currentMessage:'last message',userTurnKeysBefore:[],userCountBefore:2};
+            runEpoch:'case11-owned-epoch',targetUrl:'https://chatgpt.com/c/a',
+            queue:['last message'],currentMessage:'last message',
+            userTurnKeysBefore:[],userCountBefore:2,sendAttempt:1};
         await context.reconcileOrSubmit(state);
         const clickAt=timeline.findIndex(x=>x[0]==='click');
         const intentAt=timeline.findIndex(x=>x[0]==='persist' && x[1]>0);
