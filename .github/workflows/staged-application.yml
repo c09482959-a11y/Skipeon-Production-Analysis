@@ -91,6 +91,11 @@ jobs:
         run: |
           node tests/source5/qa_held_review_stop_owner_16_hosted.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Held review Stop and owner 16 source-exact cases failed' }
+      - name: Full eight-lane source-exact held possible-Send Stop and durable owner, 64 supplementary cases
+        shell: pwsh
+        run: |
+          node tests/source5/qa_held_review_stop_owner_64_hosted.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Held review Stop and owner all eight G16 lanes, 64 supplementary cases failed' }
   native-qa132-browser-webcrypto:
     name: Actual source Chrome WebCrypto QA132 occurrence parity, 114 cases (nonrelease)
     runs-on: windows-2025
