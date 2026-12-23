@@ -10860,10 +10860,10 @@ async function test(name, callback) {
             latestUserTurnKey:'original',latestUserText:'earlier user prompt',
             latestAssistantHasContent:true,composerExists:true,
             composerText:'',errorText:null,conversationLengthLimit:false};
-        assert.equal(await ctx.stageUnstableReadyAssistantRollover(state,first),false);
+        assert.equal(await ctx.recordUnstableReadyAssistantObservation(state,first),false);
         assert.equal(reads,1);
         state.submittedUserTurnCommitted=true;
-        assert.equal(await ctx.stageUnstableReadyAssistantRollover(state,first),false);
+        assert.equal(await ctx.recordUnstableReadyAssistantObservation(state,first),false);
         assert.equal(writes,0);
         assert.deepEqual([...state.queue],['untouched']);
     });
