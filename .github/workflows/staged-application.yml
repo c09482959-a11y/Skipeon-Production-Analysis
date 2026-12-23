@@ -79,6 +79,11 @@ jobs:
         run: |
           node tests/source5/qa_canonical_queue_owner40_hosted.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Canonical queue owner 40 source-exact adversarial cases failed' }
+      - name: Exact physical tab identity and canonical route owner, 18 source-bound checks and two unsafe mutants
+        shell: pwsh
+        run: |
+          node tests/source5/qa_g16_exact_physical_tab_binding18_hosted.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Exact tab rebind positive, negative, and mutant safety suite failed' }
       - name: Source-exact unqualified possible-Send cannot retire or replay, 20 paired negative cases
         shell: pwsh
         run: |
