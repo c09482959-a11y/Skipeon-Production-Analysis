@@ -27,6 +27,7 @@ try {
  const version=await browser.version();
  assert.match(version,/159\.0\.8154\.107/);
  const firstTarget=await browser.waitForTarget(isWorker,{timeout:45000});
+ const controlPage=(await browser.pages())[0]??await browser.newPage();
  const firstWorker=await firstTarget.worker();
  assert.ok(firstWorker,'native MV3 initial worker not attached');
  const first=await firstWorker.evaluate(async key=>{
@@ -55,7 +56,7 @@ try {
    tabIds:tabs,localAutomationKeys:Object.keys(original)};
  },nonceKey);
  assert.match(first.extensionId,/^[a-p]{32}$/);
- cdp=await browser.target().createCDPSession();
+ cdp=await controlPage.createCDPSession();
  const timeline=[];
  cdp.on('ServiceWorker.workerVersionUpdated',data=>{
   for(const v of data?.versions??[]){
