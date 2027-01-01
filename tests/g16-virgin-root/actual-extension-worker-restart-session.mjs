@@ -80,30 +80,38 @@ try {
   throw Error('MV3_SERVICE_WORKER_STOP_NOT_OBSERVED');
  const beforeStartEventCount=timeline.length;
  await cdp.send('ServiceWorker.startWorker',{scopeURL:first.extensionScope});
- let secondTarget=null, runningAfterStart=false;
- const stoppedVersionObserved=timeline.some(e=>e.runningStatus==='stopped');
- for(let n=0;n<120;n++){
-  runningAfterStart=timeline.slice(beforeStartEventCount)
-   .some(e=>e.runningStatus==='running');
+ let secondTarget=null;
+ for(let n=0;n<40;n++){
   secondTarget=browser.targets().find(isWorker)??null;
-  if(secondTarget && (secondTarget!==firstTarget ||
-     (stoppedVersionObserved && runningAfterStart)))break;
+  if(secondTarget)break;
   await delay(150);
  }
- if(!secondTarget || (secondTarget===firstTarget &&
-    !(stoppedVersionObserved && runningAfterStart))){
-  console.error('MV3_LIFECYCLE_DIAGNOSTIC',JSON.stringify({
-   stopped,stoppedVersionObserved,runningAfterStart,
-   lifecycleEvents:timeline.slice(-16),
-   workerTargets:browser.targets().filter(isWorker).map(t=>t.url())
-  }));
-  throw Error('MV3_SERVICE_WORKER_RESTART_NOT_INDEPENDENTLY_PROVEN');
- }
+ if(!secondTarget)throw Error('MV3_SERVICE_WORKER_TARGET_ABSENT_AFTER_RESTART');
  const secondSession=await secondTarget.createCDPSession();
- let after;
+ let after,runningAfterStart=false,debuggerResumeStatus='not-attempted';
  try {
+  try {
+   await secondSession.send('Runtime.runIfWaitingForDebugger');
+   debuggerResumeStatus='command-succeeded';
+  } catch (e) {
+   debuggerResumeStatus=String(e?.message??e).slice(0,180);
+  }
   await secondSession.send('Runtime.enable');
-  const expression=[
+  const stoppedVersionObserved=timeline.some(e=>e.runningStatus==='stopped');
+  for(let n=0;n<120;n++){
+   runningAfterStart=timeline.slice(beforeStartEventCount)
+    .some(e=>e.runningStatus==='running');
+   if(runningAfterStart)break;
+   await delay(150);
+  }
+  if(!stoppedVersionObserved || !runningAfterStart){
+   console.error('MV3_LIFECYCLE_DIAGNOSTIC',JSON.stringify({
+    stopped,stoppedVersionObserved,runningAfterStart,debuggerResumeStatus,
+    lifecycleEvents:timeline.slice(-16),
+    workerTargets:browser.targets().filter(isWorker).map(t=>t.url())
+   }));
+   throw Error('MV3_SERVICE_WORKER_RESTART_NOT_INDEPENDENTLY_PROVEN');
+  }  const expression=[
    '(async function(){',
    'const key='+JSON.stringify(nonceKey)+';',
    'const saved=(await chrome.storage.session.get(key))[key];',
