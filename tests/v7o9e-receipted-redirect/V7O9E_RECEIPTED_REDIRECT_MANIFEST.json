@@ -1,0 +1,26 @@
+{
+  "schema": "skipeon-v7o9e-exact-receipted-tab-owner-8-rejection-nonrelease-v1",
+  "sourceSHA256": "240AD2BA35DEA2CFC44E2C2D6506B31260A93DC8C89E04B770C4CDF1CCA86100",
+  "nativeOriginalHarnessOracleSHA256": "9DF839B3826278DB9E6AE7038333CCD5F4BA8CB68AB7415044A8A12660D5B496",
+  "newAdverseCases": [
+    "library_nonchat",
+    "settings_nonchat",
+    "external_origin",
+    "share_nonchat",
+    "pending_settings",
+    "incognito_new_tab",
+    "foreign_window",
+    "absent_session_receipt"
+  ],
+  "nativeAdverseCaseCount": 8,
+  "originalG16Population": 2592,
+  "originalAssertionsRemoved": 0,
+  "previousExactSourceOriginalG16Passed": 2098,
+  "previousExactSourceOriginalG16Unwaived": 494,
+  "sourceModified": false,
+  "originalFixturesModified": false,
+  "newUnwaivedFailuresWaived": 0,
+  "releaseAuthority": false,
+  "physicalSends": 0,
+  "installedWrites": 0
+}

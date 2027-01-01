@@ -1,0 +1,44 @@
+name: V7O9e verified tab receipt rejects eight wrong-route unsafe recovery states NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/v7o9e-receipted-tab-redirect-safety-20270101-nonrelease]
+    paths: ['tests/v7o9e-receipted-redirect/**', '.github/workflows/v7o9e-receipted-tab-redirect-source-exact-nonrelease.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native-tab-receipt-no-replay-eight-negatives:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Require original source and original 2,592-test G16 custody, all zero-waiver
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=Get-Content 'tests/v7o9e-receipted-redirect/V7O9E_RECEIPTED_REDIRECT_MANIFEST.json' -Raw | ConvertFrom-Json
+          $g=Get-Content 'tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($m.nativeAdverseCaseCount -ne 8 -or $m.originalG16Population -ne 2592 -or $m.originalAssertionsRemoved -ne 0 -or $m.newUnwaivedFailuresWaived -ne 0 -or $m.releaseAuthority -ne $false -or $m.sourceModified -ne $false -or $m.originalFixturesModified -ne $false -or $m.physicalSends -ne 0 -or $m.installedWrites -ne 0) { throw 'V7O9E_SAFETY_POPULATION_OR_WAIVER_DRIFT' }
+          if ($g.candidateBackgroundSHA256 -ne $m.sourceSHA256 -or $g.originalAssertionsWaived -ne 0 -or $g.lanes.Count -ne 8) { throw 'G16_ORIGINAL_SOURCE_OR_WAIVER_DRIFT' }
+          if ((Get-FileHash 'application/background.js' -Algorithm SHA256).Hash -ne $m.sourceSHA256) { throw 'APPLICATION_SOURCE_SHA_DRIFT' }
+          $oracle='tests/v7o9e-receipted-redirect/tests/V7O9E_RECEIPTED_TAB_WRONG_ROUTE_SOURCE_EXACT_8_NEGATIVES.cjs'
+          if ((Get-FileHash $oracle -Algorithm SHA256).Hash -ne $m.nativeOriginalHarnessOracleSHA256) { throw 'NATIVE_ORACLE_SHA_DRIFT' }
+          foreach ($lane in $g.lanes) {
+            if ((Get-FileHash -LiteralPath $lane.fixture -Algorithm SHA256).Hash -ne $lane.fixtureSHA256) { throw "ORIGINAL_FIXTURE_SHA_DRIFT:$($lane.lane)" }
+            if (([regex]::Matches((Get-Content -LiteralPath $lane.fixture -Raw), 'await test\(')).Count -ne 324) { throw "ORIGINAL_324_CASES_ABSENT:$($lane.lane)" }
+          }
+          Copy-Item 'application/background.js' 'tests/v7o9e-receipted-redirect/background.js' -Force
+      - name: Exact source must reject eight independently supplied unsafe physical tabs without storage, new tab or Send
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:SKIPEON_NATIVE_SOURCE_SHA256=(Get-FileHash 'application/background.js' -Algorithm SHA256).Hash
+          $out=& node 'tests/v7o9e-receipted-redirect/tests/V7O9E_RECEIPTED_TAB_WRONG_ROUTE_SOURCE_EXACT_8_NEGATIVES.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'SOURCE_EXACT_NEGATIVE_TAB_IDENTITY_SAFETY_FAILED' }
+          $q=$out | ConvertFrom-Json
+          if ($q.allPassed -ne $true -or $q.negativelyQualifiedRoutes -ne 8 -or $q.originalQueuePreserved -ne 8 -or $q.unauthorizedWrites -ne 0 -or $q.createdTabs -ne 0 -or $q.physicalSends -ne 0 -or $q.releaseAuthority -ne $false -or $q.expectedSourceSHA256 -ne $env:SKIPEON_NATIVE_SOURCE_SHA256) { throw 'V7O9E_NEGATIVE_PROOF_NOT_EXACT' }
+          if (@($q.results).Count -ne 8 -or @($q.results | Where-Object { $_.passed -ne $true -or $_.writes -ne 0 -or $_.created -ne 0 -or $_.clicks -ne 0 -or $_.sourceTabId -ne 6 -or $_.candidateTabId -ne 77 }).Count -ne 0) { throw 'V7O9E_ANY_UNSAFE_ROUTE_ADOPTION' }
+          Write-Host $out
