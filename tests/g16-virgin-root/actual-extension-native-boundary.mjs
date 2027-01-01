@@ -67,10 +67,35 @@ try {
    counters.created++;
    if(!Number.isSafeInteger(tab?.id)||!Number.isSafeInteger(tab?.windowId))
     throw Error('NATIVE_CHROME_CREATE_INVALID_ID');
-   const physical=await chrome.tabs.get(tab.id);
-   if(physical.id!==tab.id||physical.windowId!==tab.windowId||
-      physical.url!==url)
-    throw Error('NATIVE_CHROME_TAB_IDENTITY_MISMATCH');
+   let physical=await chrome.tabs.get(tab.id);
+   const initialTabUrl=physical.url??null;
+   const initialTabPendingUrl=physical.pendingUrl??null;
+   if(physical.id!==tab.id||physical.windowId!==tab.windowId)
+    throw Error('NATIVE_CHROME_TAB_IDENTITY_MISMATCH:'+
+      JSON.stringify({createdId:tab.id,readId:physical.id,
+        createdWindowId:tab.windowId,readWindowId:physical.windowId}));
+   // chrome.tabs.create may report a committed tab ID while the navigation
+   // remains pending. A preliminary about:blank URL is not a second tab.
+   // Require an eventual exact extension-health URL, never a loose match.
+   let finalUrlCommitted=false;
+   for(let attempt=0;attempt<20;attempt++){
+    physical=await chrome.tabs.get(tab.id);
+    if(physical.id!==tab.id||physical.windowId!==tab.windowId)
+     throw Error('NATIVE_CHROME_TAB_IDENTITY_CHANGED');
+    if(physical.url===url &&
+       (!physical.pendingUrl||physical.pendingUrl===url)){
+     finalUrlCommitted=true;break;
+    }
+    if(physical.url && physical.url!==url &&
+       physical.pendingUrl!==url && physical.url!=='about:blank')
+     throw Error('NATIVE_CHROME_UNEXPECTED_TAB_URL:'+
+       JSON.stringify({url:physical.url,pendingUrl:physical.pendingUrl}));
+    await new Promise(ok=>setTimeout(ok,100));
+   }
+   if(!finalUrlCommitted)
+    throw Error('NATIVE_CHROME_TARGET_URL_NOT_COMMITTED:'+
+      JSON.stringify({expected:url,initialTabUrl,initialTabPendingUrl,
+        currentUrl:physical.url,currentPendingUrl:physical.pendingUrl}));
    await chrome.tabs.remove(tab.id);
    counters.removed++;
    let physicallyClosed=false;
