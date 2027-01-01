@@ -9,6 +9,11 @@ function cut(a,z){const i=source.indexOf(a),j=source.indexOf(z,i+a.length);
  assert(i>=0&&j>i,a+' -> '+z);return source.slice(i,j);}
 const actualAck=cut('async function commitSubmissionAcknowledgment(','// Text insertion evidence is separate from Send intent');
 const bridge=cut('async function qa988PrototypeNativeOnceTerminalToCanonicalWaiting(','// QA708: READ-ONLY provenance recheck');
+// Use the exact source's durable postwrite owner fence; never mock it true.
+const postwriteStart=source.indexOf('async function exactReadyPostwriteOwner(');
+const postwriteEnd=source.indexOf('\n}\n',postwriteStart);
+assert(postwriteStart>=0&&postwriteEnd>postwriteStart,'exact source postwrite owner exists');
+const originalPostwriteOwner=source.slice(postwriteStart,postwriteEnd+3);
 const reference='native successor';
 function setup(o={}){
  const nonce='nonce987';
@@ -109,6 +114,8 @@ function setup(o={}){
    return true;
   }
  });
+ ctx.chrome.storage.session={get:async()=>({skipeonStopRecoveryFenceV1:null})};
+ vm.runInContext(originalPostwriteOwner,ctx);
  vm.runInContext(actualAck,ctx);
  vm.runInContext(bridge,ctx);
  return {ctx,state:current,counters,local,durableWrites,proof,attempt,report,
