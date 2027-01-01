@@ -28,3 +28,5 @@ tests/v7p0-own-data-receipt/** -text
 tests/v7p1-ack-own-baseline/** -text
 tests/v7p2-ack-evidence/** -text
 tests/g16-virgin-root/** -text
+tests/application-hosted-g16-virgin-exact.mjs -text
+tests/stop-hosted-g16-virgin-exact.mjs -text

@@ -1,0 +1,85 @@
+name: G16 virgin-root exact-source MV3 Chrome smoke NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/g16-virgin-root-reservation-20270101-nonrelease]
+    paths:
+      - application/**
+      - tests/*-g16-virgin-exact.mjs
+      - .github/workflows/g16-virgin-root-browser-exact-nonrelease.yml
+permissions:
+  contents: read
+jobs:
+  actual-chrome:
+    name: Exact staged source Chrome ${{ matrix.test }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [application, stop]
+    steps:
+      - name: Checkout exact public analysis source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+          cache: npm
+      - name: Verify exact application and source-bound browser fixture bytes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $source='F1B398F6F6209C3A9D7072C3C78FEA5F931563343C073717902986AEEC51CB6A'
+          if ((Get-FileHash 'application/background.js').Hash -ne $source) { throw 'EXACT_APPLICATION_SOURCE_MISMATCH' }
+          $m=Get-Content 'application/SHA256.json' -Raw | ConvertFrom-Json
+          if ($m.applicationBackgroundSHA256 -ne $source -or $m.files.'background.js' -ne $source -or $m.files.PSObject.Properties.Count -ne 14) { throw 'EXACT_APPLICATION_INVENTORY_MISMATCH' }
+          foreach ($entry in @(
+            @('tests/application-hosted.mjs','1643E0A6B6136F1F3586B3F0BAA947D74732A543F31C8BAB5760DE8660721AF8'),
+            @('tests/stop-hosted.mjs','021DDB5693C204091502280238688470DA75BB270CD6234A77FE640F87F93982'),
+            @('tests/application-hosted-g16-virgin-exact.mjs','FE27B3E046735085ADA0E349CD2526F18E5E252B3834353CA0C18D8AFD08A228'),
+            @('tests/stop-hosted-g16-virgin-exact.mjs','E9C85BA040F92520D4B19792F404A85A8CD01F4BF86F993C7980C50230456877')
+          )) {
+            if ((Get-FileHash -LiteralPath $entry[0]).Hash -ne $entry[1]) { throw "EXACT_TEST_FILE_MISMATCH:$($entry[0])" }
+          }
+          $originalA=Get-Content 'tests/application-hosted.mjs' -Raw
+          $originalB=Get-Content 'tests/stop-hosted.mjs' -Raw
+          $derivedA=Get-Content 'tests/application-hosted-g16-virgin-exact.mjs' -Raw
+          $derivedB=Get-Content 'tests/stop-hosted-g16-virgin-exact.mjs' -Raw
+          $old='D19BE311059888F68C3C238E6AAB2D131D1571B3CA4777CC16427AEA9FE08973'
+          $crlf=[string][char]13+[string][char]10
+          $lf=[string][char]10
+          if ($originalA.Replace($old,$source).Replace($crlf,$lf) -ne $derivedA.Replace($crlf,$lf) -or
+              $originalB.Replace($old,$source).Replace($crlf,$lf) -ne $derivedB.Replace($crlf,$lf)) { throw 'SOURCE_BOUND_BROWSER_TEST_NOT_EQUIVALENT' }
+      - name: Install locked Puppeteer 26.3.0
+        shell: pwsh
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'LOCKFILE_INSTALL_FAILED' }
+      - name: Download pinned Chrome for Testing Windows 159.0.8154.107
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $version='159.0.8154.107'
+          $url="https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-win64.zip"
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\chrome-win64.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\chrome-win64.zip" -DestinationPath "$env:RUNNER_TEMP\chrome-cft"
+          $chrome=Join-Path $env:RUNNER_TEMP 'chrome-cft\chrome-win64\chrome.exe'
+          if (!(Test-Path $chrome)) { throw 'PINNED_CHROME_BINARY_MISSING' }
+          $versionText=(& $chrome --version) -join ' '
+          if ($versionText -notmatch '159\.0\.8154\.107') { throw 'PINNED_CHROME_VERSION_MISMATCH' }
+          "CHROME_BIN=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run actual MV3 worker, popup, health and toolbar Stop smoke
+        shell: pwsh
+        env:
+          G16_BROWSER_TEST: ${{ matrix.test }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:G16_BROWSER_TEST -eq 'application') {
+            & node tests/application-hosted-g16-virgin-exact.mjs
+          } elseif ($env:G16_BROWSER_TEST -eq 'stop') {
+            & node tests/stop-hosted-g16-virgin-exact.mjs
+          } else {
+            throw 'UNKNOWN_MATRIX_CASE'
+          }
+          if ($LASTEXITCODE -ne 0) { throw "ACTUAL_MV3_CHROME_TEST_FAILED:$env:G16_BROWSER_TEST" }
