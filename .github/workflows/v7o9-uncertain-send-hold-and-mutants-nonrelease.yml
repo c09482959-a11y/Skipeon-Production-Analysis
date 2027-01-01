@@ -1,6 +1,11 @@
 name: V7O9 native original uncertain-Send hold and 7 mutation escapes NONRELEASE
 on:
   workflow_dispatch:
+  push:
+    branches: [qualification/v7o9-uncertain-send-hold-mutations-20270101-nonrelease]
+    paths:
+      - 'tests/v7o9-uncertain-hold/**'
+      - '.github/workflows/v7o9-uncertain-send-hold-and-mutants-nonrelease.yml'
 permissions:
   contents: read
 jobs:
