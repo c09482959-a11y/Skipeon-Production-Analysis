@@ -1,0 +1,51 @@
+name: V7O9b original watchdog rejected storage write 8 lanes NONRELEASE
+on:
+  push:
+    branches: [qualification/v7o9b-watchdog-write-rejected-case164-20270101-nonrelease]
+    paths: ['tests/g16/**', 'tests/g16_modern/**', 'tests/v7o9b-watchdog-rejected-write/**', '.github/workflows/v7o9b-case164-nonrelease.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  original-case164:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [LEGACY_ORIGINAL, LEGACY_ADAPTED, ADAPTED_PRIMARY, ADAPTED_IDENTICAL, ORIGINAL_MODERN_PRIMARY, ORIGINAL_MODERN_IDENTICAL, FROZEN_PRIMARY, FROZEN_IDENTICAL]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify unchanged actual application, exact original title, fixture SHA and all 324 cases
+        shell: pwsh
+        env:
+          G16_LANE: ${{ matrix.lane }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=Get-Content 'tests/v7o9b-watchdog-rejected-write/V7O9B_CASE164_EIGHT_LANE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $g=Get-Content 'tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($m.caseOrdinal -ne 164 -or $m.totalLanes -ne 8 -or $m.eightLanePopulation -ne 2592 -or $m.originalAssertionWaivers -ne 0 -or $m.releaseAuthority -ne $false -or $g.originalAssertionsWaived -ne 0 -or $m.sourceBackgroundSHA256 -ne $g.candidateBackgroundSHA256) { throw 'V7O9B_MANDATORY_MANIFEST_DRIFT' }
+          if ((Get-FileHash 'application/background.js' -Algorithm SHA256).Hash -ne $m.sourceBackgroundSHA256) { throw 'SOURCE_DRIFT' }
+          $rows=@($m.lanes | Where-Object { $_.lane -eq $env:G16_LANE })
+          if ($rows.Count -ne 1) { throw 'LANE_MISSING' }
+          $s=$rows[0]
+          if ((Get-FileHash -LiteralPath $s.fixture -Algorithm SHA256).Hash -ne $s.fixtureSHA256) { throw 'FIXTURE_DRIFT' }
+          if (([regex]::Matches((Get-Content -LiteralPath $s.fixture -Raw),'await test\(')).Count -ne 324) { throw 'CASE_POPULATION_CHANGED' }
+          Copy-Item -LiteralPath 'application/background.js' -Destination (Join-Path $s.sourceParent 'background.js') -Force
+      - name: Original case 164 passes with canonical rejected storage write
+        shell: pwsh
+        env:
+          G16_LANE: ${{ matrix.lane }}
+          SKI_QUEUE_CASE_ORDINAL: '164'
+          SKIPEON_G16_OFFLINE_FIXTURE_ONLY: '1'
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=Get-Content 'tests/v7o9b-watchdog-rejected-write/V7O9B_CASE164_EIGHT_LANE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $s=@($m.lanes | Where-Object { $_.lane -eq $env:G16_LANE })[0]
+          $v=& node $s.fixture 2>&1
+          $out=$v -join [Environment]::NewLine
+          if ($LASTEXITCODE -ne 0 -or -not $out.Contains('REGRESSION RESULTS: 1/1 passed') -or -not $out.Contains('PASS Watchdog storage failure does not mutate the old saved tab identity')) { Write-Host $out; throw 'ORIGINAL_CASE164_FAILED' }
+          Write-Host $out

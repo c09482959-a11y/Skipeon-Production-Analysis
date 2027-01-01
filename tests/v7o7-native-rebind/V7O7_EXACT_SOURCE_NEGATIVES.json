@@ -1,7 +1,7 @@
 {
   "schema": "skipeon-v7o7-single-original-g16-case-modernized-physical-closure-and-16-negatives-v1",
   "candidateBackgroundSHA256": "240AD2BA35DEA2CFC44E2C2D6506B31260A93DC8C89E04B770C4CDF1CCA86100",
-  "originalFixtureSHA256": "C9487F4BC2F2065864CA3DB31825D5102D257CEC5805A772C14A9B4B11712647",
+  "originalFixtureSHA256": "373608CFCF7087CB5C3EA290CE1BCA89D3C2BF8F7CD1C49549BBA500887ED741",
   "oracleSHA256": "985A7700E021B31898B475EE04300F11FAEBF559D31657407124CF23859684FB",
   "originalAssertionsWaived": 0,
   "positiveCases": 1,
@@ -20,5 +20,11 @@
     "reason": "V7O8 case141 source-equivalent physical tab test-double evidence; case143 original assertion unchanged",
     "assertionsWaived": 0,
     "nonrelease": true
+  },
+  "V7O9bOriginalCase164ReboundFixtureHash": {
+    "sourceUnchanged": true,
+    "fixtureSHA256": "373608CFCF7087CB5C3EA290CE1BCA89D3C2BF8F7CD1C49549BBA500887ED741",
+    "originalAssertionsWaived": 0,
+    "releaseAuthority": false
   }
 }

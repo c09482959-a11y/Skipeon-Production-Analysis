@@ -5811,17 +5811,25 @@ async function test(name, callback) {
         const old={status:'RUNNING',phase:'READY',runEpoch:'owned',
             queue:['pending'],tabId:3,targetUrl:'https://chatgpt.com/c/exact'};
         let attempts=0;
+        const physical={id:4,windowId:8,status:'complete',
+            incognito:false,url:'https://chatgpt.com/c/exact'};
         const ctx=makeContext({
             console:{...console,warn:()=>{}},
             isRunning:false,executionPromise:null,startInFlight:false,
             lockedTabId:3,serializedStorageMutation:fn=>fn(),
-            findTargetChatTab:async()=>({id:4,url:'https://chatgpt.com/c/exact'}),
+            findTargetChatTab:async()=>physical,
             chrome:{
-                tabs:{get:async()=>{throw Error('tab closed');}},
-                storage:{local:{
+                tabs:{
+                    get:async id=>id===3
+                        ? Promise.reject(Error('No tab with id: 3'))
+                        : physical,
+                    query:async()=>[physical]
+                },
+                storage:{session:{get:async()=>({skipeonStopRecoveryFenceV1:null})},local:{
                     get:async()=>({
-                        automationState:old,
+                        automationState:structuredClone(old),
                         automationUserStop:false,automationRunEpoch:'owned',
+                        skipeonStopPriorityIntentV1:null,
                         isRunning:true
                     }),
                     set:async v=>{
@@ -5833,8 +5841,10 @@ async function test(name, callback) {
                 }}
             }
         });
-        evaluate(ctx,between('async function reconcileTargetTabBindingFromStorage(',
-            'chrome.runtime.onMessage.addListener('));
+        evaluate(ctx,
+            between('async function independentlyConfirmClosedTab(', '\n}\n')+'\n}',
+            between('async function reconcileTargetTabBindingFromStorage(',
+                'chrome.runtime.onMessage.addListener('));
         assert.equal(await ctx.reconcileTargetTabBindingFromStorage(),null);
         assert.equal(attempts,1);
         assert.equal(old.tabId,3);
