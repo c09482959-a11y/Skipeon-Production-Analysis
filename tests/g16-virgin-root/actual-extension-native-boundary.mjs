@@ -116,9 +116,42 @@ try {
     throw Error('NATIVE_TAB_INVENTORY_NOT_RESTORED');
    const localAfter=await chrome.storage.local.get(null);
    const localKeys=Object.keys(localAfter).sort();
-   if(localKeys.length!==0)
-    throw Error('ISOLATED_EXTENSION_LOCAL_KEYS_AFTER_BROWSER_LIFECYCLE:'+
+   const allowedDiagnostics=new Set([
+    'lastWatchdogHeartbeat','lastWatchdogReason',
+    'skipeonProductionDiagnosticPublisherV1'
+   ]);
+   if(localKeys.some(key=>!allowedDiagnostics.has(key)))
+    throw Error('UNEXPECTED_LOCAL_STORAGE_OWNER_OR_KEY:'+
       JSON.stringify(localKeys));
+   if('lastWatchdogHeartbeat' in localAfter &&
+      (!Number.isSafeInteger(localAfter.lastWatchdogHeartbeat) ||
+        localAfter.lastWatchdogHeartbeat<0))
+    throw Error('WATCHDOG_HEARTBEAT_DIAGNOSTIC_INVALID');
+   if('lastWatchdogReason' in localAfter &&
+      !['worker-tick','worker-error','offscreen-load',
+        'offscreen-worker-recovered','unclassified'].includes(
+         localAfter.lastWatchdogReason))
+    throw Error('WATCHDOG_REASON_DIAGNOSTIC_INVALID');
+   if('skipeonProductionDiagnosticPublisherV1' in localAfter){
+    const publisher=localAfter.skipeonProductionDiagnosticPublisherV1;
+    const statuses=['NOT_RUN','WRITTEN','DIAGNOSTICS_OFF',
+     'FILE_SETUP_REQUIRED','INVALID_HANDLE','PERMISSION_REQUIRED',
+     'INVALID_REPORT','REPORT_TOO_LARGE','WRITE_FAILED',
+     'FILE_ACCESS_UNAVAILABLE','BUSY'];
+    if(!publisher || typeof publisher!=='object' || Array.isArray(publisher) ||
+       !statuses.includes(publisher.status) ||
+       Object.keys(publisher).some(key=>![
+        'status','attemptedAt','lastSuccessfulWriteAt'
+       ].includes(key)))
+      throw Error('DIAGNOSTIC_PUBLISHER_SHAPE_INVALID');
+   }
+   const control=await chrome.storage.local.get([
+    'automationState','automationRunEpoch','automationUserStop',
+    'isRunning','skipeonStopPriorityIntentV1'
+   ]);
+   if(Object.keys(control).length!==0)
+    throw Error('ACTUAL_AUTOMATION_OWNER_STORAGE_CHANGED:'+
+      JSON.stringify(Object.keys(control).sort()));
    return {
     scope:'Actual MV3 source resolver negative call; native Chrome APIs exercised in signed-out isolated profile',
     recoveryFunction:'resolveTargetTab',
@@ -130,6 +163,7 @@ try {
     physicalChromeCreates:counters.created,
     physicalChromeRemoves:counters.removed,
     physicalClosureIndependentlyConfirmed:physicallyClosed,
+    diagnosticOnlyLocalKeys:localKeys,
     localAutomationStateChanged:false,
     authenticatedPhysicalSends:0,
     releaseAuthority:false
