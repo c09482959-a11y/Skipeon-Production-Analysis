@@ -26,7 +26,7 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           if ((Get-FileHash 'application/background.js').Hash -ne 'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE') { throw 'EXACT_SOURCE_MISMATCH' }
-          if ((Get-FileHash 'tests/g16-virgin-root/actual-extension-worker-restart-session.mjs').Hash -ne '2D413A07136C119D9321C265A1FBD9EAC49D2CA73FDAF03D9114CC057494317F') { throw 'NATIVE_RESTART_TEST_MISMATCH' }
+          if ((Get-FileHash 'tests/g16-virgin-root/actual-extension-worker-restart-session.mjs').Hash -ne '8957CA7191532C5C2C9DCAB9E2B6322B52ABB4006550CA15FD297B03A7A6DEB9') { throw 'NATIVE_RESTART_TEST_MISMATCH' }
           $manifest=Get-Content 'application/SHA256.json' -Raw | ConvertFrom-Json
           if ($manifest.applicationBackgroundSHA256 -ne 'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE') { throw 'APPLICATION_MANIFEST_DRIFT' }
       - name: Install pinned Puppeteer test dependencies

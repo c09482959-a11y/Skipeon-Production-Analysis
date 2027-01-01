@@ -78,31 +78,54 @@ try {
  }
  if(!stopped)
   throw Error('MV3_SERVICE_WORKER_STOP_NOT_OBSERVED');
+ const beforeStartEventCount=timeline.length;
  await cdp.send('ServiceWorker.startWorker',{scopeURL:first.extensionScope});
- let secondTarget=null;
+ let secondTarget=null, runningAfterStart=false;
+ const stoppedVersionObserved=timeline.some(e=>e.runningStatus==='stopped');
  for(let n=0;n<120;n++){
-  secondTarget=browser.targets().find(t=>isWorker(t)&&t!==firstTarget);
-  if(secondTarget)break;
+  runningAfterStart=timeline.slice(beforeStartEventCount)
+   .some(e=>e.runningStatus==='running');
+  secondTarget=browser.targets().find(isWorker)??null;
+  if(secondTarget && (secondTarget!==firstTarget ||
+     (stoppedVersionObserved && runningAfterStart)))break;
   await delay(150);
  }
- if(!secondTarget)
-  throw Error('MV3_SERVICE_WORKER_NEW_TARGET_NOT_OBSERVED');
- const secondWorker=await secondTarget.worker();
- assert.ok(secondWorker,'native MV3 restarted worker unavailable');
- const after=await secondWorker.evaluate(async key=>{
-  const saved=(await chrome.storage.session.get(key))[key];
-  const current=await chrome.storage.local.get([
-   'automationState','automationRunEpoch','automationUserStop',
-   'isRunning','skipeonStopPriorityIntentV1'
-  ]);
-  const tabIds=(await chrome.tabs.query({})).map(t=>t.id).sort();
-  const sourceResolverAvailable=typeof resolveTargetTab==='function';
-  await chrome.storage.session.remove(key);
-  const cleared=(await chrome.storage.session.get(key))[key]===undefined;
-  return {receipt:JSON.stringify(Object.keys(saved??{}).sort().map(k=>[k,saved[k]])),canonical:JSON.stringify(current),
-   tabIds,cleared,sourceResolverAvailable};
- },nonceKey);
- assert.equal(after.receipt,first.receipt,'SESSION_RECEIPT_LOST_ACROSS_WORKER_RESTART');
+ if(!secondTarget || (secondTarget===firstTarget &&
+    !(stoppedVersionObserved && runningAfterStart))){
+  console.error('MV3_LIFECYCLE_DIAGNOSTIC',JSON.stringify({
+   stopped,stoppedVersionObserved,runningAfterStart,
+   lifecycleEvents:timeline.slice(-16),
+   workerTargets:browser.targets().filter(isWorker).map(t=>t.url())
+  }));
+  throw Error('MV3_SERVICE_WORKER_RESTART_NOT_INDEPENDENTLY_PROVEN');
+ }
+ const secondSession=await secondTarget.createCDPSession();
+ let after;
+ try {
+  await secondSession.send('Runtime.enable');
+  const expression=[
+   '(async function(){',
+   'const key='+JSON.stringify(nonceKey)+';',
+   'const saved=(await chrome.storage.session.get(key))[key];',
+   "const current=await chrome.storage.local.get(['automationState','automationRunEpoch','automationUserStop','isRunning','skipeonStopPriorityIntentV1']);",
+   'const tabIds=(await chrome.tabs.query({})).map(t=>t.id).sort();',
+   "const sourceResolverAvailable=typeof resolveTargetTab==='function';",
+   'await chrome.storage.session.remove(key);',
+   'const cleared=(await chrome.storage.session.get(key))[key]===undefined;',
+   'return {receipt:JSON.stringify(Object.keys(saved??{}).sort().map(k=>[k,saved[k]])),canonical:JSON.stringify(current),tabIds,cleared,sourceResolverAvailable};',
+   '})()'
+  ].join('');
+  const response=await secondSession.send('Runtime.evaluate',{
+   expression,awaitPromise:true,returnByValue:true
+  });
+  if(response.exceptionDetails || !response.result ||
+     response.result.type!=='object' || !response.result.value)
+   throw Error('MV3_RESTARTED_WORKER_RUNTIME_EVALUATION_FAILED:'+
+    JSON.stringify(response.exceptionDetails??response.result));
+  after=response.result.value;
+ } finally {
+  await secondSession.detach().catch(()=>{});
+ } assert.equal(after.receipt,first.receipt,'SESSION_RECEIPT_LOST_ACROSS_WORKER_RESTART');
  assert.equal(after.canonical,first.original,'CANONICAL_AUTOMATION_STATE_CHANGED');
  assert.deepEqual(after.tabIds,first.tabIds,'PHYSICAL_TAB_INVENTORY_CHANGED');
  assert.equal(after.cleared,true,'QUALIFICATION_SESSION_CLEANUP_FAILED');
@@ -110,7 +133,8 @@ try {
  console.log(JSON.stringify({
   qualification:'SKIPEON_ACTUAL_MV3_NATIVE_SESSION_WORKER_STOP_RESTART_NONRELEASE',
   sourceSHA256,chrome:version,
-  workerStopped:true,restartedNewWorkerTarget:true,
+  workerStopped:true,restartedNewWorkerTarget:secondTarget!==firstTarget,
+  restartedWorkerExecutionConfirmed:true,
   sessionReceiptSurvivedNativeWorkerRestart:true,
   canonicalAutomationOwnerUnchanged:true,
   sourceResolverAvailableAfterRestart:true,
