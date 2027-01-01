@@ -1,0 +1,13 @@
+{
+  "schema": "skipeon-v7o3-update-coordinator-original-source-92case-7critical-mutants-v1",
+  "candidateSourceSHA256": "A2F9B15B9DA3E9F97E0720892E9963F2183FD0C75394971FB0D4082DE07EBB2C",
+  "originalBaselineSHA256": "6EB71B5BA2D4A2413EBFF2C46065A0A8304CDE8CDC69A0FA3026D8525EDD1B4F",
+  "differentialHarnessSHA256": "AD8777853309B0C5A42EDB8B7FC4ED9BDEDF58F3F0027ABC4B5EB1ED89078D53",
+  "mutantRunnerSHA256": "450B207FF21E0A02D4F760489DD33D047AF88A5B2A041DABCF6170F4FB726CA3",
+  "requiredOriginalDifferentialCases": 92,
+  "requiredCriticalMutantDetections": 7,
+  "originalAssertionsRemoved": 0,
+  "uncertainSendReplayPermitted": false,
+  "humanAuthenticatedSendCredit": 0,
+  "releaseAuthority": false
+}

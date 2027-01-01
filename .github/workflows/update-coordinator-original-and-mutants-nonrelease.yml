@@ -1,0 +1,55 @@
+name: V7O3 update coordinator exact source 92 original parity plus seven mutants NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/v7o3-update-coordinator-contract-20270101-nonrelease]
+    paths: ['application/update_coordinator.js', 'tests/update-coordinator-exact/**', '.github/workflows/update-coordinator-original-and-mutants-nonrelease.yml', '.gitattributes']
+permissions:
+  contents: read
+jobs:
+  original-and-mutants:
+    name: Update coordinator 92 original parity plus 7 critical mutants
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact public nonrelease source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Independently SHA-pin original source and exact successor
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m = Get-Content 'tests/update-coordinator-exact/COORDINATOR_EXACT_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($m.originalAssertionsRemoved -ne 0 -or $m.requiredOriginalDifferentialCases -ne 92 -or $m.requiredCriticalMutantDetections -ne 7 -or $m.releaseAuthority -ne $false) { throw 'COORDINATOR_TEST_GATE_WEAKENED' }
+          $rows = @(
+            @('application/update_coordinator.js', $m.candidateSourceSHA256),
+            @('tests/update-coordinator-exact/coordinator_original.cjs', $m.originalBaselineSHA256),
+            @('tests/update-coordinator-exact/COORDINATOR_BEHAVIOR_DIFFERENTIAL.cjs', $m.differentialHarnessSHA256),
+            @('tests/update-coordinator-exact/COORDINATOR_MUTATION_SENSITIVITY.cjs', $m.mutantRunnerSHA256)
+          )
+          foreach ($row in $rows) {
+            if ((Get-FileHash -LiteralPath $row[0] -Algorithm SHA256).Hash -ne $row[1]) { throw "SOURCE_OR_ORACLE_SHA_DRIFT:$($row[0])" }
+          }
+          Copy-Item -LiteralPath 'application/update_coordinator.js' -Destination 'tests/update-coordinator-exact/coordinator_trial.cjs'
+          if ((Get-FileHash -LiteralPath 'tests/update-coordinator-exact/coordinator_trial.cjs' -Algorithm SHA256).Hash -ne $m.candidateSourceSHA256) { throw 'SOURCE_EXACT_MIRROR_MISMATCH' }
+      - name: Exercise all 92 frozen behavior differential cases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $json = & node 'tests/update-coordinator-exact/COORDINATOR_BEHAVIOR_DIFFERENTIAL.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'ORIGINAL_COORDINATOR_BEHAVIOR_REGRESSION' }
+          $e = $json | ConvertFrom-Json
+          if ($e.allCasesEqual -ne $true -or $e.passed -ne 92 -or $e.total -ne 92) { throw 'ORIGINAL_COORDINATOR_PARITY_POPULATION_FAILED' }
+          Write-Host $json
+      - name: Kill seven intentional critical safety mutants
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $json = & node 'tests/update-coordinator-exact/COORDINATOR_MUTATION_SENSITIVITY.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'CRITICAL_MUTATION_SENSITIVITY_REGRESSION' }
+          $e = $json | ConvertFrom-Json
+          if ($e.allMutantsDetected -ne $true -or $e.passed -ne 7 -or $e.total -ne 7) { throw 'CRITICAL_MUTANT_ESCAPED' }
+          Write-Host $json
