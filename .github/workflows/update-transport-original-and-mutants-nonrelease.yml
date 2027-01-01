@@ -1,0 +1,59 @@
+name: V7O6 update transport 140 exact source parity cases plus seven critical mutants NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/v7o6-update-transport-types-20270101-nonrelease]
+    paths: ['application/update_transport.js', 'tests/update-transport-exact/**', '.github/workflows/update-transport-original-and-mutants-nonrelease.yml']
+permissions:
+  contents: read
+jobs:
+  transport-source-exact:
+    name: 140 original transport parity cases and 7 critical HMAC/authorization mutants
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact source without trusted machine privileges
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Bind original and candidate source SHA256 and unwaived counts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'tests/update-transport-exact'
+          $m = Get-Content "$base/TRANSPORT_SOURCE_EXACT_MANIFEST.json" -Raw | ConvertFrom-Json
+          if ($m.originalParityRequired -ne 140 -or $m.criticalMutantsRequired -ne 7 -or $m.originalAssertionsWaived -ne 0 -or $m.syntheticResultsCountAsAuthenticatedSends -ne $false -or $m.releaseAuthority -ne $false) { throw 'TRANSPORT_MANDATORY_TEST_GATE_WEAKENED' }
+          $pairs = @(
+            @('application/update_transport.js', $m.candidateSourceSHA256),
+            @("$base/transport_original.cjs", $m.originalSourceSHA256),
+            @("$base/TRANSPORT_ORIGINAL_CANDIDATE_PARITY.cjs", $m.parityHarnessSHA256),
+            @("$base/TRANSPORT_MUTATION_SENSITIVITY.cjs", $m.mutantHarnessSHA256),
+            @("$base/package.json", $m.scopedPackageSHA256)
+          )
+          foreach ($pair in $pairs) {
+            if ((Get-FileHash -LiteralPath $pair[0] -Algorithm SHA256).Hash -ne $pair[1]) { throw "TRANSPORT_EXACT_SOURCE_OR_ORACLE_DRIFT:$($pair[0])" }
+          }
+          $scope = Get-Content "$base/package.json" -Raw | ConvertFrom-Json
+          if ($scope.type -ne 'commonjs') { throw 'TRANSPORT_COMMONJS_SCOPE_DRIFT' }
+          Copy-Item -LiteralPath 'application/update_transport.js' -Destination "$base/transport_trial.cjs"
+          if ((Get-FileHash -LiteralPath "$base/transport_trial.cjs" -Algorithm SHA256).Hash -ne $m.candidateSourceSHA256) { throw 'TRANSPORT_CANDIDATE_MIRROR_MISMATCH' }
+      - name: Execute 140 original behavior parity cases including real WebCrypto
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = & node 'tests/update-transport-exact/TRANSPORT_ORIGINAL_CANDIDATE_PARITY.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'TRANSPORT_ORIGINAL_BEHAVIOR_CHANGED' }
+          $r = $output | ConvertFrom-Json
+          if ($r.allEqual -ne $true -or $r.passed -ne 140 -or $r.total -ne 140) { throw 'TRANSPORT_ORIGINAL_PARITY_INCOMPLETE' }
+          Write-Host $output
+      - name: Kill seven deliberate HMAC and publication security mutants
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = & node 'tests/update-transport-exact/TRANSPORT_MUTATION_SENSITIVITY.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'TRANSPORT_CRITICAL_MUTATION_REGRESSION' }
+          $r = $output | ConvertFrom-Json
+          if ($r.allMutantsDetected -ne $true -or $r.passed -ne 7 -or $r.total -ne 7) { throw 'TRANSPORT_CRITICAL_MUTANT_UNDETECTED' }
+          Write-Host $output
