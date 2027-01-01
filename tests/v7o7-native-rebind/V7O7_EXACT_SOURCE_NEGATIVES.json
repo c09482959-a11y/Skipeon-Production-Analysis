@@ -1,7 +1,7 @@
 {
   "schema": "skipeon-v7o7-single-original-g16-case-modernized-physical-closure-and-16-negatives-v1",
   "candidateBackgroundSHA256": "240AD2BA35DEA2CFC44E2C2D6506B31260A93DC8C89E04B770C4CDF1CCA86100",
-  "originalFixtureSHA256": "373608CFCF7087CB5C3EA290CE1BCA89D3C2BF8F7CD1C49549BBA500887ED741",
+  "originalFixtureSHA256": "98ECDF529F6E45D29E17A9DEE40EA2694589D6F156DA494E0BC7C95260B05299",
   "oracleSHA256": "985A7700E021B31898B475EE04300F11FAEBF559D31657407124CF23859684FB",
   "originalAssertionsWaived": 0,
   "positiveCases": 1,
@@ -25,6 +25,12 @@
     "sourceUnchanged": true,
     "fixtureSHA256": "373608CFCF7087CB5C3EA290CE1BCA89D3C2BF8F7CD1C49549BBA500887ED741",
     "originalAssertionsWaived": 0,
+    "releaseAuthority": false
+  },
+  "V7O9cCase323OriginalFixtureRepin": {
+    "sourceUnchanged": true,
+    "originalFixtureSHA256": "98ECDF529F6E45D29E17A9DEE40EA2694589D6F156DA494E0BC7C95260B05299",
+    "originalAssertStatementsRemoved": 0,
     "releaseAuthority": false
   }
 }

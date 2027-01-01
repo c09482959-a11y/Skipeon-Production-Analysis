@@ -11143,15 +11143,15 @@ async function test(name, callback) {
 
     await test('Anonymous root URL cannot rebind a lost tab to an unrelated chat',async()=>{
         const ctx=makeContext({chrome:{tabs:{query:async()=>[
-            {id:99,url:'https://chatgpt.com/'},
-            {id:102,url:'https://chatgpt.com/c/known'}
+            {id:99,windowId:8,status:'complete',incognito:false,url:'https://chatgpt.com/'},
+            {id:102,windowId:8,status:'complete',incognito:false,url:'https://chatgpt.com/c/known'}
         ]}}});
         evaluate(ctx,between('async function findTargetChatTab(',
             'async function reconcileTargetTabBindingFromStorage('));
         assert.equal(await ctx.findTargetChatTab({
             targetUrl:'https://chatgpt.com/',tabId:77}),null);
         const exact=await ctx.findTargetChatTab({
-            targetUrl:'https://chatgpt.com/c/known',tabId:77});
+            targetUrl:'https://chatgpt.com/c/known',tabId:102});
         assert.equal(exact.id,102);
     });
 

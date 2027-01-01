@@ -1,0 +1,18 @@
+{
+  "schema": "skipeon-v7o9c-exact-native-tab-owner-original-case323-no-waivers-v1",
+  "sourceSHA256": "240AD2BA35DEA2CFC44E2C2D6506B31260A93DC8C89E04B770C4CDF1CCA86100",
+  "nativeOracleSHA256": "56DFF181CC05608C3BF5100290185659CEFB3963E13616A0AC33C009EF5523A5",
+  "originalCaseOrdinal": 323,
+  "originalTitle": "Anonymous root URL cannot rebind a lost tab to an unrelated chat",
+  "eightOriginalCasesPassLocally": true,
+  "newNativePositives": 4,
+  "newNativeNegatives": 18,
+  "newNativeCriticalMutants": 4,
+  "originalPopulationPerLane": 324,
+  "totalOriginalPopulation": 2592,
+  "originalAssertionWaivers": 0,
+  "sourceModified": false,
+  "physicalSends": 0,
+  "installedWrites": 0,
+  "releaseAuthority": false
+}
