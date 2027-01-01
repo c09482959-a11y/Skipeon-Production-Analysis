@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [application, stop]
+        test: [application, stop, probe]
     steps:
       - name: Checkout exact public analysis source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -85,6 +85,8 @@ jobs:
             & node tests/application-hosted-g16-virgin-exact.mjs
           } elseif ($env:G16_BROWSER_TEST -eq 'stop') {
             & node tests/stop-hosted-g16-virgin-exact.mjs
+          } elseif ($env:G16_BROWSER_TEST -eq 'probe') {
+            & node tests/g16-virgin-root/actual-extension-worker-api-probe.mjs
           } else {
             throw 'UNKNOWN_MATRIX_CASE'
           }
