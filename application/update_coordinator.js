@@ -6,7 +6,7 @@
 /** @typedef {{extensionId:string,workerVersion:string,manifestVersion:string}} SkipeonUpdateIdentity */
 /** @typedef {{quiescent:boolean,checkpointHash?:string}} SkipeonUpdateInspection */
 /** @typedef {{pauseAndInspect:(m:SkipeonUpdateMarker)=>Promise<SkipeonUpdateInspection>, releaseVerified:(generation:number,m:SkipeonUpdateMarker)=>Promise<boolean>,releaseAborted:(m:SkipeonUpdateMarker,receipt:SkipeonUpdateReceipt)=>Promise<boolean>}} SkipeonUpdateFence */
-/** @typedef {{channel:string,extensionId:string,readMarker:()=>Promise<SkipeonUpdateMarker|null>,authorized:(m:SkipeonUpdateMarker)=>Promise<boolean>,readReceipt:()=>Promise<SkipeonUpdateReceipt|null>,writeReceipt:(receipt:SkipeonUpdateReceipt)=>Promise<void>,identity:()=>Promise<SkipeonUpdateIdentity|null>,readFile:(file:string)=>Promise<ArrayBuffer>,sha256:(data:ArrayBuffer)=>Promise<string>,now:()=>number,reload:()=>Promise<void>,withFence:(step:(fence:SkipeonUpdateFence)=>Promise<unknown>)=>Promise<unknown>}} SkipeonUpdateCoordinatorAdapter */
+/** @typedef {{channel:string,extensionId:string,readMarker:()=>Promise<SkipeonUpdateMarker|null>,authorized:(m:SkipeonUpdateMarker)=>Promise<boolean>,readReceipt:()=>Promise<unknown>,writeReceipt:(receipt:SkipeonUpdateReceipt)=>Promise<void>,identity:()=>Promise<SkipeonUpdateIdentity|null>,readFile:(file:string)=>Promise<ArrayBuffer>,sha256:(data:ArrayBuffer)=>Promise<string>,now:()=>number,reload:()=>Promise<unknown>,withFence:(step:(fence:SkipeonUpdateFence)=>Promise<unknown>)=>Promise<unknown>}} SkipeonUpdateCoordinatorAdapter */
 /** @param {typeof globalThis & {SkipeonUpdateCoordinator?:object}} root */
 (function(root){
 'use strict';
@@ -41,11 +41,13 @@ async function verifyPayload(m,readFile,sha256){
         return true;
     }catch(_){return false;}
 }
-/** @param {SkipeonUpdateReceipt|null|undefined} r */
+/** @param {unknown} r @returns {r is SkipeonUpdateReceipt} */
 function validReceipt(r){
-    return r&&r.schema===SCHEMA&&Number.isSafeInteger(r.generation)&&r.generation>0&&
-        ['PREPARED','RELOAD_RESERVED','VERIFIED','RELOAD_FAILED','ABORTED'].includes(r.phase)&&
-        typeof r.binding==='string'&&HASH.test(r.checkpointHash)&&versionParts(r.fromVersion)&&newer(r.toVersion,r.fromVersion);
+    // Only the structurally validated receipt can cross the update safety boundary.
+    const typed=/** @type {SkipeonUpdateReceipt | null | undefined} */ (r);
+    return Boolean(typed&&typed.schema===SCHEMA&&Number.isSafeInteger(typed.generation)&&typed.generation>0&&
+        ['PREPARED','RELOAD_RESERVED','VERIFIED','RELOAD_FAILED','ABORTED'].includes(typed.phase)&&
+        typeof typed.binding==='string'&&HASH.test(typed.checkpointHash)&&versionParts(typed.fromVersion)&&newer(typed.toVersion,typed.fromVersion));
 }
 /** @param {SkipeonUpdateCoordinatorAdapter} a */
 function createCoordinator(a){
