@@ -1,6 +1,6 @@
 {
   "schema": "skipeon-eight-lane-source-exact-unwaived-original-g16-v1",
-  "candidateBackgroundSHA256": "83B9308B655270F6235D889C4D0284C368A6309289962C0BD199E1EEEA03DDA2",
+  "candidateBackgroundSHA256": "240AD2BA35DEA2CFC44E2C2D6506B31260A93DC8C89E04B770C4CDF1CCA86100",
   "parentCommit": "329b530dd09e1eb4dc7d2604326314274d7d3ff5",
   "populationPerLane": 324,
   "eightLanePopulation": 2592,
@@ -11,7 +11,7 @@
       "lane": "LEGACY_ORIGINAL",
       "fixture": "tests/g16/ORIGINAL/queue_regression_tests.js",
       "sourceParent": "tests/g16",
-      "fixtureSHA256": "8A1F6F0388394EB1C4E85CD78AF4A2280862414D491353C75FD1A3974700D987",
+      "fixtureSHA256": "C9487F4BC2F2065864CA3DB31825D5102D257CEC5805A772C14A9B4B11712647",
       "historicalPassed": 257,
       "historicalFailedUnwaived": 67
     },
@@ -19,7 +19,7 @@
       "lane": "LEGACY_ADAPTED",
       "fixture": "tests/g16/ADAPTED/queue_regression_tests.js",
       "sourceParent": "tests/g16",
-      "fixtureSHA256": "3319B1DB9981CBEA1C8CBE1DB447AB4AAC9D59367AD1B13057446ED0F6AEA584",
+      "fixtureSHA256": "74437D36D4550729A2F874D1475CC82240AA5944588D39C5D911BAD07814F66B",
       "historicalPassed": 257,
       "historicalFailedUnwaived": 67
     },
@@ -27,7 +27,7 @@
       "lane": "ADAPTED_PRIMARY",
       "fixture": "tests/g16_modern/ADAPTED/PRIMARY/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ADAPTED/PRIMARY",
-      "fixtureSHA256": "D1C67CBCB3154B23130C01C9A67A44C8B7722A023E6C540CB27C3BB08A07F07A",
+      "fixtureSHA256": "0F8070A31024826FD58E118EF30255CDE2CA1DDA42D0E430E97415D0B8FE3104",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -35,7 +35,7 @@
       "lane": "ADAPTED_IDENTICAL",
       "fixture": "tests/g16_modern/ADAPTED/IDENTICAL/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ADAPTED/IDENTICAL",
-      "fixtureSHA256": "D1C67CBCB3154B23130C01C9A67A44C8B7722A023E6C540CB27C3BB08A07F07A",
+      "fixtureSHA256": "0F8070A31024826FD58E118EF30255CDE2CA1DDA42D0E430E97415D0B8FE3104",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -43,7 +43,7 @@
       "lane": "ORIGINAL_MODERN_PRIMARY",
       "fixture": "tests/g16_modern/ORIGINAL_MODERN/PRIMARY/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ORIGINAL_MODERN/PRIMARY",
-      "fixtureSHA256": "A5F7E17AE76FBFB0AB0227484F362A8E58D6625D0C201CE4591E861A714CCFD4",
+      "fixtureSHA256": "24D7D4A8B663BE61DABF7A6F188F4876E41579C3806A8CBF4F421B22F75BA68E",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -51,7 +51,7 @@
       "lane": "ORIGINAL_MODERN_IDENTICAL",
       "fixture": "tests/g16_modern/ORIGINAL_MODERN/IDENTICAL/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ORIGINAL_MODERN/IDENTICAL",
-      "fixtureSHA256": "A5F7E17AE76FBFB0AB0227484F362A8E58D6625D0C201CE4591E861A714CCFD4",
+      "fixtureSHA256": "24D7D4A8B663BE61DABF7A6F188F4876E41579C3806A8CBF4F421B22F75BA68E",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -59,7 +59,7 @@
       "lane": "FROZEN_PRIMARY",
       "fixture": "tests/g16_modern/FROZEN/PRIMARY/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/FROZEN/PRIMARY",
-      "fixtureSHA256": "0D80EEF18C9B5EF9809D6C48D5B1D5D1DD1A236186E01204794A1BC7731DA8CC",
+      "fixtureSHA256": "8E4F0CF50815F02F950054A67487BD21B5E6FDE59BAE335E666BEC3DC9165327",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -67,7 +67,7 @@
       "lane": "FROZEN_IDENTICAL",
       "fixture": "tests/g16_modern/FROZEN/IDENTICAL/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/FROZEN/IDENTICAL",
-      "fixtureSHA256": "0D80EEF18C9B5EF9809D6C48D5B1D5D1DD1A236186E01204794A1BC7731DA8CC",
+      "fixtureSHA256": "8E4F0CF50815F02F950054A67487BD21B5E6FDE59BAE335E666BEC3DC9165327",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     }
@@ -97,5 +97,13 @@
     "fullOriginalPopulation": "PUBLIC_HOSTED_PENDING",
     "originalAssertionsWaived": 0,
     "nonrelease": true
+  },
+  "V7O9aWatchdogSourcePhysicalSameChatTrial": {
+    "originalCaseTitle": "Matching stored conversation can rebind during bootstrap without a new chat",
+    "targetedOriginalCasePassEightOfEight": true,
+    "originalAssertionWaivers": 0,
+    "candidateBackgroundSHA256": "240AD2BA35DEA2CFC44E2C2D6506B31260A93DC8C89E04B770C4CDF1CCA86100",
+    "fullG16Status": "HOSTED_PENDING",
+    "releaseAuthority": false
   }
 }

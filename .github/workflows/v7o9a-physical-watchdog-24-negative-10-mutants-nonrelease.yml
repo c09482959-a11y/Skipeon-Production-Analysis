@@ -1,0 +1,70 @@
+name: V7O9a true physical watchdog rebound plus 24 negatives and 10 mutants NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/v7o9a-watchdog-physical-closed-samechat-20270101-nonrelease]
+    paths:
+      - '.github/workflows/v7o9a-physical-watchdog-24-negative-10-mutants-nonrelease.yml'
+      - 'tests/v7o9a-watchdog/**'
+      - 'application/background.js'
+permissions:
+  contents: read
+jobs:
+  exact-watchdog-safety:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - name: Checkout frozen public source and original regression test fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin hosted Node to native test baseline
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Confirm full source and all native safety fixture SHA pins
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=Get-Content 'tests/v7o9a-watchdog/V7O9A_EXACT_SOURCE_24_NEGATIVE_10_MUTANT_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($m.originalG16UnwaivedCases -ne 2592 -or $m.originalPopulationPerLane -ne 324 -or $m.originalAssertionWaivers -ne 0 -or $m.sourcePositivePhysicalRebinds -ne 1 -or $m.newAdversarialNegatives -ne 24 -or $m.newCriticalMutationEscapesDetected -ne 10 -or $m.physicalSends -ne 0 -or $m.releaseAuthority -ne $false) { throw 'WATCHDOG_ORIGINAL_POPULATION_DRIFT' }
+          $files=@(
+            @('application/background.js', $m.candidateBackgroundSHA256),
+            @('tests/v7o9a-watchdog/V7O9A_WATCHDOG_PHYSICAL_REBIND_NEGATIVES.cjs', $m.watchdogOracleSHA256),
+            @('tests/v7o9-uncertain-hold/V7O9_UNCERTAIN_SEND_NATIVE_HOLD_AND_MUTANTS.cjs', $m.uncertainSendOracleSHA256),
+            @('tests/v7o7-native-rebind/V7O7_ORIGINAL_CASE143_POSITIVE_16_NEGATIVES_6_MUTANTS.cjs', $m.originalRebindingOracleSHA256)
+          )
+          foreach ($row in $files) {
+            if ((Get-FileHash -LiteralPath $row[0] -Algorithm SHA256).Hash -ne $row[1]) { throw "WATCHDOG_SOURCE_OR_ORACLE_SHA_DRIFT:$($row[0])" }
+          }
+          $g=Get-Content 'tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($g.candidateBackgroundSHA256 -ne $m.candidateBackgroundSHA256 -or $g.originalAssertionsWaived -ne 0 -or $g.populationPerLane -ne 324 -or $g.lanes.Count -ne 8) { throw 'ORIGINAL_G16_EIGHT_LANE_MANIFEST_DRIFT' }
+          foreach ($lane in $g.lanes) {
+            if ((Get-FileHash -LiteralPath $lane.fixture -Algorithm SHA256).Hash -ne $lane.fixtureSHA256) { throw "ORIGINAL_G16_FIXTURE_SHA_DRIFT:$($lane.lane)" }
+            if (([regex]::Matches((Get-Content -LiteralPath $lane.fixture -Raw), 'await test\(')).Count -ne 324) { throw "ORIGINAL_G16_TITLE_POPULATION_DRIFT:$($lane.lane)" }
+          }
+      - name: Run native exact watchdog original 1 plus 24 anti-adoption negatives and 10 critical mutations
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $text=& node 'tests/v7o9a-watchdog/V7O9A_WATCHDOG_PHYSICAL_REBIND_NEGATIVES.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'SOURCE_EXACT_WATCHDOG_SAFETY_FAILED' }
+          $v=$text | ConvertFrom-Json
+          if ($v.allPassed -ne $true -or $v.acceptedOriginalTabBinding -ne 4 -or $v.negativeSafetyScenarios -ne 24 -or $v.deliberateMutantEscapesDetected -ne 10 -or $v.realSends -ne 0 -or $v.realTabsCreated -ne 0 -or $v.releaseAuthority -ne $false) { throw 'WATCHDOG_SAFETY_POPULATION_REDUCED' }
+          Write-Host $text
+      - name: Preserve older uncertain physical Send native seven holds plus seven mutations
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $text=& node 'tests/v7o9-uncertain-hold/V7O9_UNCERTAIN_SEND_NATIVE_HOLD_AND_MUTANTS.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'UNCERTAIN_SEND_7_7_REGRESSION' }
+          $v=$text | ConvertFrom-Json
+          if ($v.allPassed -ne $true -or $v.positiveNativeHoldScenarios -ne 7 -or $v.criticalGuardMutationsDetected -ne 7 -or $v.originalG16Waivers -ne 0 -or $v.physicalSends -ne 0 -or $v.releaseAuthority -ne $false) { throw 'UNCERTAIN_SEND_ORIGINAL_HOLDS_REDUCED' }
+          Write-Host $text
+      - name: Preserve original physically verified rebinding 1 plus 16 holds and 6 mutants
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $text=& node 'tests/v7o7-native-rebind/V7O7_ORIGINAL_CASE143_POSITIVE_16_NEGATIVES_6_MUTANTS.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'ORIGINAL_REBIND_SAFETY_REGRESSION' }
+          $v=$text | ConvertFrom-Json
+          if ($v.allPassed -ne $true -or $v.positiveCasesPassed -ne 1 -or $v.adversarialNegativesPassed -ne 16 -or $v.criticalMutantsDetected -ne 6 -or $v.originalAssertionsWaived -ne 0 -or $v.physicalSends -ne 0 -or $v.releaseAuthority -ne $false) { throw 'ORIGINAL_REBIND_NEGATIVES_REDUCED' }
+          Write-Host $text

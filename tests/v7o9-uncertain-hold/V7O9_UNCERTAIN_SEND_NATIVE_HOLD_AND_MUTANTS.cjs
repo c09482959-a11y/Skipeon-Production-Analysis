@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname,'..','..','application','background.js'),'utf8').replace(/\r\n/g,'\n');
-const expected = '83B9308B655270F6235D889C4D0284C368A6309289962C0BD199E1EEEA03DDA2';
+const expected = '240AD2BA35DEA2CFC44E2C2D6506B31260A93DC8C89E04B770C4CDF1CCA86100';
 assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'..','..','application','background.js'))).digest('hex').toUpperCase(),expected,'exact production candidate hash');
 function extract(a,b) {
  const i=source.indexOf(a);assert.ok(i>=0,'MISSING_SOURCE_MARKER_'+a);

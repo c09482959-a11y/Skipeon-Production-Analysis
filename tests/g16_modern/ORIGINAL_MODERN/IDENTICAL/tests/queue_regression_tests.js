@@ -5354,22 +5354,36 @@ async function test(name, callback) {
             tabId:3,targetUrl:'https://chatgpt.com/c/exact',
             queue:['pending']};
         const writes=[];
+        let durable=structuredClone(state);
+        const physical={id:4,windowId:8,status:'complete',incognito:false,
+            url:'https://chatgpt.com/c/exact'};
         const ctx=makeContext({
             isRunning:false,executionPromise:null,startInFlight:false,
             serializedStorageMutation:fn=>fn(),
-            findTargetChatTab:async()=>({
-                id:4,url:'https://chatgpt.com/c/exact'
-            }),
-            chrome:{storage:{local:{
-                get:async()=>({
-                    automationState:state,automationUserStop:false,
-                    automationRunEpoch:'r',isRunning:true
-                }),
-                set:async v=>writes.push(v)
-            }},tabs:{get:async()=>{throw Error('previous tab closed');}}}
+            findTargetChatTab:async()=>physical,
+            chrome:{storage:{
+                local:{
+                    get:async()=>({
+                        automationState:structuredClone(durable),
+                        automationUserStop:false,
+                        automationRunEpoch:'r',isRunning:true,
+                        skipeonStopPriorityIntentV1:null
+                    }),
+                    set:async v=>{writes.push(v);
+                        durable=structuredClone(v.automationState);}
+                },
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            },tabs:{
+                get:async id=>id===3
+                    ? Promise.reject(Error('No tab with id: 3'))
+                    : physical,
+                query:async()=>[physical]
+            }}
         });
-        evaluate(ctx,between('async function reconcileTargetTabBindingFromStorage(',
-            'chrome.runtime.onMessage.addListener('));
+        evaluate(ctx,
+            between('async function independentlyConfirmClosedTab(', '\n}\n')+'\n}',
+            between('async function reconcileTargetTabBindingFromStorage(',
+                'chrome.runtime.onMessage.addListener('));
         const tab=await ctx.reconcileTargetTabBindingFromStorage();
         assert.equal(tab.id,4);
         assert.equal(state.tabId,3,
