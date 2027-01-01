@@ -5173,6 +5173,7 @@ async function test(name, callback) {
             tabId:41,targetUrl:'https://chatgpt.com/c/same',
             queue:['next'],phase:'READY'};
         const writes=[];
+        let durable={...state,queue:[...state.queue]};
         const ctx=makeContext({
             normalizeChatTargetUrl:v=>v,lockedTabId:41,
             findTargetChatTab:async()=>({
@@ -5180,18 +5181,29 @@ async function test(name, callback) {
             }),
             persistState:async candidate=>{
                 writes.push({tabId:candidate.tabId,targetUrl:candidate.targetUrl});
+                durable={...candidate,queue:[...candidate.queue]};
                 return true;
             },
             chrome:{
-                tabs:{get:async()=>{throw Error('closed');}},
+                tabs:{
+                    get:async id=>{
+                        if(id===41)throw Error('No tab with id: 41');
+                        if(id===92)return {id:92,windowId:8,
+                            url:'https://chatgpt.com/c/same',incognito:false};
+                        throw Error('No tab with id: '+id);
+                    },
+                    query:async()=>[{id:92,windowId:8,
+                        url:'https://chatgpt.com/c/same',incognito:false}]
+                },
                 storage:{local:{get:async()=>({
-                    automationState:state,
+                    automationState:durable,
                     automationUserStop:false,
-                    automationRunEpoch:'owned'
+                    automationRunEpoch:'owned',
+                    isRunning:true,skipeonStopPriorityIntentV1:null
                 })}}
             }
         });
-        evaluate(ctx,resolveTab);
+        evaluate(ctx,between('async function independentlyConfirmClosedTab(', '\n}\n')+'\n}',resolveTab);
         const rebound=await ctx.resolveTargetTab(state);
         assert.equal(rebound.id,92);
         assert.equal(writes[0].tabId,92);
