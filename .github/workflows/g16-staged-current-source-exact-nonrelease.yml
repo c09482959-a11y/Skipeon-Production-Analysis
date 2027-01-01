@@ -1,0 +1,211 @@
+name: G16 current source exact staged QA132 QA988 Chrome and CodeQL NONRELEASE
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual-mv3-chrome:
+    name: Staged application service worker and popup on Windows Chrome
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source-bound application mirror
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify current source and 12 exact-source derived test signatures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $manifestPath='tests/g16-staged-exact-qualification/EXACT_SOURCE_MANIFEST.json'
+          if ((Get-FileHash $manifestPath).Hash -ne '2CC70DCAE5AEEF87B957F9E5D16E31FC5A16B3526A82F1C11EDBBFFD54BC6621') { throw 'MANIFEST_SHA_CHANGED' }
+          $m=Get-Content $manifestPath -Raw | ConvertFrom-Json
+          if ((Get-FileHash 'application/background.js').Hash -ne $m.exactApplicationSourceSHA256 -or
+              $m.sourceOnlyCopies.Count -ne 12 -or $m.baseAssertionsWaived -ne 0 -or $m.originalFilesOverwritten -ne 0 -or
+              $m.releaseAuthority -ne $false -or $m.sendsAuthorized -ne 0) {
+            throw 'APPLICATION_OR_SOURCE_EXACT_QUALIFICATION_SCOPE_CHANGED'
+          }
+          foreach ($pair in $m.sourceOnlyCopies) {
+            if ((Get-FileHash $pair.baseline).Hash -ne $pair.baselineSHA256 -or
+                (Get-FileHash $pair.derived).Hash -ne $pair.derivedSHA256) {
+              throw "FROZEN_OR_DERIVED_EXACT_TEST_DRIFT:$($pair.derived)"
+            }
+          }
+          Write-Host 'G16 current exact-source script attestation PASS; no waivers or Sends authorized'
+      - name: Pin Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+          cache: npm
+      - name: Install locked Puppeteer
+        shell: pwsh
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install pinned Chrome for Testing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '159.0.8154.107'
+          $url = "https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-win64.zip"
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\chrome-win64.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\chrome-win64.zip" -DestinationPath "$env:RUNNER_TEMP\chrome-cft"
+          $chrome = Join-Path $env:RUNNER_TEMP 'chrome-cft\chrome-win64\chrome.exe'
+          if (!(Test-Path $chrome)) { throw 'Pinned Chrome executable missing' }
+          & $chrome --version
+          "CHROME_BIN=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Test actual staged extension in clean unsignin Chrome
+        shell: pwsh
+        run: node tests/application-hosted-g16-virgin-exact.mjs
+      - name: Prove Manual Stop v4 and preserved canonical no-replay evidence in real browser
+        shell: pwsh
+        run: node tests/stop-hosted-g16-virgin-exact.mjs
+  qa132-owner-contract:
+    name: QA132 isolated one-use ownership and anti-replay contract (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact staged source plus paired QA132 fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify current source and 12 exact-source derived test signatures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $manifestPath='tests/g16-staged-exact-qualification/EXACT_SOURCE_MANIFEST.json'
+          if ((Get-FileHash $manifestPath).Hash -ne '2CC70DCAE5AEEF87B957F9E5D16E31FC5A16B3526A82F1C11EDBBFFD54BC6621') { throw 'MANIFEST_SHA_CHANGED' }
+          $m=Get-Content $manifestPath -Raw | ConvertFrom-Json
+          if ((Get-FileHash 'application/background.js').Hash -ne $m.exactApplicationSourceSHA256 -or
+              $m.sourceOnlyCopies.Count -ne 12 -or $m.baseAssertionsWaived -ne 0 -or $m.originalFilesOverwritten -ne 0 -or
+              $m.releaseAuthority -ne $false -or $m.sendsAuthorized -ne 0) {
+            throw 'APPLICATION_OR_SOURCE_EXACT_QUALIFICATION_SCOPE_CHANGED'
+          }
+          foreach ($pair in $m.sourceOnlyCopies) {
+            if ((Get-FileHash $pair.baseline).Hash -ne $pair.baselineSHA256 -or
+                (Get-FileHash $pair.derived).Hash -ne $pair.derivedSHA256) {
+              throw "FROZEN_OR_DERIVED_EXACT_TEST_DRIFT:$($pair.derived)"
+            }
+          }
+          Write-Host 'G16 current exact-source script attestation PASS; no waivers or Sends authorized'
+      - name: Pin Node.js to native Chrome test runtime
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+          cache: npm
+      - name: Qualify 160 established plus 44 adversarial cases per copy
+        shell: pwsh
+        run: node tests/qa132/qa132-hosted-g16-current-exact.cjs
+  native-qa132-browser-webcrypto:
+    name: Actual source Chrome WebCrypto QA132 occurrence parity, 114 cases (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact native source and QA132 parity fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify current source and 12 exact-source derived test signatures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $manifestPath='tests/g16-staged-exact-qualification/EXACT_SOURCE_MANIFEST.json'
+          if ((Get-FileHash $manifestPath).Hash -ne '2CC70DCAE5AEEF87B957F9E5D16E31FC5A16B3526A82F1C11EDBBFFD54BC6621') { throw 'MANIFEST_SHA_CHANGED' }
+          $m=Get-Content $manifestPath -Raw | ConvertFrom-Json
+          if ((Get-FileHash 'application/background.js').Hash -ne $m.exactApplicationSourceSHA256 -or
+              $m.sourceOnlyCopies.Count -ne 12 -or $m.baseAssertionsWaived -ne 0 -or $m.originalFilesOverwritten -ne 0 -or
+              $m.releaseAuthority -ne $false -or $m.sendsAuthorized -ne 0) {
+            throw 'APPLICATION_OR_SOURCE_EXACT_QUALIFICATION_SCOPE_CHANGED'
+          }
+          foreach ($pair in $m.sourceOnlyCopies) {
+            if ((Get-FileHash $pair.baseline).Hash -ne $pair.baselineSHA256 -or
+                (Get-FileHash $pair.derived).Hash -ne $pair.derivedSHA256) {
+              throw "FROZEN_OR_DERIVED_EXACT_TEST_DRIFT:$($pair.derived)"
+            }
+          }
+          Write-Host 'G16 current exact-source script attestation PASS; no waivers or Sends authorized'
+      - name: Pin Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+          cache: npm
+      - name: Prove browser-source WebCrypto matches 114 exact cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1385-hosted-g16-current-exact.cjs
+      - name: Prove real native Chrome storage CAS and document-bound anti-replay in 122 paired cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1409-native-cas-hosted-g16-current-exact.cjs
+      - name: Prove source-bound physical-call-report-gated native terminal writer in 142 paired cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1429-native-terminal-hosted-g16-current-exact.cjs
+      - name: Prove real injected Chrome native-call boundary verifies exact raw-browser versus JSON-owner digest and one-use report in 96 paired cases
+        shell: pwsh
+        run: node tests/native-qa132/qa1442-native-boundary-hosted-g16-current-exact.cjs
+  native-qa988-source-bound:
+    name: Actual staged QA988 native terminal evidence, 76 paired cases (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact staged source plus native evidence fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify current source and 12 exact-source derived test signatures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $manifestPath='tests/g16-staged-exact-qualification/EXACT_SOURCE_MANIFEST.json'
+          if ((Get-FileHash $manifestPath).Hash -ne '2CC70DCAE5AEEF87B957F9E5D16E31FC5A16B3526A82F1C11EDBBFFD54BC6621') { throw 'MANIFEST_SHA_CHANGED' }
+          $m=Get-Content $manifestPath -Raw | ConvertFrom-Json
+          if ((Get-FileHash 'application/background.js').Hash -ne $m.exactApplicationSourceSHA256 -or
+              $m.sourceOnlyCopies.Count -ne 12 -or $m.baseAssertionsWaived -ne 0 -or $m.originalFilesOverwritten -ne 0 -or
+              $m.releaseAuthority -ne $false -or $m.sendsAuthorized -ne 0) {
+            throw 'APPLICATION_OR_SOURCE_EXACT_QUALIFICATION_SCOPE_CHANGED'
+          }
+          foreach ($pair in $m.sourceOnlyCopies) {
+            if ((Get-FileHash $pair.baseline).Hash -ne $pair.baselineSHA256 -or
+                (Get-FileHash $pair.derived).Hash -ne $pair.derivedSHA256) {
+              throw "FROZEN_OR_DERIVED_EXACT_TEST_DRIFT:$($pair.derived)"
+            }
+          }
+          Write-Host 'G16 current exact-source script attestation PASS; no waivers or Sends authorized'
+      - name: Pin Node.js to native test runtime
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+          cache: npm
+      - name: Qualify actual runtime native once terminal two independent observations
+        shell: pwsh
+        run: node tests/native-qa988/qa1139-hosted-g16-current-exact.cjs
+      - name: Qualify actual source archive physical click uniqueness with 28 negative and positive checks
+        shell: pwsh
+        run: node tests/native-archive/qa1179-hosted-g16-current-exact.cjs
+      - name: Reject sparse and malformed archived Send history in two exact-source guards (52 checks)
+        shell: pwsh
+        run: node tests/native-ledger/qa1187-hosted-g16-current-exact.cjs
+  staged-source-codeql:
+    name: CodeQL actual staged Skipeon JavaScript
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - name: Checkout actual staged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify current source and 12 exact-source derived test signatures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $manifestPath='tests/g16-staged-exact-qualification/EXACT_SOURCE_MANIFEST.json'
+          if ((Get-FileHash $manifestPath).Hash -ne '2CC70DCAE5AEEF87B957F9E5D16E31FC5A16B3526A82F1C11EDBBFFD54BC6621') { throw 'MANIFEST_SHA_CHANGED' }
+          $m=Get-Content $manifestPath -Raw | ConvertFrom-Json
+          if ((Get-FileHash 'application/background.js').Hash -ne $m.exactApplicationSourceSHA256 -or
+              $m.sourceOnlyCopies.Count -ne 12 -or $m.baseAssertionsWaived -ne 0 -or $m.originalFilesOverwritten -ne 0 -or
+              $m.releaseAuthority -ne $false -or $m.sendsAuthorized -ne 0) {
+            throw 'APPLICATION_OR_SOURCE_EXACT_QUALIFICATION_SCOPE_CHANGED'
+          }
+          foreach ($pair in $m.sourceOnlyCopies) {
+            if ((Get-FileHash $pair.baseline).Hash -ne $pair.baselineSHA256 -or
+                (Get-FileHash $pair.derived).Hash -ne $pair.derivedSHA256) {
+              throw "FROZEN_OR_DERIVED_EXACT_TEST_DRIFT:$($pair.derived)"
+            }
+          }
+          Write-Host 'G16 current exact-source script attestation PASS; no waivers or Sends authorized'
+      - name: Initialize full source CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: javascript-typescript
+      - name: Analyze full staged source
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c

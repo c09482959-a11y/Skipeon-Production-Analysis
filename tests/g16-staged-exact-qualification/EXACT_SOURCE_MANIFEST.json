@@ -1,0 +1,99 @@
+{
+    "publicRepository":  "c09482959-a11y/Skipeon-Production-Analysis",
+    "originalFilesOverwritten":  0,
+    "sendsAuthorized":  0,
+    "releaseAuthority":  false,
+    "sourceOnlyCopies":  [
+                             {
+                                 "baseline":  "tests/application-hosted.mjs",
+                                 "baselineSHA256":  "1643E0A6B6136F1F3586B3F0BAA947D74732A543F31C8BAB5760DE8660721AF8",
+                                 "derived":  "tests/application-hosted-g16-virgin-exact.mjs",
+                                 "derivedSHA256":  "F8B7A34F57C4D11B890C62B0E89537DDF3A8933242DADF5F30EAF975B6947F58",
+                                 "onlyAllowedDifferences":  "sourceSHA256"
+                             },
+                             {
+                                 "baseline":  "tests/stop-hosted.mjs",
+                                 "baselineSHA256":  "021DDB5693C204091502280238688470DA75BB270CD6234A77FE640F87F93982",
+                                 "derived":  "tests/stop-hosted-g16-virgin-exact.mjs",
+                                 "derivedSHA256":  "5D525354BCE1FF7A9F349E7B25CCAD38EEC8CBE03E26FB1603C47126F0AF29C3",
+                                 "onlyAllowedDifferences":  "sourceSHA256"
+                             },
+                             {
+                                 "baseline":  "tests/qa132/qa132-hosted.cjs",
+                                 "baselineSHA256":  "3B66F4DA2D86AC2E1012EB77660F8ACA5E56C76DBDF68C6BF9B6EE2B9C9399EE",
+                                 "derived":  "tests/qa132/qa132-hosted-g16-current-exact.cjs",
+                                 "derivedSHA256":  "2655D454A1F42A149F01845BEFEBB27025C656E1BF103764807A63EAF6C3F83C",
+                                 "onlyAllowedDifferences":  "sourceSHA256+exactFixtureSHA256+exactFixtureName"
+                             },
+                             {
+                                 "baseline":  "tests/native-qa132/qa1385-hosted.cjs",
+                                 "baselineSHA256":  "4286E68985364E00F94EE41D2E9A6F7CE920AB67EA756C3F8BF74A4D726B64EA",
+                                 "derived":  "tests/native-qa132/qa1385-hosted-g16-current-exact.cjs",
+                                 "derivedSHA256":  "D2840BEDCCE0A0AE63AA05127A9337E35FAE7DB327C3F26449EFF2A8A30C1D71",
+                                 "onlyAllowedDifferences":  "sourceSHA256"
+                             },
+                             {
+                                 "baseline":  "tests/native-qa132/qa1409-native-cas-hosted.cjs",
+                                 "baselineSHA256":  "9250C8C7CBC98158655D52BA3E87270DE8906913EFED62EFF70E1E2109ED0DDA",
+                                 "derived":  "tests/native-qa132/qa1409-native-cas-hosted-g16-current-exact.cjs",
+                                 "derivedSHA256":  "ADF168D016011BE9646DDD8795A870AB411BA73BFEEF6F6A3ED496F586A4FD20",
+                                 "onlyAllowedDifferences":  "sourceSHA256"
+                             },
+                             {
+                                 "baseline":  "tests/native-qa132/qa1429-native-terminal-hosted.cjs",
+                                 "baselineSHA256":  "54AAC4139BA2B73A340E6A6004B9488159FC99E90E6F07C07EC76E5462364646",
+                                 "derived":  "tests/native-qa132/qa1429-native-terminal-hosted-g16-current-exact.cjs",
+                                 "derivedSHA256":  "1140AB73322CF268D566896D1F7705A309BF6D3F70ED419F007A101EE03B20DB",
+                                 "onlyAllowedDifferences":  "sourceSHA256"
+                             },
+                             {
+                                 "baseline":  "tests/native-qa132/qa1442-native-boundary-hosted.cjs",
+                                 "baselineSHA256":  "5BABC3B04DFAD2373CFB328549D48D84281F9A1C6DA048E63C8054ED9CF0D9EA",
+                                 "derived":  "tests/native-qa132/qa1442-native-boundary-hosted-g16-current-exact.cjs",
+                                 "derivedSHA256":  "C5FE2A880CF78D9D0681CD118F6847DAABC80D12F38553F88B65F27469893CCC",
+                                 "onlyAllowedDifferences":  "sourceSHA256"
+                             },
+                             {
+                                 "baseline":  "tests/native-qa988/qa1139-hosted.cjs",
+                                 "baselineSHA256":  "E357AB23F70FB02E018D04A5F67B9DA9CCC2328F17B4856ED28E7AEA60A8002A",
+                                 "derived":  "tests/native-qa988/qa1139-hosted-g16-current-exact.cjs",
+                                 "derivedSHA256":  "385C69A12B2CFE78D2591A360E53EBC41D9CF73790B1CCD67C77000BD92582A6",
+                                 "onlyAllowedDifferences":  "sourceSHA256"
+                             },
+                             {
+                                 "baseline":  "tests/native-archive/qa1179-hosted.cjs",
+                                 "baselineSHA256":  "48B901F7E6876891BA2D08DDE74AD611B2B926CBC8943B83388CD713BB0ED69E",
+                                 "derived":  "tests/native-archive/qa1179-hosted-g16-current-exact.cjs",
+                                 "derivedSHA256":  "E3E1C50D7A8F52689035B1C11627BBFF7E2DD6C35B590515114D4C9FD902CF53",
+                                 "onlyAllowedDifferences":  "sourceSHA256"
+                             },
+                             {
+                                 "baseline":  "tests/native-ledger/qa1187-hosted.cjs",
+                                 "baselineSHA256":  "A010859ECE42E6415A1042ECE3554381E3655D72DC5173FD81EF286F0384B276",
+                                 "derived":  "tests/native-ledger/qa1187-hosted-g16-current-exact.cjs",
+                                 "derivedSHA256":  "C2B9E990D0664599B944E921E5A2DBA80CC0B2791832A1057B54983A175B35C1",
+                                 "onlyAllowedDifferences":  "sourceSHA256"
+                             },
+                             {
+                                 "baseline":  "tests/qa132/PRIMARY/qa1059_ownership_tests.cjs",
+                                 "baselineSHA256":  "74BE2FEA2363B1B02CD4C71AA6AE96429B881E697364E17DA55E8AD13D382DCC",
+                                 "derived":  "tests/qa132/PRIMARY/qa1059_ownership_tests-g16-current-exact.cjs",
+                                 "derivedSHA256":  "195AF1CFEA015EF28632699875D28F7025DA430BF48DF65672A461F86B533966",
+                                 "onlyAllowedDifferences":  "sourceSHA256"
+                             },
+                             {
+                                 "baseline":  "tests/qa132/IDENTICAL/qa1059_ownership_tests.cjs",
+                                 "baselineSHA256":  "74BE2FEA2363B1B02CD4C71AA6AE96429B881E697364E17DA55E8AD13D382DCC",
+                                 "derived":  "tests/qa132/IDENTICAL/qa1059_ownership_tests-g16-current-exact.cjs",
+                                 "derivedSHA256":  "195AF1CFEA015EF28632699875D28F7025DA430BF48DF65672A461F86B533966",
+                                 "onlyAllowedDifferences":  "sourceSHA256"
+                             }
+                         ],
+    "localExactSourceNonbrowserCasesPassing":  1070,
+    "exactApplicationSourceSHA256":  "FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE",
+    "publicBranch":  "qualification/g16-virgin-root-reservation-20270101-nonrelease",
+    "schema":  "SKIPEON_EXACT_SOURCE_G16_STAGED_APPLICATION_PARALLEL_TEST_MANIFEST_V1",
+    "localIndependentCaseReceiptSHA256":  "A4CB990E4475FC80816F9D6B23BAC156D4D4D7A0D6FC2DF104382BD1617D9310",
+    "originalHistoricalApplicationSourceSHA256":  "D19BE311059888F68C3C238E6AAB2D131D1571B3CA4777CC16427AEA9FE08973",
+    "baseAssertionsWaived":  0
+}
