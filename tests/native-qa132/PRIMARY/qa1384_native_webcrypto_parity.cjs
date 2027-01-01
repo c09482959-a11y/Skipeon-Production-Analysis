@@ -23,6 +23,7 @@ function fixtures(){
  const original='original',prompt='same';
  const guard={schema:'ARCHIVE_SOURCE_PRE_SEND_GUARD_V1',runEpoch:'run-1',
   sourceMessage:original,sourceTabId:11,sourceUrl:'https://chatgpt.com/c/abc',
+  sourceUserCount:0,sourceUserKeys:'[]',
   documentId:'document-original',clickLatchedAt:100};
  const u={runEpoch:'run-1',message:original,replayAllowed:false,
   possibleSubmission:true,sourceTabId:11,sourceUrlAtSend:guard.sourceUrl,
