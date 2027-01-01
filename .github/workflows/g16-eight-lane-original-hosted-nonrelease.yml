@@ -37,6 +37,10 @@ jobs:
           if ($source -ne $m.candidateBackgroundSHA256) { throw 'SOURCE_SHA_DRIFT' }
           $fixture = (Get-FileHash -LiteralPath $subject.fixture -Algorithm SHA256).Hash
           if ($fixture -ne $subject.fixtureSHA256) { throw 'FIXTURE_SHA_DRIFT' }
+          $scoped = Get-Content 'tests/g16_modern/package.json' -Raw | ConvertFrom-Json
+          if ($scoped.type -ne 'commonjs' -or $m.modernPackageCommonJS -ne $true) { throw 'MODULE_SCOPE_NOT_COMMONJS' }
+          $scopeHash = (Get-FileHash -LiteralPath 'tests/g16_modern/package.json' -Algorithm SHA256).Hash
+          if ($scopeHash -ne $m.modernPackageSHA256) { throw 'MODULE_SCOPE_SHA_MISMATCH' }
           if (-not (Test-Path -LiteralPath $subject.sourceParent -PathType Container)) { throw 'SOURCE_PARENT_MISSING' }
           $target = Join-Path $subject.sourceParent 'background.js'
           Copy-Item -LiteralPath 'application/background.js' -Destination $target -Force
