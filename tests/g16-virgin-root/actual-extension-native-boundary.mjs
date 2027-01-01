@@ -115,8 +115,10 @@ try {
    if(final.length!==before.length)
     throw Error('NATIVE_TAB_INVENTORY_NOT_RESTORED');
    const localAfter=await chrome.storage.local.get(null);
-   if(Object.keys(localAfter).length!==0)
-    throw Error('PRODUCTION_AUTOMATION_STORAGE_MUTATED');
+   const localKeys=Object.keys(localAfter).sort();
+   if(localKeys.length!==0)
+    throw Error('ISOLATED_EXTENSION_LOCAL_KEYS_AFTER_BROWSER_LIFECYCLE:'+
+      JSON.stringify(localKeys));
    return {
     scope:'Actual MV3 source resolver negative call; native Chrome APIs exercised in signed-out isolated profile',
     recoveryFunction:'resolveTargetTab',
