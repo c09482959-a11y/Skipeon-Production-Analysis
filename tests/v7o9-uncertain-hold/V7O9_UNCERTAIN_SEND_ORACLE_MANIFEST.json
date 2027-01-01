@@ -1,0 +1,15 @@
+{
+  "schema": "skipeon-v7o9-original-native-uncertain-send-holds-source-exact-nonrelease-v1",
+  "sourceBackgroundSHA256": "83B9308B655270F6235D889C4D0284C368A6309289962C0BD199E1EEEA03DDA2",
+  "oracleSHA256": "7EFEE4CC14FEBEF168AD33E4A4B72F0CEEA6452FBCF38BC10CAE1BD54937AC35",
+  "positiveNativeHoldScenarios": 7,
+  "requiredMutationRouteEscapeDetections": 7,
+  "unchangedOriginalG16Population": 2592,
+  "unchangedOriginalG16UnwaivedFailuresOnParent": 526,
+  "allOriginalG16AssertionsWaived": 0,
+  "actualPhysicalSends": 0,
+  "installationAuthorized": false,
+  "releaseAuthority": false,
+  "stopAndUncertainSend": "ABSOLUTE_HOLD_DO_NOT_REPLAY",
+  "sourceExactPublicHead": "PENDING_COMMIT"
+}
