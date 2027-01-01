@@ -9635,10 +9635,41 @@ async function resolveTargetTab(state) {
     if (!stillExactReboundOwner()) return null;
     const rebound = await findTargetChatTab(state);
     if (!stillExactReboundOwner()) return null;
-    if (!rebound || rebound.id !== state.tabId ||
+    if (!rebound ||
         normalizeChatTargetUrl(rebound.url) !==
             normalizeChatTargetUrl(state.targetUrl)) {
         return recoverMissingTab();
+    }
+
+    // A different tab ID is not authority on its own. The old physical
+    // tab must be independently proven closed twice, and the replacement
+    // must be a real Chrome tab in this exact same canonical conversation.
+    // No new Send, tab creation, URL change or stored owner mutation occurs
+    // while performing these read-only checks.
+    if (rebound.id !== state.tabId) {
+        if (!Number.isSafeInteger(state.tabId) || state.tabId < 0 ||
+            !Number.isSafeInteger(rebound.id) || rebound.id < 0 ||
+            !await independentlyConfirmClosedTab(state.tabId) ||
+            !stillExactReboundOwner()) return null;
+        let physicallyConfirmed=null;
+        try {
+            physicallyConfirmed = await readAutomationTabWithDeadline(
+                rebound.id, 'rebindExistingCanonicalChat');
+        } catch {
+            // Missing, inaccessible or indeterminate Chrome tab is never
+            // evidence authorizing a new binding or a Send.
+            return null;
+        }
+        if (!physicallyConfirmed ||
+            physicallyConfirmed.id !== rebound.id ||
+            physicallyConfirmed.incognito === true ||
+            normalizeChatTargetUrl(physicallyConfirmed.url) !==
+                normalizeChatTargetUrl(state.targetUrl) ||
+            (physicallyConfirmed.pendingUrl &&
+                normalizeChatTargetUrl(physicallyConfirmed.pendingUrl) !==
+                    normalizeChatTargetUrl(state.targetUrl)) ||
+            !stableChatTabRoute(physicallyConfirmed) ||
+            !stillExactReboundOwner()) return null;
     }
 
     const changed =

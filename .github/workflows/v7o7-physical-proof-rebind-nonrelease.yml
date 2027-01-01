@@ -1,0 +1,48 @@
+name: V7O7 physical-source verified rebinding 1 original plus 16 negatives and 6 mutants NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/v7o7-physical-proven-rebind-20270101-nonrelease]
+    paths: ['application/background.js', 'tests/g16/**', 'tests/g16_modern/**', 'tests/v7o7-native-rebind/**', '.github/workflows/v7o7-physical-proof-rebind-nonrelease.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native-rebind:
+    name: Original case 143, sixteen unsafe-adoption holds and six mutation kills
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Checkout public exact source and frozen original G16
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node 24.14.0 for fixture-owned Chrome doubles
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify source/fixture/oracle hashes and zero weakened assertions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m = Get-Content 'tests/v7o7-native-rebind/V7O7_EXACT_SOURCE_NEGATIVES.json' -Raw | ConvertFrom-Json
+          if ($m.originalAssertionsWaived -ne 0 -or $m.positiveCases -ne 1 -or $m.adversarialNegativeCases -ne 16 -or $m.mutationDetectionsRequired -ne 6 -or $m.syntheticPhysicalSends -ne 0 -or $m.releaseAuthority -ne $false) { throw 'REBOUND_NONRELEASE_TEST_GATE_CHANGED' }
+          $pins = @(
+            @('application/background.js', $m.candidateBackgroundSHA256),
+            @('tests/g16/ORIGINAL/queue_regression_tests.js', $m.originalFixtureSHA256),
+            @('tests/v7o7-native-rebind/V7O7_ORIGINAL_CASE143_POSITIVE_16_NEGATIVES_6_MUTANTS.cjs', $m.oracleSHA256)
+          )
+          foreach ($p in $pins) {
+            if ((Get-FileHash -LiteralPath $p[0] -Algorithm SHA256).Hash -ne $p[1]) { throw "NONRELEASE_SOURCE_OR_ORACLE_DRIFT:$($p[0])" }
+          }
+          $g16 = Get-Content 'tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($g16.populationPerLane -ne 324 -or $g16.originalAssertionsWaived -ne 0 -or $g16.candidateBackgroundSHA256 -ne $m.candidateBackgroundSHA256) { throw 'G16_ORIGINAL_CASES_NOT_PRESERVED' }
+          foreach ($lane in $g16.lanes) {
+            if ((Get-FileHash -LiteralPath $lane.fixture -Algorithm SHA256).Hash -ne $lane.fixtureSHA256) { throw "G16_FIXTURE_SHA_DRIFT:$($lane.lane)" }
+          }
+      - name: Exercise exact original case, 16 independent negative gates and 6 meaningful mutations
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $result = & node 'tests/v7o7-native-rebind/V7O7_ORIGINAL_CASE143_POSITIVE_16_NEGATIVES_6_MUTANTS.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'REBOUND_ORIGINAL_ASSERTION_OR_SAFETY_NEGATIVE_FAILED' }
+          $obj = $result | ConvertFrom-Json
+          if ($obj.allPassed -ne $true -or $obj.originalAssertionsWaived -ne 0 -or $obj.positiveCasesPassed -ne 1 -or $obj.adversarialNegativesPassed -ne 16 -or $obj.adversarialNegativesTotal -ne 16 -or $obj.criticalMutantsDetected -ne 6 -or $obj.criticalMutantsTotal -ne 6 -or $obj.physicalSends -ne 0 -or $obj.releaseAuthority -ne $false) { throw 'REBOUND_EVIDENCE_POPULATION_OR_ADMISSION_CHANGED' }
+          Write-Host $result

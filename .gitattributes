@@ -17,3 +17,4 @@ tests/strict-ts/** -text
 tests/update-coordinator-exact/** -text
 tests/update-handshake-exact/** -text
 tests/update-transport-exact/** -text
+tests/v7o7-native-rebind/** -text

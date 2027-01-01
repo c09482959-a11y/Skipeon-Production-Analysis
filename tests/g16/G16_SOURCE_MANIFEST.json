@@ -1,9 +1,9 @@
 {
   "schema": "QA1456-browser-raw-SHA256-vs-QA132-JSON-SHA256-boundary-remediation-v17",
-  "actualApplicationBackgroundSHA256": "369C855A992ED18564DCAD6821672AF37A643385A4F3D1E3EDAB1B30BE50236B",
+  "actualApplicationBackgroundSHA256": "99C7AC51C727CD5CB588AE72760B5A4D16595C4959E329E60AFCF35698F7E074",
   "exactFixtureSHA256": {
-    "ORIGINAL": "362B3DFC79283051ABF7A5D01856E78782DEC6CE7A364F676A2EF8FA1199FAAE",
-    "ADAPTED": "D6DB7058053BC295EFF19C5AB296BDF29B2D1EE0D4656B2BAA39A841DE803A7A"
+    "ORIGINAL": "8363D03E1EFC4131A5A1B445C3D4798F9B24CC8AA57FB2D7631460350AB35852",
+    "ADAPTED": "E2D125F71DACAE4B55E1EB1B7AE852C36BBB18FB2FD80BF6196D01404FE935F1"
   },
   "casePopulationPerSuite": 324,
   "casePopulation": 648,
@@ -91,7 +91,7 @@
   "WebCrypto114Passed": true,
   "isolatedQA132440Passed": true,
   "frozen1508Positive": true,
-  "latestCandidateSourceSHA256": "369C855A992ED18564DCAD6821672AF37A643385A4F3D1E3EDAB1B30BE50236B",
+  "latestCandidateSourceSHA256": "99C7AC51C727CD5CB588AE72760B5A4D16595C4959E329E60AFCF35698F7E074",
   "latestLocalOriginalG16": {
     "passed": 2050,
     "total": 2592,
@@ -104,7 +104,7 @@
   "nonreleaseSourceBoundFixtureWave": {
     "wave": "V7O1-G16-257-fixture-source-parity",
     "parentPublicCommit": "fbe5080cfb2678c3340101764fd5ed7440ce7f13",
-    "currentApplicationSHA256": "369C855A992ED18564DCAD6821672AF37A643385A4F3D1E3EDAB1B30BE50236B",
+    "currentApplicationSHA256": "99C7AC51C727CD5CB588AE72760B5A4D16595C4959E329E60AFCF35698F7E074",
     "originalNamedTestsEachLane": 324,
     "expectedLocalIndependentPassingEachLane": 257,
     "expectedLocalIndependentFailingEachLane": 67,
@@ -112,5 +112,6 @@
     "engineeringSourceCodeChanged": false,
     "installedProductionTouched": false,
     "releaseAuthority": false
-  }
+  },
+  "V7O7SourceAndFixtureStatus": "ISOLATED_ORIGINAL_ASSERTION_PRESERVED_NONRELEASE_HOSTED_PENDING"
 }
