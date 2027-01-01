@@ -42,11 +42,16 @@ try {
   const tabs=(await chrome.tabs.query({})).map(t=>t.id).sort();
   await chrome.storage.session.set({[key]:receipt});
   const confirmation=(await chrome.storage.session.get(key))[key];
-  if(JSON.stringify(confirmation)!==JSON.stringify(receipt))
-   throw Error('NATIVE_SESSION_RECEIPT_WRITE_NOT_COMMITTED');
+  const receiptFields=Object.keys(receipt).sort();
+  if(!confirmation || typeof confirmation!=='object' ||
+     Array.isArray(confirmation) ||
+     Object.keys(confirmation).length!==receiptFields.length ||
+     receiptFields.some(k=>!Object.hasOwn(confirmation,k) ||
+      confirmation[k]!==receipt[k]))
+   throw Error('NATIVE_SESSION_RECEIPT_FIELDS_NOT_COMMITTED');
   return {extensionId:chrome.runtime.id,
    extensionScope:chrome.runtime.getURL('/'),
-   original:JSON.stringify(original),receipt:JSON.stringify(receipt),
+   original:JSON.stringify(original),receipt:JSON.stringify(receiptFields.map(k=>[k,receipt[k]])),
    tabIds:tabs,localAutomationKeys:Object.keys(original)};
  },nonceKey);
  assert.match(first.extensionId,/^[a-p]{32}$/);
@@ -93,7 +98,7 @@ try {
   const sourceResolverAvailable=typeof resolveTargetTab==='function';
   await chrome.storage.session.remove(key);
   const cleared=(await chrome.storage.session.get(key))[key]===undefined;
-  return {receipt:JSON.stringify(saved),canonical:JSON.stringify(current),
+  return {receipt:JSON.stringify(Object.keys(saved??{}).sort().map(k=>[k,saved[k]])),canonical:JSON.stringify(current),
    tabIds,cleared,sourceResolverAvailable};
  },nonceKey);
  assert.equal(after.receipt,first.receipt,'SESSION_RECEIPT_LOST_ACROSS_WORKER_RESTART');
