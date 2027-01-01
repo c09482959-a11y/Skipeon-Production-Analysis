@@ -1,0 +1,50 @@
+name: Strict TS7.1.2 exact-source checkJs NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/v7o1-strict-ts712-hosted-20270101-nonrelease]
+    paths: ['application/**', 'tests/strict-ts/**', '.github/workflows/strict-ts712-exact-source-nonrelease.yml', '.gitattributes']
+permissions:
+  contents: read
+jobs:
+  exact-source-strict-ts:
+    name: TypeScript 7.1.2 full Chrome ambient zero-error gate
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout immutable public nonrelease source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify exact source compiler Chrome ambient and locked dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m = Get-Content 'tests/strict-ts/STRICT_TS_EXACT_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($m.zeroStrictErrorsRequired -ne $true -or $m.noSuppressionsOrWaivers -ne $true) { throw 'STRICT_COMPILER_GATE_WEAKENED' }
+          $files = @(
+            @('application/background.js', $m.sourceSHA256),
+            @('tests/strict-ts/package.json', $m.packageSHA256),
+            @('tests/strict-ts/package-lock.json', $m.lockSHA256),
+            @('tests/strict-ts/tsconfig.json', $m.tsconfigSHA256)
+          )
+          foreach ($entry in $files) {
+            if ((Get-FileHash -LiteralPath $entry[0] -Algorithm SHA256).Hash -ne $entry[1]) { throw "STRICT_INPUT_SHA_MISMATCH:$($entry[0])" }
+          }
+          $cfg = Get-Content 'tests/strict-ts/tsconfig.json' -Raw | ConvertFrom-Json
+          if ($cfg.compilerOptions.strict -ne $true -or $cfg.compilerOptions.checkJs -ne $true -or $cfg.compilerOptions.noEmit -ne $true) { throw 'STRICT_CONFIG_WEAKENED' }
+          if ($cfg.compilerOptions.noErrorTruncation -ne $true) { throw 'ERROR_REPORTING_WEAKENED' }
+      - name: Reproduce exact pinned TypeScript and Chrome declarations from lockfile
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm ci --ignore-scripts --no-audit --no-fund --prefix tests/strict-ts
+          if ($LASTEXITCODE -ne 0) { throw 'PINNED_NPM_CI_FAILED' }
+      - name: Full strict JavaScript and Chrome ambient compile (all errors blocking)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & node tests/strict-ts/node_modules/typescript/bin/tsc --project tests/strict-ts/tsconfig.json --pretty false
+          if ($LASTEXITCODE -ne 0) { throw 'UNWAIVED_STRICT_TS_ERRORS' }
