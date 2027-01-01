@@ -3521,7 +3521,14 @@ async function awaitPostRebootQuiescence(state) {
  *  submissionClickLatchedAt?: number | null, queue?: unknown[],
  *  currentMessage?: string | null,
  *  submittedUserTurnCommitted?: boolean, submittedUserTurnKey?: string | null,
- *  lastConversationRollover?: {newTabId?: number}
+ *  lastConversationRollover?: {newTabId?: number},
+ *  lastAttemptOutcome?: {kind?: string} | null,
+ *  requiresReview?: boolean, acknowledgementReviewHold?: boolean,
+ *  safetyHold?: unknown, tabRecreationPending?: unknown,
+ *  conversationRollover?: unknown,
+ *  unresolvedSubmissions?: Array<{
+ *   possibleSubmission?: boolean, replayAllowed?: boolean
+ * } | null>
  * }} QA1721StoredRestartOwner
  */
 /** @param {{targetUrl?: string, tabId?: number} | null | undefined} state */
@@ -3752,8 +3759,67 @@ async function reconcileTargetTabBindingFromStorage() {
                 } catch { /* A failed read cannot establish tab ownership; the normal qualified lookup decides. */ }
             }
             if (!tab) tab = await findTargetChatTab(state);
-            // No URL-only transfer to a different physical tab is allowed.
-            if (!tab || tab.id !== state.tabId) return null;
+            // A same-URL tab is NOT proof by itself. The inactive watchdog
+            // may consider a different physical ID only for a known named
+            // conversation with no possible in-flight Send or unresolved
+            // rollover, after TWO independent old-tab closure observations
+            // and a new Chrome physical tab read. Full session/priority Stop,
+            // epoch and exact owner readback still gate the durable write.
+            if (!tab) return null;
+            let independentlyProvenRebound = false;
+            if (tab.id !== state.tabId) {
+                const target = normalizeChatTargetUrl(state.targetUrl);
+                if (typeof state.tabId !== 'number' ||
+                    !Number.isSafeInteger(state.tabId) || state.tabId < 1 ||
+                    typeof tab.id !== 'number' ||
+                    !Number.isSafeInteger(tab.id) || tab.id < 1 ||
+                    !target ||
+                    !/^https:\/\/chatgpt\.com\/(?:c\/[^/?#]+|uc\/[0-9a-fA-F-]{36})$/.test(target) ||
+                    typeof state.runEpoch !== 'string' ||
+                    !state.runEpoch ||
+                    !Array.isArray(state.queue) ||
+                    state.queue.length === 0 ||
+                    state.queue.some(item =>
+                        typeof item !== 'string' || !item.trim()) ||
+                    state.phase !== 'READY' ||
+                    state.currentMessage != null ||
+                    hasUnconfirmedLatchedOccurrence(state) ||
+                    // A READY-looking owner can still retain an unknown
+                    // browser-injection outcome. The inactive watchdog has
+                    // no evidence to retire or reinterpret that Send.
+                    state.lastAttemptOutcome != null ||
+                    state.submissionClickLatchedAt != null ||
+                    state.submittedUserTurnCommitted === true ||
+                    Boolean(state.submittedUserTurnKey) ||
+                    !(state.sendAttempt == null || state.sendAttempt === 0) ||
+                    state.requiresReview === true ||
+                    state.acknowledgementReviewHold === true ||
+                    state.safetyHold != null ||
+                    state.tabRecreationPending != null ||
+                    state.conversationRollover != null ||
+                    (Array.isArray(state.unresolvedSubmissions) &&
+                     state.unresolvedSubmissions.some(item =>
+                         item && item.possibleSubmission === true)) ||
+                    !await independentlyConfirmClosedTab(state.tabId))
+                    return null;
+                let physical = null;
+                try {
+                    physical = await readAutomationTabWithDeadline(
+                        tab.id,'watchdogSameConversationRebound');
+                } catch { return null; }
+                if (!physical ||
+                    physical.id !== tab.id ||
+                    physical.incognito !== false ||
+                    physical.status !== 'complete' ||
+                    !Number.isSafeInteger(physical.windowId) ||
+                    physical.windowId < 0 ||
+                    physical.pendingUrl ||
+                    !stableChatTabRoute(physical) ||
+                    normalizeChatTargetUrl(physical.url) !== target)
+                    return null;
+                tab = physical;
+                independentlyProvenRebound = true;
+            }
 
             // A tab read may resolve after Manual Stop, emergency Stop, or
             // successor Start changes the durable owner. Never trust the
@@ -3765,6 +3831,7 @@ async function reconcileTargetTabBindingFromStorage() {
                     stillWatchdogIdle)) return null;
             const canonicalTarget = normalizeChatTargetUrl(state.targetUrl);
             const changed =
+                independentlyProvenRebound ||
                 state.tabId !== tab.id ||
                 state.targetUrl !== canonicalTarget;
             if (changed) {

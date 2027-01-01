@@ -1,0 +1,23 @@
+{
+  "schema": "skipeon-v7o9a-source-exact-physical-watchdog-original-24-negatives-10-mutants-nonrelease-v1",
+  "candidateBackgroundSHA256": "240AD2BA35DEA2CFC44E2C2D6506B31260A93DC8C89E04B770C4CDF1CCA86100",
+  "watchdogOracleSHA256": "33181BA3BF3729D1D0B9866FCFE2C7C2652F4F5F6E88A81496964A360360B5B9",
+  "uncertainSendOracleSHA256": "1A76489EACB2F0C60E3D3A2F1A046DF323671C2F86E6ACA7B06CF3A0CC1AF256",
+  "originalRebindingOracleSHA256": "985A7700E021B31898B475EE04300F11FAEBF559D31657407124CF23859684FB",
+  "originalG16UnwaivedCases": 2592,
+  "originalPopulationPerLane": 324,
+  "originalAssertionWaivers": 0,
+  "sourcePositivePhysicalRebinds": 1,
+  "newAdversarialNegatives": 24,
+  "newCriticalMutationEscapesDetected": 10,
+  "retainedUncertainSendHolds": 7,
+  "retainedUncertainSendMutants": 7,
+  "retainedOriginalRebindPositives": 1,
+  "retainedOriginalRebindNegatives": 16,
+  "retainedOriginalRebindMutants": 6,
+  "originalFullG16": "PENDING_PUBLIC_HOSTED",
+  "strictTypeScriptBaselineOpen": 4,
+  "physicalSends": 0,
+  "installedWrites": 0,
+  "releaseAuthority": false
+}
