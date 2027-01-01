@@ -100,7 +100,7 @@
     "lanes": 8,
     "originalFixtureAssertionsModified": false
   },
-  "latestExactSourceHostedStatus": "NOT_PROVEN_NO_RELEASE",
+  "latestExactSourceHostedStatus": "HOSTED_G16_FAIL_2098_2592_494_UNWAIVED_62_IDENTITIES_STRICT_TS_FAIL_4_TS7006_RELEASE_BLOCKED",
   "nonreleaseSourceBoundFixtureWave": {
     "wave": "V7O1-G16-257-fixture-source-parity",
     "parentPublicCommit": "fbe5080cfb2678c3340101764fd5ed7440ce7f13",
@@ -143,6 +143,22 @@
     "targeted8of8PassedLocal": true,
     "originalAssertionWaivers": 0,
     "fullHostedG16": "PENDING_NONRELEASE",
+    "releaseAuthority": false
+  },
+  "latestHostedOriginalG16": {
+    "commit": "f4f145ea2a014686a63e59bc7ee6d81f01226b1b",
+    "workflowRunId": 53148383178,
+    "passed": 2098,
+    "total": 2592,
+    "failed": 494,
+    "unwaived": 494,
+    "distinctFailureTitles": 62,
+    "lanes": 8,
+    "sourceSHA256": "FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE",
+    "strictTypeScriptWorkflowRunId": 53148385520,
+    "strictTypeScriptStatus": "FAILED",
+    "strictTypeScriptErrorCount": 4,
+    "strictTypeScriptErrorCode": "TS7006",
     "releaseAuthority": false
   }
 }
