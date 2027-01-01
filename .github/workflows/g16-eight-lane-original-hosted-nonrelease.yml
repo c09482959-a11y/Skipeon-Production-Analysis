@@ -1,0 +1,58 @@
+name: G16 eight-lane exact-source 2592-case NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/v7o1-g16-eight-lane-hosted-20270101-nonrelease]
+    paths: [application/background.js, 'tests/g16/**', 'tests/g16_modern/**', '.github/workflows/g16-eight-lane-original-hosted-nonrelease.yml', .gitattributes]
+permissions:
+  contents: read
+jobs:
+  g16-eight-lane:
+    name: Unwaived G16 original ${{ matrix.lane }}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [LEGACY_ORIGINAL, LEGACY_ADAPTED, ADAPTED_PRIMARY, ADAPTED_IDENTICAL, ORIGINAL_MODERN_PRIMARY, ORIGINAL_MODERN_IDENTICAL, FROZEN_PRIMARY, FROZEN_IDENTICAL]
+    steps:
+      - name: Checkout exact public nonrelease source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: SHA-pin exact source and original fixture
+        shell: pwsh
+        env:
+          G16_LANE: ${{ matrix.lane }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m = Get-Content 'tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $rows = @($m.lanes | Where-Object { $_.lane -eq $env:G16_LANE })
+          if ($rows.Count -ne 1) { throw 'MISSING_OR_DUPLICATE_LANE' }
+          $subject = $rows[0]
+          if ($m.populationPerLane -ne 324 -or $m.originalAssertionsWaived -ne 0) { throw 'G16_POPULATION_OR_WAIVER_DRIFT' }
+          $source = (Get-FileHash -LiteralPath 'application/background.js' -Algorithm SHA256).Hash
+          if ($source -ne $m.candidateBackgroundSHA256) { throw 'SOURCE_SHA_DRIFT' }
+          $fixture = (Get-FileHash -LiteralPath $subject.fixture -Algorithm SHA256).Hash
+          if ($fixture -ne $subject.fixtureSHA256) { throw 'FIXTURE_SHA_DRIFT' }
+          $scoped = Get-Content 'tests/g16_modern/package.json' -Raw | ConvertFrom-Json
+          if ($scoped.type -ne 'commonjs' -or $m.modernPackageCommonJS -ne $true) { throw 'MODULE_SCOPE_NOT_COMMONJS' }
+          $scopeHash = (Get-FileHash -LiteralPath 'tests/g16_modern/package.json' -Algorithm SHA256).Hash
+          if ($scopeHash -ne $m.modernPackageSHA256) { throw 'MODULE_SCOPE_SHA_MISMATCH' }
+          if (-not (Test-Path -LiteralPath $subject.sourceParent -PathType Container)) { throw 'SOURCE_PARENT_MISSING' }
+          $target = Join-Path $subject.sourceParent 'background.js'
+          Copy-Item -LiteralPath 'application/background.js' -Destination $target -Force
+          if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $source) { throw 'LOCAL_SOURCE_COPY_DRIFT' }
+          Write-Host "G16 LANE=$env:G16_LANE SOURCE_SHA256=$source FIXTURE_SHA256=$fixture"
+      - name: Execute all 324 original cases and fail on any open assertion
+        shell: pwsh
+        env:
+          G16_LANE: ${{ matrix.lane }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m = Get-Content 'tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $subject = @($m.lanes | Where-Object { $_.lane -eq $env:G16_LANE })[0]
+          & node $subject.fixture
+          if ($LASTEXITCODE -ne 0) { throw "UNWAIVED_G16_FAILURE:$env:G16_LANE" }
