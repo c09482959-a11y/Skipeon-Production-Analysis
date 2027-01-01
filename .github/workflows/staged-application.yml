@@ -111,6 +111,26 @@ jobs:
       - name: Reject sparse and malformed archived Send history in two exact-source guards (52 checks)
         shell: pwsh
         run: node tests/native-ledger/qa1187-hosted.cjs
+  qa988-v6-source-exact-successor:
+    name: V6 actual source QA988 successor 76 cases and 4 Stop mutations (nonrelease)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact V6 source and separately pinned successor fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24 to native test runtime
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+          cache: npm
+      - name: Run actual postwrite ownership helper in source-exact 76 native cases
+        shell: pwsh
+        run: node tests/native-qa988/qa1139-v6-successor-hosted.cjs
+      - name: Prove revocation of durable Stop fence invalidates 4 positive controls
+        shell: pwsh
+        run: node tests/native-qa988/qa1139-v6-successor-stop-negative.cjs
   staged-source-codeql:
     name: CodeQL actual staged Skipeon JavaScript
     runs-on: windows-2025
