@@ -4,7 +4,7 @@
 /** @typedef {{schema:string,channel:string,extensionId:string,phase:string,generation:number,fromVersion:string,toVersion:string,inventory:Record<string,string>}} SkipeonUpdateMarker */
 /** @typedef {{schema:string,phase:string,generation:number,binding:string,checkpointHash:string,fromVersion:string,toVersion:string,verifiedAt?:number,reservedAt?:number,failedAt?:number,preparedAt?:number}} SkipeonUpdateReceipt */
 /** @typedef {{extensionId:string,workerVersion:string,manifestVersion:string}} SkipeonUpdateIdentity */
-/** @typedef {{quiescent:boolean,checkpointHash:string}} SkipeonUpdateInspection */
+/** @typedef {{quiescent:boolean,checkpointHash?:string}} SkipeonUpdateInspection */
 /** @typedef {{pauseAndInspect:(m:SkipeonUpdateMarker)=>Promise<SkipeonUpdateInspection>, releaseVerified:(generation:number,m:SkipeonUpdateMarker)=>Promise<boolean>,releaseAborted:(m:SkipeonUpdateMarker,receipt:SkipeonUpdateReceipt)=>Promise<boolean>}} SkipeonUpdateFence */
 /** @typedef {{channel:string,extensionId:string,readMarker:()=>Promise<SkipeonUpdateMarker|null>,authorized:(m:SkipeonUpdateMarker)=>Promise<boolean>,readReceipt:()=>Promise<SkipeonUpdateReceipt|null>,writeReceipt:(receipt:SkipeonUpdateReceipt)=>Promise<void>,identity:()=>Promise<SkipeonUpdateIdentity|null>,readFile:(file:string)=>Promise<ArrayBuffer>,sha256:(data:ArrayBuffer)=>Promise<string>,now:()=>number,reload:()=>Promise<void>,withFence:(step:(fence:SkipeonUpdateFence)=>Promise<unknown>)=>Promise<unknown>}} SkipeonUpdateCoordinatorAdapter */
 /** @param {typeof globalThis & {SkipeonUpdateCoordinator?:object}} root */

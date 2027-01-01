@@ -1,0 +1,58 @@
+name: V7O4 handshake 86 original-parity plus 7 critical-mutant cases NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/v7o4-update-handshake-typed-20270101-nonrelease]
+    paths: ['application/update_handshake.js', 'application/update_coordinator.js', 'tests/update-handshake-exact/**', '.github/workflows/update-handshake-original-and-mutants-nonrelease.yml', '.gitattributes']
+permissions:
+  contents: read
+jobs:
+  source-exact-handshake:
+    name: 86 handshake original parity cases and seven critical safety mutants
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Checkout byte-exact nonrelease source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node.js 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Pin independent baseline and successor source inventories
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m = Get-Content 'tests/update-handshake-exact/HANDSHAKE_EXACT_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($m.requiredBehaviorParity -ne 86 -or $m.requiredMutantDetection -ne 7 -or $m.waivedAssertions -ne 0 -or $m.fakeSendCredit -ne 0 -or $m.releaseAuthority -ne $false) { throw 'HANDSHAKE_UNWAIVED_ADMISSION_CHANGED' }
+          $base = 'tests/update-handshake-exact'
+          $pkg = Get-Content "$base/package.json" -Raw | ConvertFrom-Json
+          if ($pkg.type -ne 'commonjs' -or (Get-FileHash -LiteralPath "$base/package.json" -Algorithm SHA256).Hash -ne $m.scopedPackageSHA256) { throw 'HANDSHAKE_COMMONJS_SCOPE_DRIFT' }
+          foreach ($file in @('update_handshake.js','update_coordinator.js','update_marker_reader.js')) {
+            if ((Get-FileHash -LiteralPath "application/$file" -Algorithm SHA256).Hash -ne $m.candidate.$file) { throw "CANDIDATE_SOURCE_HASH_DRIFT:$file" }
+            if ((Get-FileHash -LiteralPath "$base/FROZEN/$file" -Algorithm SHA256).Hash -ne $m.frozen.$file) { throw "FROZEN_SOURCE_HASH_DRIFT:$file" }
+          }
+          if ((Get-FileHash -LiteralPath "$base/HANDSHAKE_FROZEN_CANDIDATE_PARITY.cjs" -Algorithm SHA256).Hash -ne $m.harnessSHA256) { throw 'ORIGINAL_ORACLE_HASH_DRIFT' }
+          if ((Get-FileHash -LiteralPath "$base/HANDSHAKE_MUTATION_SENSITIVITY.cjs" -Algorithm SHA256).Hash -ne $m.mutantRunnerSHA256) { throw 'MUTATION_ORACLE_HASH_DRIFT' }
+          New-Item -ItemType Directory "$base/CANDIDATE" -ErrorAction Stop | Out-Null
+          foreach ($file in @('update_handshake.js','update_coordinator.js','update_marker_reader.js')) {
+            Copy-Item -LiteralPath "application/$file" -Destination "$base/CANDIDATE/$file"
+            if ((Get-FileHash -LiteralPath "$base/CANDIDATE/$file" -Algorithm SHA256).Hash -ne $m.candidate.$file) { throw "CANDIDATE_COPIED_HASH_DRIFT:$file" }
+          }
+      - name: Run 86 exact-source original handshake behavior parity cases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = & node 'tests/update-handshake-exact/HANDSHAKE_FROZEN_CANDIDATE_PARITY.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'HANDSHAKE_ORIGINAL_BEHAVIOR_REGRESSION' }
+          $result = $output | ConvertFrom-Json
+          if ($result.allEqual -ne $true -or $result.passed -ne 86 -or $result.total -ne 86) { throw 'HANDSHAKE_ORIGINAL_ORACLE_INCOMPLETE' }
+          Write-Host $output
+      - name: Reject seven deliberate critical update security mutants
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = & node 'tests/update-handshake-exact/HANDSHAKE_MUTATION_SENSITIVITY.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'HANDSHAKE_MUTATION_ORACLE_REGRESSION' }
+          $result = $output | ConvertFrom-Json
+          if ($result.allMutantsDetected -ne $true -or $result.passed -ne 7 -or $result.total -ne 7) { throw 'HANDSHAKE_UNDETECTED_CRITICAL_MUTANT' }
+          Write-Host $output
