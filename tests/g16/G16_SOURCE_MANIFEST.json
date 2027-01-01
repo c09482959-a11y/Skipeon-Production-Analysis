@@ -1,6 +1,6 @@
 {
   "schema": "QA1456-browser-raw-SHA256-vs-QA132-JSON-SHA256-boundary-remediation-v17",
-  "actualApplicationBackgroundSHA256": "59EA3BC1842D4CE9F3E114856667BDB42FB95955F85CA4E2D4D6096860B4C917",
+  "actualApplicationBackgroundSHA256": "369C855A992ED18564DCAD6821672AF37A643385A4F3D1E3EDAB1B30BE50236B",
   "exactFixtureSHA256": {
     "ORIGINAL": "D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D",
     "ADAPTED": "9372478DC7999E7C6FB0A4E89CE1A02F49DF8EEE1E4EA99E9C99B7AD449A995C"
@@ -90,5 +90,15 @@
   "terminalCredit142Passed": true,
   "WebCrypto114Passed": true,
   "isolatedQA132440Passed": true,
-  "frozen1508Positive": true
+  "frozen1508Positive": true,
+  "latestCandidateSourceSHA256": "369C855A992ED18564DCAD6821672AF37A643385A4F3D1E3EDAB1B30BE50236B",
+  "latestLocalOriginalG16": {
+    "passed": 2050,
+    "total": 2592,
+    "failed": 542,
+    "unwaived": 542,
+    "lanes": 8,
+    "originalFixtureAssertionsModified": false
+  },
+  "latestExactSourceHostedStatus": "NOT_PROVEN_NO_RELEASE"
 }
