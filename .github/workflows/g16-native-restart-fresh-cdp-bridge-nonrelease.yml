@@ -1,0 +1,52 @@
+name: G16 native Create restart fresh CDP bridge NONRELEASE
+on:
+  push:
+    branches: [qualification/g16-virgin-root-reservation-20270101-nonrelease]
+    paths:
+      - .github/workflows/g16-native-restart-fresh-cdp-bridge-nonrelease.yml
+      - tests/g16-virgin-root/actual-chrome-positive-create-restart-fresh-cdp.mjs
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-physical-first-create:
+    name: Exact browser Create and worker restart with fresh CDP bridge, no Sends
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - name: Checkout pinned analysis source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify source-exact trial and no untrusted test substitution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((Get-FileHash 'application/background.js').Hash -ne 'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE') { throw 'EXACT_SOURCE_SHA_CHANGED' }
+          if ((Get-FileHash 'tests/g16-virgin-root/actual-chrome-positive-create-restart-fresh-cdp.mjs').Hash -ne 'F164AD16C6E8747F9C0966F4CC281937F3E1D7E033347F69B2484829CCC669DE') { throw 'EXACT_NATIVE_TEST_SHA_CHANGED' }
+      - name: Pin Node 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+          cache: npm
+      - name: Install lockfile-pinned Puppeteer without scripts
+        shell: pwsh
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'PINNED_NPM_FAILED' }
+      - name: Install exact Windows Chrome for Testing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $version='159.0.8154.107'
+          $url="https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-win64.zip"
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\chrome-win64.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\chrome-win64.zip" -DestinationPath "$env:RUNNER_TEMP\chrome-cft"
+          $chrome=Join-Path $env:RUNNER_TEMP 'chrome-cft\chrome-win64\chrome.exe'
+          if (!(Test-Path $chrome)) { throw 'CHROME_MISSING' }
+          $actual=(Get-Item $chrome).VersionInfo.FileVersion
+          if ($actual -ne $version) { throw "CHROME_VERSION_MISMATCH:$actual" }
+          "CHROME_BIN=$chrome" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Exercise source-extracted virgin resolver through real Chrome tab and session APIs
+        shell: pwsh
+        run: |
+          & node tests/g16-virgin-root/actual-chrome-positive-create-restart-fresh-cdp.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'REAL_CHROME_POSITIVE_SOURCE_EXTRACTED_BINDING_NOT_PROVEN' }
