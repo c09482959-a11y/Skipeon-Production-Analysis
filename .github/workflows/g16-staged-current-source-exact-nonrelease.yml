@@ -5,7 +5,8 @@ on:
     paths:
       - .github/workflows/g16-staged-current-source-exact-nonrelease.yml
       - tests/g16-staged-exact-qualification/**
-  workflow_dispatch:permissions:
+  workflow_dispatch:
+permissions:
   contents: read
 jobs:
   actual-mv3-chrome:
