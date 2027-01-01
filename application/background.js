@@ -10878,18 +10878,31 @@ async function rolloverCreatedTabSessionEvidence(intent, tabId) {
             runEpoch:string,receiptNonce:string,tabId:number,windowId:number,
             sourceTabId:number,requestedAt:number,createdAt:number
         }|null|undefined} */ (found && found[key]);
-        return Boolean(proof && typeof proof === 'object' &&
-            !Array.isArray(proof) &&
-            Object.keys(proof).length === 7 &&
-            proof.runEpoch === intent.runEpoch &&
-            proof.receiptNonce === intent.creationReceiptNonce &&
-            proof.sourceTabId === intent.sourceTabId &&
-            proof.requestedAt === intent.requestedAt &&
-            proof.tabId === tabId &&
-            proof.windowId === intent.newWindowId &&
-            Number.isFinite(proof.createdAt) &&
-            proof.createdAt >= proof.requestedAt &&
-            proof.createdAt <= Date.now());
+        // Chrome storage returns data snapshots, never executable accessors
+        // or inherited owner authority. Validate one own-data snapshot
+        // before reading any field; an untrusted adapter must not elevate
+        // an inherited field, invoke a getter, or smuggle a symbol key.
+        if (!proof || typeof proof !== 'object' || Array.isArray(proof))
+            return false;
+        const fields = Object.getOwnPropertyDescriptors(proof);
+        const keys = ['runEpoch','receiptNonce','sourceTabId',
+            'requestedAt','tabId','windowId','createdAt'];
+        if (Reflect.ownKeys(fields).length !== keys.length ||
+            !keys.every(key => Object.hasOwn(fields,key) &&
+                Object.hasOwn(fields[key], 'value') &&
+                fields[key].enumerable === true))
+            return false;
+        return Boolean(
+            fields.runEpoch.value === intent.runEpoch &&
+            fields.receiptNonce.value === intent.creationReceiptNonce &&
+            fields.sourceTabId.value === intent.sourceTabId &&
+            fields.requestedAt.value === intent.requestedAt &&
+            fields.tabId.value === tabId &&
+            fields.windowId.value === intent.newWindowId &&
+            typeof fields.createdAt.value === 'number' &&
+            Number.isFinite(fields.createdAt.value) &&
+            fields.createdAt.value >= fields.requestedAt.value &&
+            fields.createdAt.value <= Date.now());
     } catch { return false; }
 }
 

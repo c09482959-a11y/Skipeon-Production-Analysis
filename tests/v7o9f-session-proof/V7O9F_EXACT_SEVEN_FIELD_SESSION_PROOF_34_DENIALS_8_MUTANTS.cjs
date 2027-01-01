@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict'),crypto=require('node:crypto');
-const expected='240AD2BA35DEA2CFC44E2C2D6506B31260A93DC8C89E04B770C4CDF1CCA86100';
+const expected='F4354B2F98E7100292F52F7DD6DA692EDC37A4586AA16EB9BC1F9F8AD499CD00';
 const bytes=fs.readFileSync(path.join(__dirname,'..','..','application','background.js'));
 assert.equal(crypto.createHash('sha256').update(bytes).digest('hex').toUpperCase(),expected,'SOURCE_SHA_CHANGED');
 const source=bytes.toString('utf8').replace(/\r\n/g,'\n');
@@ -83,14 +83,14 @@ async function check(opts={},body=native){
   assert.equal(v.result,false,'FORGED_OR_MISSING_RECEIPT_ADOPTED_'+name);
  }
  const mutants=[
- ['epoch',"proof.runEpoch === intent.runEpoch",'true',{proof:{runEpoch:'other-epoch'}}],
- ['nonce',"proof.receiptNonce === intent.creationReceiptNonce",'true',{proof:{receiptNonce:other}}],
- ['original_tab',"proof.sourceTabId === intent.sourceTabId",'true',{proof:{sourceTabId:1}}],
- ['requestedAt',"proof.requestedAt === intent.requestedAt",'true',{proof:{requestedAt:t-1}}],
- ['new_tab',"proof.tabId === tabId",'true',{proof:{tabId:78}}],
- ['created_window',"proof.windowId === intent.newWindowId",'true',{proof:{windowId:4}}],
- ['created_before',"proof.createdAt >= proof.requestedAt",'true',{proof:{createdAt:t-1}}],
- ['field_count',"Object.keys(proof).length === 7",'true',{additionalProofKey:true}]
+ ['epoch',"fields.runEpoch.value === intent.runEpoch",'true',{proof:{runEpoch:'other-epoch'}}],
+ ['nonce',"fields.receiptNonce.value === intent.creationReceiptNonce",'true',{proof:{receiptNonce:other}}],
+ ['original_tab',"fields.sourceTabId.value === intent.sourceTabId",'true',{proof:{sourceTabId:1}}],
+ ['requestedAt',"fields.requestedAt.value === intent.requestedAt",'true',{proof:{requestedAt:t-1}}],
+ ['new_tab',"fields.tabId.value === tabId",'true',{proof:{tabId:78}}],
+ ['created_window',"fields.windowId.value === intent.newWindowId",'true',{proof:{windowId:4}}],
+ ['created_before',"fields.createdAt.value >= fields.requestedAt.value",'true',{proof:{createdAt:t-1}}],
+ ['field_count',"Reflect.ownKeys(fields).length !== keys.length",'false',{additionalProofKey:true}]
  ];
  let killed=0;
  for(const [name,needle,replacement,witness] of mutants){

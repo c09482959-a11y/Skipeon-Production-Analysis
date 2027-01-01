@@ -1,0 +1,53 @@
+name: V7P0 own-data Chrome session receipt safety source-exact 3+7+4 NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/v7p0-own-data-seven-field-receipt-20270101-nonrelease]
+    paths: ['application/background.js','tests/v7p0-own-data-receipt/**','.github/workflows/v7p0-own-data-receipt-source-exact-nonrelease.yml']
+permissions:
+  contents: read
+jobs:
+  new-native-own-data-and-retained-seven-field-guard:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Require exact modified source, original unchanged G16 assertions and both native oracle SHA pins
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=Get-Content 'tests/v7p0-own-data-receipt/V7P0_OWN_DATA_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $g=Get-Content 'tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $v=Get-Content 'tests/v7o9f-session-proof/V7O9F_SESSION_PROOF_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($m.positiveOwnDataRecords -ne 3 -or $m.rejectedUntrustedDataRecords -ne 7 -or $m.criticalBypassMutantsKilled -ne 4 -or $m.fullOriginalG16Population -ne 2592 -or $m.originalG16OriginalAssertionsWaived -ne 0 -or $m.originalG16FixturesModified -ne $false -or $m.applicationSourceModifiedInThisWave -ne $true -or $m.installedProductionModified -ne $false -or $m.signedInPhysicalSends -ne 0 -or $m.releaseAuthority -ne $false) { throw 'V7P0_OWN_DATA_SCOPE_DRIFT' }
+          if ($m.candidateSourceSHA256 -ne $g.candidateBackgroundSHA256 -or $m.candidateSourceSHA256 -ne $v.backgroundSHA256 -or $g.originalAssertionsWaived -ne 0 -or $g.lanes.Count -ne 8) { throw 'SOURCE_OR_ORIGINAL_G16_DRIFT' }
+          if ((Get-FileHash 'application/background.js' -Algorithm SHA256).Hash -ne $m.candidateSourceSHA256) { throw 'ACTUAL_SOURCE_MISMATCH' }
+          if ((Get-FileHash 'tests/v7p0-own-data-receipt/V7P0_SOURCE_EXACT_OWN_DATA_3_POSITIVE_7_NEGATIVE_4_MUTANTS.cjs' -Algorithm SHA256).Hash -ne $m.newNativeOracleSHA256) { throw 'NATIVE_OWN_DATA_ORACLE_SHA_DRIFT' }
+          if ((Get-FileHash 'tests/v7o9f-session-proof/V7O9F_EXACT_SEVEN_FIELD_SESSION_PROOF_34_DENIALS_8_MUTANTS.cjs' -Algorithm SHA256).Hash -ne $m.previousSevenFieldOracleSHA256) { throw 'RETAINED_SEVEN_FIELD_ORACLE_SHA_DRIFT' }
+          foreach ($lane in $g.lanes) {
+            if ((Get-FileHash -LiteralPath $lane.fixture -Algorithm SHA256).Hash -ne $lane.fixtureSHA256) { throw "G16_ORIGINAL_ASSERTIONS_OR_FIXTURE_SHA_CHANGED:$($lane.lane)" }
+            if (([regex]::Matches((Get-Content -LiteralPath $lane.fixture -Raw), 'await test\(')).Count -ne 324) { throw "G16_ORIGINAL_POPULATION_DRIFT:$($lane.lane)" }
+          }
+      - name: Validate real source own enumerable data 3 positive 7 negative and 4 mutation kills
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $out=& node 'tests/v7p0-own-data-receipt/V7P0_SOURCE_EXACT_OWN_DATA_3_POSITIVE_7_NEGATIVE_4_MUTANTS.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'V7P0_NATIVE_SOURCE_GUARD_FAILED' }
+          $p=$out | ConvertFrom-Json
+          $m=Get-Content 'tests/v7p0-own-data-receipt/V7P0_OWN_DATA_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($p.allPassed -ne $true -or $p.positivePlainReceipts -ne 3 -or $p.invalidOwnDataReceiptsRejected -ne 7 -or $p.criticalMutantsDetected -ne 4 -or $p.readAccessorCallsInRealCandidate -ne 0 -or $p.originalG16AssertionsWaived -ne 0 -or $p.physicalSends -ne 0 -or $p.storageWrites -ne 0 -or $p.createdTabs -ne 0 -or $p.releaseAuthority -ne $false -or $p.sourceSHA256 -ne $m.candidateSourceSHA256) { throw 'UNSAFE_RECEIPT_NATIVE_TEST_WEAKENED' }
+          Write-Host $out
+      - name: Retain original seven-field 1 authentic 34 negatives 8 mutation kills unwaived
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $out=& node 'tests/v7o9f-session-proof/V7O9F_EXACT_SEVEN_FIELD_SESSION_PROOF_34_DENIALS_8_MUTANTS.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'ORIGINAL_SEVEN_FIELD_GUARD_REGRESSED' }
+          $p=$out | ConvertFrom-Json
+          $m=Get-Content 'tests/v7p0-own-data-receipt/V7P0_OWN_DATA_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($p.passed -ne $true -or $p.authenticPositive -ne 1 -or $p.negativeRejections -ne 34 -or $p.criticalMutantsDetected -ne 8 -or $p.originalAssertionsWaived -ne 0 -or $p.installedWrites -ne 0 -or $p.newPhysicalSends -ne 0 -or $p.tabCreates -ne 0 -or $p.releaseAuthority -ne $false -or $p.sourceSHA256 -ne $m.candidateSourceSHA256) { throw 'ORIGINAL_MUTANT_KILL_POPULATION_DRIFT' }
+          Write-Host $out
