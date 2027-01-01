@@ -1,0 +1,17 @@
+{
+  "schema": "skipeon-v7o9f-pinned-source-seven-field-session-proof-34-negative-8-mutant-v1",
+  "backgroundSHA256": "240AD2BA35DEA2CFC44E2C2D6506B31260A93DC8C89E04B770C4CDF1CCA86100",
+  "oracleSHA256": "C40A53FDE9038A47DE2DB253AADF334775417741BBD6B989B900FFD40FFE5D63",
+  "positiveReceipts": 1,
+  "rejectedInvalidReceipts": 34,
+  "deliberateGuardMutations": 8,
+  "originalG16Cases": 2592,
+  "originalG16UnwaivedFailureCount": 494,
+  "originalG16OpenTitles": 62,
+  "waivedOriginalAssertions": 0,
+  "applicationModified": false,
+  "originalG16FixturesModified": false,
+  "physicalSends": 0,
+  "installedWrites": 0,
+  "releaseAuthority": false
+}
