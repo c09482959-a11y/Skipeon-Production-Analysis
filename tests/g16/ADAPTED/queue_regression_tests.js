@@ -5370,12 +5370,15 @@ async function test(name, callback) {
                     query:async()=>[{id:92,windowId:8,
                         url:'https://chatgpt.com/c/same',incognito:false}]
                 },
-                storage:{local:{get:async()=>({
-                    automationState:durable,
-                    automationUserStop:false,
-                    automationRunEpoch:'owned',
-                    isRunning:true,skipeonStopPriorityIntentV1:null
-                })}}
+                storage:{
+                    local:{get:async()=>({
+                        automationState:durable,
+                        automationUserStop:false,
+                        automationRunEpoch:'owned',
+                        isRunning:true,skipeonStopPriorityIntentV1:null
+                    })},
+                    session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+                }
             }
         });
         evaluate(ctx,between('async function independentlyConfirmClosedTab(', '\n}\n')+'\n}',resolveTab);
