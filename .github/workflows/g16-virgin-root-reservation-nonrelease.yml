@@ -105,3 +105,24 @@ jobs:
             if ($item.pass -ne $true -or $item.physicalCreates -gt 1) { throw 'RECEIPTED_RESTART_DOUBLE_CREATE_OR_HOLD_DEFECT' }
           }
           Write-Host 'G16 source-exact integrated restart 12/12 PASS and no duplicate Create, release authority false'
+      - name: Verify direct canonical receipt-storage boundary oracle identity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((Get-FileHash 'application/background.js').Hash -ne 'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE') { throw 'DIRECT_RECEIPT_SOURCE_SHA_DRIFT' }
+          if ((Get-FileHash 'tests/g16-virgin-root/persist-receipted-session-boundary-oracle.cjs').Hash -ne '1E838D4775076DCD65063F4DD575F85D402CA4B8D06B1898E71070C2649CC870') { throw 'DIRECT_RECEIPT_ORACLE_SHA_DRIFT' }
+      - name: Qualify native-session receipt 17 positive and rejection cases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $out=& node tests/g16-virgin-root/persist-receipted-session-boundary-oracle.cjs application/background.js
+          if ($LASTEXITCODE -ne 0) { throw 'DIRECT_RECEIPT_SESSION_NEGATIVE_TESTS_FAILED' }
+          $r=$out | ConvertFrom-Json
+          if ($r.passed -ne 17 -or $r.total -ne 17 -or $r.releaseAuthority -ne $false -or
+              $r.sourceSHA256 -ne 'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE') {
+            throw 'DIRECT_RECEIPT_PROOF_UNQUALIFIED'
+          }
+          foreach ($c in $r.rows) {
+            if ($c.passed -ne $true -or $c.writes -gt 1) { throw 'RECEIPT_CASE_UNSAFE_WRITE' }
+          }
+          Write-Host 'G16 source-exact direct canonical receipt 17/17 PASS, release authority false'
