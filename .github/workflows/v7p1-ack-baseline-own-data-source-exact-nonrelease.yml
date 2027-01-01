@@ -1,0 +1,58 @@
+name: V7P1 original Send acknowledgement own-baseline 3 positive 13 negative 2 mutants NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/v7p1-durable-ack-own-baseline-20270101-nonrelease]
+    paths: ['application/background.js', 'tests/v7p1-ack-own-baseline/**', '.github/workflows/v7p1-ack-baseline-own-data-source-exact-nonrelease.yml']
+permissions:
+  contents: read
+jobs:
+  exact-acknowledgement-own-data-and-retained-security:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Require exact new source, original eight lane G16 and unmodified assertions, three native oracle SHA pins
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=Get-Content 'tests/v7p1-ack-own-baseline/V7P1_ACK_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $g=Get-Content 'tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $a=Get-Content 'tests/v7p0-own-data-receipt/V7P0_OWN_DATA_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $b=Get-Content 'tests/v7o9f-session-proof/V7O9F_SESSION_PROOF_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($m.newAcknowledgementPositiveCases -ne 3 -or $m.newAcknowledgementNegativeCases -ne 13 -or $m.newAcknowledgementCriticalMutants -ne 2 -or $m.originalG16Population -ne 2592 -or $m.originalAssertionsRemoved -ne 0 -or $m.originalFixturesModified -ne $false -or $m.compilerRelaxation -ne $false -or $m.anySuppression -ne $false -or $m.installedProductionModified -ne $false -or $m.physicalSends -ne 0 -or $m.releaseAuthority -ne $false) { throw 'V7P1_SOURCE_OR_SCOPE_DRIFT' }
+          if ($g.candidateBackgroundSHA256 -ne $m.candidateBackgroundSHA256 -or $a.candidateSourceSHA256 -ne $m.candidateBackgroundSHA256 -or $b.backgroundSHA256 -ne $m.candidateBackgroundSHA256 -or $g.originalAssertionsWaived -ne 0 -or $g.lanes.Count -ne 8) { throw 'G16_ORIGINAL_OR_SOURCE_SHA_DRIFT' }
+          if ((Get-FileHash 'application/background.js' -Algorithm SHA256).Hash -ne $m.candidateBackgroundSHA256) { throw 'REAL_APPLICATION_SOURCE_SHA_DRIFT' }
+          if ((Get-FileHash 'tests/v7p1-ack-own-baseline/V7P1_ACK_BASELINE_3_POSITIVE_13_NEGATIVE_2_MUTANT.cjs' -Algorithm SHA256).Hash -ne $m.newNativeOracleSHA256) { throw 'ACK_ORACLE_SHA_DRIFT' }
+          if ((Get-FileHash 'tests/v7p0-own-data-receipt/V7P0_SOURCE_EXACT_OWN_DATA_3_POSITIVE_7_NEGATIVE_4_MUTANTS.cjs' -Algorithm SHA256).Hash -ne $m.retainedV7P0OracleSHA256) { throw 'V7P0_ORACLE_SHA_DRIFT' }
+          if ((Get-FileHash 'tests/v7o9f-session-proof/V7O9F_EXACT_SEVEN_FIELD_SESSION_PROOF_34_DENIALS_8_MUTANTS.cjs' -Algorithm SHA256).Hash -ne $m.retainedV7O9FOracleSHA256) { throw 'V7O9F_ORACLE_SHA_DRIFT' }
+          foreach ($lane in $g.lanes) {
+            if ((Get-FileHash -LiteralPath $lane.fixture -Algorithm SHA256).Hash -ne $lane.fixtureSHA256) { throw "ORIGINAL_G16_FIXTURE_SHA_CHANGED:$($lane.lane)" }
+            if (([regex]::Matches((Get-Content -LiteralPath $lane.fixture -Raw), 'await test\(')).Count -ne 324) { throw "ORIGINAL_G16_324_CASES_MISSING:$($lane.lane)" }
+          }
+      - name: Original source acknowledgement rejects 13 forged key baselines and kills 2 mutants
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $out=& node 'tests/v7p1-ack-own-baseline/V7P1_ACK_BASELINE_3_POSITIVE_13_NEGATIVE_2_MUTANT.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'V7P1_SOURCE_ACKNOWLEDGEMENT_SAFETY_FAILED' }
+          $r=$out | ConvertFrom-Json
+          $m=Get-Content 'tests/v7p1-ack-own-baseline/V7P1_ACK_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($r.allPassed -ne $true -or $r.positiveNewKeyCases -ne 3 -or $r.rejectedMaliciousBaselineCases -ne 13 -or $r.criticalMutantsExposed -ne 2 -or $r.sourceExecutedGetters -ne 0 -or $r.sourceExecutedCustomIterators -ne 0 -or $r.sourceExecutedCustomIncludes -ne 0 -or $r.originalG16AssertionsWaived -ne 0 -or $r.installedWrites -ne 0 -or $r.physicalSends -ne 0 -or $r.releaseAuthority -ne $false -or $r.sourceSHA256 -ne $m.candidateBackgroundSHA256) { throw 'V7P1_MUTATED_ORACLE_WEAKENED' }
+          Write-Host $out
+      - name: Retain 3+7+4 own-data session receipt and 1+34+8 original session-proof mutants
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=Get-Content 'tests/v7p1-ack-own-baseline/V7P1_ACK_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $a= & node 'tests/v7p0-own-data-receipt/V7P0_SOURCE_EXACT_OWN_DATA_3_POSITIVE_7_NEGATIVE_4_MUTANTS.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'PRIOR_V7P0_SOURCE_GUARD_REGRESSED' }
+          $b= & node 'tests/v7o9f-session-proof/V7O9F_EXACT_SEVEN_FIELD_SESSION_PROOF_34_DENIALS_8_MUTANTS.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'PRIOR_V7O9F_SOURCE_GUARD_REGRESSED' }
+          $a=$a | ConvertFrom-Json
+          $b=$b | ConvertFrom-Json
+          if ($a.allPassed -ne $true -or $a.positivePlainReceipts -ne 3 -or $a.invalidOwnDataReceiptsRejected -ne 7 -or $a.criticalMutantsDetected -ne 4 -or $a.sourceSHA256 -ne $m.candidateBackgroundSHA256 -or $a.physicalSends -ne 0 -or $b.passed -ne $true -or $b.authenticPositive -ne 1 -or $b.negativeRejections -ne 34 -or $b.criticalMutantsDetected -ne 8 -or $b.sourceSHA256 -ne $m.candidateBackgroundSHA256 -or $b.newPhysicalSends -ne 0) { throw 'PREVIOUS_NATIVE_PROOF_REGRESSED' }
+          Write-Host 'Source-exact retained receipt safety 3+7+4 and 1+34+8 all passed'

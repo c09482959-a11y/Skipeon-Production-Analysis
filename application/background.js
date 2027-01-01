@@ -19972,17 +19972,37 @@ async function commitSubmissionAcknowledgment(state, evidence) {
     // an uncertain Send latch or granting speculative queue credit.
     const key = evidence.userTurnKey;
     if (typeof key !== 'string' || !key || key !== key.trim() ||
-        /^fallback-turn-/i.test(key) ||
-        (state.userTurnKeysBefore != null &&
-         !Array.isArray(state.userTurnKeysBefore)) ||
-        (Array.isArray(state.userTurnKeysBefore) &&
-         (new Set(state.userTurnKeysBefore).size !==
-          state.userTurnKeysBefore.length ||
-          !Array.from(state.userTurnKeysBefore).every((oldKey,index)=>
-            Object.hasOwn(Array.isArray(state.userTurnKeysBefore) ? state.userTurnKeysBefore : [],index) &&
-            typeof oldKey==='string' && oldKey && oldKey===oldKey.trim() &&
-            !/^fallback-turn-/i.test(oldKey)) ||
-          state.userTurnKeysBefore.includes(key)))) return false;
+        /^fallback-turn-/i.test(key)) return false;
+    // The durable old-turn baseline is security evidence, not an array
+    // iteration surface. A forged includes()/iterator or getter must not
+    // make an old physical turn appear to be a new accepted Send.
+    try {
+        const baselineSlot = Object.getOwnPropertyDescriptor(
+            state, 'userTurnKeysBefore');
+        if (baselineSlot && !Object.hasOwn(baselineSlot,'value'))
+            return false;
+        const baseline = baselineSlot?.value ?? null;
+        if (baseline !== null) {
+            if (!Array.isArray(baseline)) return false;
+            const size = Object.getOwnPropertyDescriptor(baseline,'length');
+            if (!size || !Object.hasOwn(size,'value') ||
+                !Number.isSafeInteger(size.value) || size.value > 10000)
+                return false;
+            const seen = new Set();
+            for (let index=0;index<size.value;index++) {
+                const slot=Object.getOwnPropertyDescriptor(baseline,index);
+                if (!slot || !Object.hasOwn(slot,'value'))
+                    return false;
+                const oldKey=slot.value;
+                if (typeof oldKey!=='string' || !oldKey ||
+                    oldKey!==oldKey.trim() ||
+                    /^fallback-turn-/i.test(oldKey) ||
+                    seen.has(oldKey) || oldKey===key)
+                    return false;
+                seen.add(oldKey);
+            }
+        }
+    } catch { return false; }
     // Stop and a successor Start can race an already-permitted durable
     // acknowledgement write. A successful persistence result is not proof
     // that the old in-memory controller still owns the occurrence.
