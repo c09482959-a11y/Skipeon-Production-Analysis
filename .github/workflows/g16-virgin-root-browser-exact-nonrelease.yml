@@ -30,15 +30,15 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $source='AA3BF1FEB67F3D65451ACA446F229F757FBFD64294585E92C7552A76D0086CAD'
+          $source='FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE'
           if ((Get-FileHash 'application/background.js').Hash -ne $source) { throw 'EXACT_APPLICATION_SOURCE_MISMATCH' }
           $m=Get-Content 'application/SHA256.json' -Raw | ConvertFrom-Json
           if ($m.applicationBackgroundSHA256 -ne $source -or $m.files.'background.js' -ne $source -or @($m.files.PSObject.Properties).Count -ne 14) { throw 'EXACT_APPLICATION_INVENTORY_MISMATCH' }
           foreach ($entry in @(
             @('tests/application-hosted.mjs','1643E0A6B6136F1F3586B3F0BAA947D74732A543F31C8BAB5760DE8660721AF8'),
             @('tests/stop-hosted.mjs','021DDB5693C204091502280238688470DA75BB270CD6234A77FE640F87F93982'),
-            @('tests/application-hosted-g16-virgin-exact.mjs','974C717BE8E3F4869EF1F24341F4AEFFC6A2DEECE5400C82B15EE2093E2C4EE7'),
-            @('tests/stop-hosted-g16-virgin-exact.mjs','8DCDCE2CF8B089937EE27529028B6DBCB33F88D6281184C13100B98B8DB12679')
+            @('tests/application-hosted-g16-virgin-exact.mjs','F8B7A34F57C4D11B890C62B0E89537DDF3A8933242DADF5F30EAF975B6947F58'),
+            @('tests/stop-hosted-g16-virgin-exact.mjs','5D525354BCE1FF7A9F349E7B25CCAD38EEC8CBE03E26FB1603C47126F0AF29C3')
           )) {
             if ((Get-FileHash -LiteralPath $entry[0]).Hash -ne $entry[1]) { throw "EXACT_TEST_FILE_MISMATCH:$($entry[0])" }
           }

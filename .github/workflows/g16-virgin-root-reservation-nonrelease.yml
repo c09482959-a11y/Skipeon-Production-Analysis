@@ -26,10 +26,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          if ((Get-FileHash 'application/background.js').Hash -ne 'AA3BF1FEB67F3D65451ACA446F229F757FBFD64294585E92C7552A76D0086CAD') { throw 'SOURCE_SHA_DRIFT' }
+          if ((Get-FileHash 'application/background.js').Hash -ne 'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE') { throw 'SOURCE_SHA_DRIFT' }
           if ((Get-FileHash 'tests/g16-virgin-root/virgin-create-oracle.cjs').Hash -ne '402B09A8E5F0C79BDBF2985B4BC92D197521E437C7AAE74881EA30AA4CBCC9B3') { throw 'ORACLE_SHA_DRIFT' }
           $m = Get-Content 'tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
-          if ($m.candidateBackgroundSHA256 -ne 'AA3BF1FEB67F3D65451ACA446F229F757FBFD64294585E92C7552A76D0086CAD' -or $m.lanes.Count -ne 8 -or $m.originalAssertionsWaived -ne 0) { throw 'G16_ORIGINAL_SCOPE_DRIFT' }
+          if ($m.candidateBackgroundSHA256 -ne 'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE' -or $m.lanes.Count -ne 8 -or $m.originalAssertionsWaived -ne 0) { throw 'G16_ORIGINAL_SCOPE_DRIFT' }
           foreach ($lane in $m.lanes) {
             if ((Get-FileHash -LiteralPath $lane.fixture).Hash -ne $lane.fixtureSHA256) { throw 'FROZEN_FIXTURE_DRIFT' }
           }
@@ -40,7 +40,7 @@ jobs:
           $out = & node tests/g16-virgin-root/virgin-create-oracle.cjs application/background.js
           if ($LASTEXITCODE -ne 0) { throw 'TARGETED_SOURCE_ORACLE_FAILED' }
           $r = $out | ConvertFrom-Json
-          if ($r.passed -ne 31 -or $r.total -ne 31 -or $r.releaseAuthority -ne $false -or $r.sourceSHA256 -ne 'AA3BF1FEB67F3D65451ACA446F229F757FBFD64294585E92C7552A76D0086CAD') { throw 'TARGETED_SOURCE_PROOF_INCOMPLETE' }
+          if ($r.passed -ne 31 -or $r.total -ne 31 -or $r.releaseAuthority -ne $false -or $r.sourceSHA256 -ne 'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE') { throw 'TARGETED_SOURCE_PROOF_INCOMPLETE' }
           Write-Host 'G16 untouched-root synthetic 31/31 PASS, release authority false'
       - name: Verify cross-worker and crash-restart oracle identity
         shell: pwsh
@@ -48,7 +48,7 @@ jobs:
           $ErrorActionPreference='Stop'
           $expected='915F82EDE2D59C3C27439F272DE68047941F0D88B359361D9E7160FCD6A131EB'
           if ((Get-FileHash 'tests/g16-virgin-root/competing-worker-oracle.cjs').Hash -ne $expected) { throw 'CROSS_WORKER_ORACLE_SHA_DRIFT' }
-          if ((Get-FileHash 'application/background.js').Hash -ne 'AA3BF1FEB67F3D65451ACA446F229F757FBFD64294585E92C7552A76D0086CAD') { throw 'SOURCE_SHA_DRIFT' }
+          if ((Get-FileHash 'application/background.js').Hash -ne 'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE') { throw 'SOURCE_SHA_DRIFT' }
       - name: Execute real-resolver synthetic worker contention and crash boundaries
         shell: pwsh
         run: |
@@ -57,7 +57,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CROSS_WORKER_SOURCE_ORACLE_FAILED' }
           $r=$out | ConvertFrom-Json
           if ($r.passed -ne 9 -or $r.total -ne 9 -or $r.releaseAuthority -ne $false -or
-              $r.testedSourceSHA256 -ne 'AA3BF1FEB67F3D65451ACA446F229F757FBFD64294585E92C7552A76D0086CAD') {
+              $r.testedSourceSHA256 -ne 'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE') {
             throw 'CROSS_WORKER_SOURCE_PROOF_INCOMPLETE'
           }
           foreach ($row in $r.rows) {
@@ -70,7 +70,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          if ((Get-FileHash 'application/background.js').Hash -ne 'AA3BF1FEB67F3D65451ACA446F229F757FBFD64294585E92C7552A76D0086CAD') { throw 'PERSIST_SOURCE_SHA_DRIFT' }
+          if ((Get-FileHash 'application/background.js').Hash -ne 'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE') { throw 'PERSIST_SOURCE_SHA_DRIFT' }
           if ((Get-FileHash 'tests/g16-virgin-root/persist-first-admission-oracle.cjs').Hash -ne '9F6A7A2534FA9DF2BD991C9268E6D7560FAD37970FA4813D0A84F924295B5C97') { throw 'PERSIST_ORACLE_SHA_DRIFT' }
       - name: Qualify exact persistence writer against restart, Stop, provenance and concurrency
         shell: pwsh
@@ -80,7 +80,28 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'SOURCE_PERSIST_RESTART_ORACLE_FAILED' }
           $r=$out | ConvertFrom-Json
           if ($r.passed -ne 21 -or $r.total -ne 21 -or $r.releaseAuthority -ne $false -or
-              $r.sourceSHA256 -ne 'AA3BF1FEB67F3D65451ACA446F229F757FBFD64294585E92C7552A76D0086CAD') {
+              $r.sourceSHA256 -ne 'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE') {
             throw 'SOURCE_PERSIST_RESTART_ORACLE_INCOMPLETE'
           }
           Write-Host 'G16 exact canonical writer restart and no-replay 21/21 PASS, release authority false'
+      - name: Verify source-exact receipted worker restart integrated oracle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((Get-FileHash 'application/background.js').Hash -ne 'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE') { throw 'RECEIPTED_RESTART_SOURCE_SHA_DRIFT' }
+          if ((Get-FileHash 'tests/g16-virgin-root/integrated-resolver-persist-restart-negative-oracle.cjs').Hash -ne '3FDAC48CF7B6ECE418B4915644DB2C0D28FA1AF6E7B700E8E734097CECFB5F8B') { throw 'RECEIPTED_RESTART_ORACLE_SHA_DRIFT' }
+      - name: Exact resolver and persistence integrated crash restart, Stop and nonce mutation cases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $out=& node tests/g16-virgin-root/integrated-resolver-persist-restart-negative-oracle.cjs application/background.js
+          if ($LASTEXITCODE -ne 0) { throw 'RECEIPTED_RESTART_INTEGRATION_FAILED' }
+          $r=$out | ConvertFrom-Json
+          if ($r.passed -ne 12 -or $r.total -ne 12 -or $r.releaseAuthority -ne $false -or
+              $r.sourceSHA256 -ne 'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE') {
+            throw 'RECEIPTED_RESTART_INTEGRATION_NOT_QUALIFIED'
+          }
+          foreach ($item in $r.rows) {
+            if ($item.pass -ne $true -or $item.physicalCreates -gt 1) { throw 'RECEIPTED_RESTART_DOUBLE_CREATE_OR_HOLD_DEFECT' }
+          }
+          Write-Host 'G16 source-exact integrated restart 12/12 PASS and no duplicate Create, release authority false'

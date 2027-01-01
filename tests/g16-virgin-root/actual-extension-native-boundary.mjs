@@ -7,7 +7,7 @@ import puppeteer from 'puppeteer-core';
 const application=resolve('application');
 const sha=createHash('sha256').update(readFileSync(resolve(application,'background.js')))
  .digest('hex').toUpperCase();
-assert.equal(sha,'AA3BF1FEB67F3D65451ACA446F229F757FBFD64294585E92C7552A76D0086CAD');
+assert.equal(sha,'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE');
 assert.ok(process.env.CHROME_BIN,'Pinned Chrome for Testing binary absent');
 let browser;
 try {

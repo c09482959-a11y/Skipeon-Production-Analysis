@@ -7,7 +7,7 @@ import puppeteer from 'puppeteer-core';
 const application=resolve('application');
 const source=readFileSync(resolve(application,'background.js'));
 const actualSha=createHash('sha256').update(source).digest('hex').toUpperCase();
-const expectedSha='AA3BF1FEB67F3D65451ACA446F229F757FBFD64294585E92C7552A76D0086CAD';
+const expectedSha='FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE';
 assert.equal(actualSha,expectedSha);
 const inventory=JSON.parse(readFileSync(resolve(application,'SHA256.json'),'utf8'));
 assert.equal(inventory.applicationBackgroundSHA256,actualSha);

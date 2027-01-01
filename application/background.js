@@ -2076,7 +2076,7 @@ function recordDevelopmentTurnEvent(candidate, code, disposition, metrics = null
     return true;
 }
 
-/** @param {{schema:string,expectedOwnerFingerprint:string} | null} firstTabAdmission */
+/** @param {{schema:string,expectedOwnerFingerprint:string,receiptNonce?:string,createdTabId?:number,windowId?:number} | null} firstTabAdmission */
 async function persistState(state, running = true, queueAdvanceRequiresStopProof = false, firstTabAdmission = null) {
     // Capture the complete requested owner at API entry, before waiting
     // for the exclusive cross-context lock or any asynchronous storage I/O.
@@ -2738,9 +2738,75 @@ async function persistState(state, running = true, queueAdvanceRequiresStopProof
                     savedFingerprint);
             })()
         );
+        // A receipt may survive a service-worker restart after Chrome Create
+        // while the final binding remains uncommitted. Exact persisted owner
+        // and exact physical session receipt grant a SINGLE binding, never
+        // another Create. This is independently checked in the storage lock.
+        const pendingUnboundBinding=/** @type {Record<string, unknown> | null} */ (savedOwner?.tabRecreationPending ?? null);
+        let receiptedBindingAdmitted=false;
+        if (effectiveRunning && !lastStateFingerprint && savedFingerprint &&
+            firstTabAdmission?.schema==='SKIPEON_RECEIPTED_TAB_BINDING_V1' &&
+            typeof firstTabAdmission.expectedOwnerFingerprint==='string' &&
+            sameDurableSerializedOwners(savedFingerprint,
+                firstTabAdmission.expectedOwnerFingerprint) &&
+            savedOwner?.status==='RUNNING' &&
+            typeof savedOwner.runEpoch==='string' && !!savedOwner.runEpoch &&
+            savedOwner.runEpoch===state.runEpoch &&
+            typeof savedOwner.tabId==='number' &&
+            Number.isSafeInteger(savedOwner.tabId) && savedOwner.tabId>0 &&
+            state.targetUrl===savedOwner.targetUrl &&
+            state.phase===savedOwner.phase &&
+            state.sendAttempt===savedOwner.sendAttempt &&
+            pendingUnboundBinding &&
+            typeof pendingUnboundBinding==='object' &&
+            !Array.isArray(pendingUnboundBinding) &&
+            pendingUnboundBinding.runEpoch===savedOwner.runEpoch &&
+            pendingUnboundBinding.originalTabId===savedOwner.tabId &&
+            pendingUnboundBinding.targetUrl===savedOwner.targetUrl &&
+            typeof pendingUnboundBinding.preparedAt==='number' && Number.isSafeInteger(pendingUnboundBinding.preparedAt) &&
+            pendingUnboundBinding.preparedAt>0 &&
+            typeof pendingUnboundBinding.receiptNonce==='string' &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+                .test(pendingUnboundBinding.receiptNonce) &&
+            pendingUnboundBinding.receiptNonce===firstTabAdmission.receiptNonce &&
+            state.tabRecreationPending===null &&
+            state.recoveryReason===
+                'Automatically recreated the original ChatGPT target tab.' &&
+            typeof state.tabId==='number' &&
+            Number.isSafeInteger(state.tabId) && state.tabId>0 &&
+            state.tabId!==savedOwner.tabId &&
+            state.tabId===firstTabAdmission.createdTabId &&
+            typeof firstTabAdmission.windowId==='number' && Number.isSafeInteger(firstTabAdmission.windowId) &&
+            firstTabAdmission.windowId>=0 &&
+            (() => {
+                const predecessor={...state,tabId:savedOwner.tabId,
+                    tabRecreationPending:savedOwner.tabRecreationPending};
+                if(Object.hasOwn(savedOwner,'recoveryReason'))
+                    predecessor.recoveryReason=savedOwner.recoveryReason;
+                else Reflect.deleteProperty(predecessor,'recoveryReason');
+                return sameDurableSerializedOwners(
+                    durableStateFingerprint(predecessor,effectiveRunning),
+                    savedFingerprint);
+            })()) {
+            try {
+                const receiptKey='skipeon-tab-recreation-physical-receipt-v1';
+                const proof=/** @type {Record<string, unknown> | null} */ ((await chrome.storage.session.get(receiptKey))[receiptKey] ?? null);
+                receiptedBindingAdmitted=Boolean(proof &&
+                    typeof proof==='object' && !Array.isArray(proof) &&
+                    proof.runEpoch===pendingUnboundBinding.runEpoch &&
+                    proof.reservationNonce===pendingUnboundBinding.receiptNonce &&
+                    proof.originalTabId===pendingUnboundBinding.originalTabId &&
+                    proof.targetUrl===pendingUnboundBinding.targetUrl &&
+                    proof.preparedAt===pendingUnboundBinding.preparedAt &&
+                    proof.createdTabId===state.tabId &&
+                    proof.windowId===firstTabAdmission.windowId);
+            } catch {
+                receiptedBindingAdmitted=false;
+            }
+        }
         if (effectiveRunning && !lastStateFingerprint && savedFingerprint &&
             !sameDurableSerializedOwners(savedFingerprint, fingerprint) &&
-            !firstTabReservationAdmitted) {
+            !firstTabReservationAdmitted && !receiptedBindingAdmitted) {
             lastPersistenceGate = 'UNBOUND_SAME_EPOCH_OWNER';
             state.status = 'STOPPED';
             state.phase = 'STOPPED';
@@ -9433,7 +9499,12 @@ async function resolveTargetTab(state) {
                     'Automatically recreated the original ChatGPT target tab.'
             };
             if (!stillExactReservationOwner()) return null;
-            if (!await persistState(next, true) ||
+            if (!await persistState(next, true, false, {
+                schema:'SKIPEON_RECEIPTED_TAB_BINDING_V1',
+                expectedOwnerFingerprint:durableStateFingerprint(current,true),
+                receiptNonce:proof.reservationNonce,
+                createdTabId:physical.id,windowId:physical.windowId
+            }) ||
                 next.status !== 'RUNNING' ||
                 !stillExactReservationOwner()) return null;
             // Never activate a receipted physical tab using stale canonical
