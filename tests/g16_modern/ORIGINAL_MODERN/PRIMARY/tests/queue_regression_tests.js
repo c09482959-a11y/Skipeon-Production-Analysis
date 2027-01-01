@@ -10902,6 +10902,13 @@ async function test(name, callback) {
         let created=0,reads=0;
         const old='https://chatgpt.com/c/old';
         const ctx=makeContext({
+            // In this case use the real rollover owner's exact-name,
+            // exclusive browser Web Lock; no bypass or unlocked fallback.
+            navigator:{locks:{request:async(name,options,callback)=>{
+                assert.equal(name,'skipeon-tab-recovery-v1');
+                assert.equal(options?.mode,'exclusive');
+                return callback({name,mode:'exclusive'});
+            }}},
             persistState:async()=>true,notifyPopup:()=>{},sleep:async()=>{},
             inspectConversation:async()=>{
                 reads++;return {

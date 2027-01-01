@@ -11,7 +11,7 @@
       "lane": "LEGACY_ORIGINAL",
       "fixture": "tests/g16/ORIGINAL/queue_regression_tests.js",
       "sourceParent": "tests/g16",
-      "fixtureSHA256": "98ECDF529F6E45D29E17A9DEE40EA2694589D6F156DA494E0BC7C95260B05299",
+      "fixtureSHA256": "B6B9CF9B9E53216C01CCE57E6FDEC75A915F5D0E88B81DD93086CB5CE529D7EE",
       "historicalPassed": 257,
       "historicalFailedUnwaived": 67
     },
@@ -19,7 +19,7 @@
       "lane": "LEGACY_ADAPTED",
       "fixture": "tests/g16/ADAPTED/queue_regression_tests.js",
       "sourceParent": "tests/g16",
-      "fixtureSHA256": "26B0D6B7D343E8BC08E9EA9C76D9F1FC27E33DEF3A7F1F3C1EE2BCE09E47A907",
+      "fixtureSHA256": "7D0BFF5076879BEF74BDB513F4D46D7409DD8EB83596F71054F337C8870D6B41",
       "historicalPassed": 257,
       "historicalFailedUnwaived": 67
     },
@@ -27,7 +27,7 @@
       "lane": "ADAPTED_PRIMARY",
       "fixture": "tests/g16_modern/ADAPTED/PRIMARY/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ADAPTED/PRIMARY",
-      "fixtureSHA256": "274CF9C7A062EC15E838344E856AAE604D7013D29BE61EDBA06A06AC14B565C7",
+      "fixtureSHA256": "480FDBCC03F2529BF2EC7516403C0FE2BBE9297BAB1A9EF4F97BE2EE52395A86",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -35,7 +35,7 @@
       "lane": "ADAPTED_IDENTICAL",
       "fixture": "tests/g16_modern/ADAPTED/IDENTICAL/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ADAPTED/IDENTICAL",
-      "fixtureSHA256": "274CF9C7A062EC15E838344E856AAE604D7013D29BE61EDBA06A06AC14B565C7",
+      "fixtureSHA256": "480FDBCC03F2529BF2EC7516403C0FE2BBE9297BAB1A9EF4F97BE2EE52395A86",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -43,7 +43,7 @@
       "lane": "ORIGINAL_MODERN_PRIMARY",
       "fixture": "tests/g16_modern/ORIGINAL_MODERN/PRIMARY/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ORIGINAL_MODERN/PRIMARY",
-      "fixtureSHA256": "83C9D5C2137D9DCC14E1FF8F2F8E419E47FF8192FD8146028E800A65B0B9EC34",
+      "fixtureSHA256": "5398FFCFED363F517C5E0E93BE3683742556EFA740FC23837B7E18D7D3F8CA9E",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -51,7 +51,7 @@
       "lane": "ORIGINAL_MODERN_IDENTICAL",
       "fixture": "tests/g16_modern/ORIGINAL_MODERN/IDENTICAL/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ORIGINAL_MODERN/IDENTICAL",
-      "fixtureSHA256": "83C9D5C2137D9DCC14E1FF8F2F8E419E47FF8192FD8146028E800A65B0B9EC34",
+      "fixtureSHA256": "5398FFCFED363F517C5E0E93BE3683742556EFA740FC23837B7E18D7D3F8CA9E",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -59,7 +59,7 @@
       "lane": "FROZEN_PRIMARY",
       "fixture": "tests/g16_modern/FROZEN/PRIMARY/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/FROZEN/PRIMARY",
-      "fixtureSHA256": "C65A46B7ACA8155E468D781F316F82C56753EA48F226B5B143562DC6D6117F74",
+      "fixtureSHA256": "E529FE3D3FCFA558E0CACAAD95768B7323C6323DB9C67049420572B2A8E627D7",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -67,7 +67,7 @@
       "lane": "FROZEN_IDENTICAL",
       "fixture": "tests/g16_modern/FROZEN/IDENTICAL/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/FROZEN/IDENTICAL",
-      "fixtureSHA256": "C65A46B7ACA8155E468D781F316F82C56753EA48F226B5B143562DC6D6117F74",
+      "fixtureSHA256": "E529FE3D3FCFA558E0CACAAD95768B7323C6323DB9C67049420572B2A8E627D7",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     }
@@ -123,6 +123,18 @@
     "exactSourceNewNativeTests": "FOUR_POSITIVE_EIGHTEEN_NEGATIVE_FOUR_CRITICAL_MUTANTS",
     "fullG16": "HOSTED_PENDING",
     "originalAssertionsWaived": 0,
+    "releaseAuthority": false
+  },
+  "V7O9dCase315ExclusiveWebLock": {
+    "title": "Changing error rollover rejects changed chat and cannot authorize a new tab",
+    "ordinal": 315,
+    "originalTestCasePopulation": 2592,
+    "eightOriginalCasesFixed": 8,
+    "originalAssertionWaivers": 0,
+    "newChecks": "EXACT_TAB_RECOVERY_WEB_LOCK_NAME_AND_EXCLUSIVE_MODE",
+    "sharedDefaultLockHarnessUnmodified": true,
+    "applicationSourceModified": false,
+    "fullG16Hosted": "PENDING",
     "releaseAuthority": false
   }
 }
