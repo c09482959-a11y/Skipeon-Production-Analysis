@@ -2076,7 +2076,8 @@ function recordDevelopmentTurnEvent(candidate, code, disposition, metrics = null
     return true;
 }
 
-async function persistState(state, running = true, queueAdvanceRequiresStopProof = false) {
+/** @param {{schema:string,expectedOwnerFingerprint:string} | null} firstTabAdmission */
+async function persistState(state, running = true, queueAdvanceRequiresStopProof = false, firstTabAdmission = null) {
     // Capture the complete requested owner at API entry, before waiting
     // for the exclusive cross-context lock or any asynchronous storage I/O.
     // No awaited writer may rebase itself onto a changed local Stop/run/
@@ -2692,11 +2693,54 @@ async function persistState(state, running = true, queueAdvanceRequiresStopProof
                 return false;
             }
         }
-        // A restarted/unbound context has no independently established
-        // predecessor. An exclusive lock alone does not grant it authority
-        // to replace an existing different same-epoch canonical state.
+        // A restarted/unbound context cannot rebase arbitrary future owner
+        // state onto a matching epoch. There is exactly one narrowly scoped
+        // exception: the first physical-tab reservation is constructed from
+        // and binds the FULL exact durable predecessor. It may add ONLY the
+        // tabRecreationPending own field, never delete source/Send/Stop data.
+        // The comparison is made *inside* the canonical storage Web Lock;
+        // a competing writer, Stop, or newer receipt invalidates it.
+        const pendingFirstTab=state && state.tabRecreationPending;
+        const firstTabReservationAdmitted=Boolean(
+            effectiveRunning && !lastStateFingerprint && savedFingerprint &&
+            firstTabAdmission?.schema==='SKIPEON_FIRST_VIRGIN_TAB_RESERVATION_V1' &&
+            typeof firstTabAdmission.expectedOwnerFingerprint==='string' &&
+            sameDurableSerializedOwners(savedFingerprint,
+                firstTabAdmission.expectedOwnerFingerprint) &&
+            savedOwner && savedOwner.status==='RUNNING' &&
+            savedOwner.phase==='READY' &&
+            savedOwner.sendAttempt===0 &&
+            typeof savedOwner.runEpoch==='string' && !!savedOwner.runEpoch &&
+            savedOwner.runEpoch===state.runEpoch &&
+            typeof savedOwner.tabId==='number' &&
+            Number.isSafeInteger(savedOwner.tabId) && savedOwner.tabId>0 &&
+            savedOwner.tabId===state.tabId &&
+            savedOwner.targetUrl==='https://chatgpt.com/' &&
+            state.targetUrl===savedOwner.targetUrl &&
+            savedOwner.tabRecreationPending==null &&
+            Array.isArray(savedOwner.queue) && savedOwner.queue.length>0 &&
+            pendingFirstTab && typeof pendingFirstTab==='object' &&
+            pendingFirstTab.runEpoch===savedOwner.runEpoch &&
+            pendingFirstTab.originalTabId===savedOwner.tabId &&
+            pendingFirstTab.targetUrl===savedOwner.targetUrl &&
+            Number.isSafeInteger(pendingFirstTab.preparedAt) &&
+            pendingFirstTab.preparedAt>0 &&
+            typeof pendingFirstTab.receiptNonce==='string' &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+                .test(pendingFirstTab.receiptNonce) &&
+            (() => {
+                const predecessor={...state};
+                if(Object.hasOwn(savedOwner,'tabRecreationPending'))
+                    predecessor.tabRecreationPending=savedOwner.tabRecreationPending;
+                else Reflect.deleteProperty(predecessor,'tabRecreationPending');
+                return sameDurableSerializedOwners(
+                    durableStateFingerprint(predecessor,effectiveRunning),
+                    savedFingerprint);
+            })()
+        );
         if (effectiveRunning && !lastStateFingerprint && savedFingerprint &&
-            !sameDurableSerializedOwners(savedFingerprint, fingerprint)) {
+            !sameDurableSerializedOwners(savedFingerprint, fingerprint) &&
+            !firstTabReservationAdmitted) {
             lastPersistenceGate = 'UNBOUND_SAME_EPOCH_OWNER';
             state.status = 'STOPPED';
             state.phase = 'STOPPED';
@@ -9509,9 +9553,13 @@ async function resolveTargetTab(state) {
         // Commit the one-time irreversible Create reservation first. A
         // crash, timeout, refused write or unknown Chrome response must not
         // initiate a second Create on the next invocation.
+        const expectedUnboundOwner=durableStateFingerprint(state,true);
         const staged={...state,tabRecreationPending:intent};
         if (!stillInvocationOwner() ||
-            !await persistState(staged,true) ||
+            !await persistState(staged,true,false,{
+                schema:'SKIPEON_FIRST_VIRGIN_TAB_RESERVATION_V1',
+                expectedOwnerFingerprint:expectedUnboundOwner
+            }) ||
             !stillInvocationOwner() ||
             !await exactReadyPostwriteOwner(staged,stillInvocationOwner))
             return null;
