@@ -25,3 +25,4 @@ tests/v7o9d-exact-lock/** -text
 tests/v7o9e-receipted-redirect/** -text
 tests/v7o9f-session-proof/** -text
 tests/v7p0-own-data-receipt/** -text
+tests/v7p1-ack-own-baseline/** -text

@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const bytes=fs.readFileSync(path.join(__dirname,'..','..','application','background.js'));
-const sourceSHA='F4354B2F98E7100292F52F7DD6DA692EDC37A4586AA16EB9BC1F9F8AD499CD00';
+const sourceSHA='6F0A0EE8DB940A8011F8ADD8ED256B46F33BC4DAD4A79C35BED7DC0104F877F9';
 assert.equal(crypto.createHash('sha256').update(bytes).digest('hex').toUpperCase(),sourceSHA);
 const source=bytes.toString('utf8').replace(/\r\n/g,'\n');
 const first='async function completeConversationLengthRollover(state) {';
