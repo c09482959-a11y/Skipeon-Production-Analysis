@@ -11,7 +11,7 @@
       "lane": "LEGACY_ORIGINAL",
       "fixture": "tests/g16/ORIGINAL/queue_regression_tests.js",
       "sourceParent": "tests/g16",
-      "fixtureSHA256": "373608CFCF7087CB5C3EA290CE1BCA89D3C2BF8F7CD1C49549BBA500887ED741",
+      "fixtureSHA256": "98ECDF529F6E45D29E17A9DEE40EA2694589D6F156DA494E0BC7C95260B05299",
       "historicalPassed": 257,
       "historicalFailedUnwaived": 67
     },
@@ -19,7 +19,7 @@
       "lane": "LEGACY_ADAPTED",
       "fixture": "tests/g16/ADAPTED/queue_regression_tests.js",
       "sourceParent": "tests/g16",
-      "fixtureSHA256": "2EB3E118D3ACADB9BF22447F2441FC884D012324AC819278C87412305D4013E0",
+      "fixtureSHA256": "26B0D6B7D343E8BC08E9EA9C76D9F1FC27E33DEF3A7F1F3C1EE2BCE09E47A907",
       "historicalPassed": 257,
       "historicalFailedUnwaived": 67
     },
@@ -27,7 +27,7 @@
       "lane": "ADAPTED_PRIMARY",
       "fixture": "tests/g16_modern/ADAPTED/PRIMARY/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ADAPTED/PRIMARY",
-      "fixtureSHA256": "7DB8838D013F91DB88CE67BC662F14997B3E949AB8FDC0E361C4211B2955873B",
+      "fixtureSHA256": "274CF9C7A062EC15E838344E856AAE604D7013D29BE61EDBA06A06AC14B565C7",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -35,7 +35,7 @@
       "lane": "ADAPTED_IDENTICAL",
       "fixture": "tests/g16_modern/ADAPTED/IDENTICAL/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ADAPTED/IDENTICAL",
-      "fixtureSHA256": "7DB8838D013F91DB88CE67BC662F14997B3E949AB8FDC0E361C4211B2955873B",
+      "fixtureSHA256": "274CF9C7A062EC15E838344E856AAE604D7013D29BE61EDBA06A06AC14B565C7",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -43,7 +43,7 @@
       "lane": "ORIGINAL_MODERN_PRIMARY",
       "fixture": "tests/g16_modern/ORIGINAL_MODERN/PRIMARY/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ORIGINAL_MODERN/PRIMARY",
-      "fixtureSHA256": "89FF7F58A1521E43F4015126DCF0BC0B6F83B6DA7DF52E08721EED1CBCD7B43E",
+      "fixtureSHA256": "83C9D5C2137D9DCC14E1FF8F2F8E419E47FF8192FD8146028E800A65B0B9EC34",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -51,7 +51,7 @@
       "lane": "ORIGINAL_MODERN_IDENTICAL",
       "fixture": "tests/g16_modern/ORIGINAL_MODERN/IDENTICAL/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ORIGINAL_MODERN/IDENTICAL",
-      "fixtureSHA256": "89FF7F58A1521E43F4015126DCF0BC0B6F83B6DA7DF52E08721EED1CBCD7B43E",
+      "fixtureSHA256": "83C9D5C2137D9DCC14E1FF8F2F8E419E47FF8192FD8146028E800A65B0B9EC34",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -59,7 +59,7 @@
       "lane": "FROZEN_PRIMARY",
       "fixture": "tests/g16_modern/FROZEN/PRIMARY/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/FROZEN/PRIMARY",
-      "fixtureSHA256": "8D3DAE58BB45106775C189D5A33AB5F3C56E1806CDB801A0AB8FE3287E18035F",
+      "fixtureSHA256": "C65A46B7ACA8155E468D781F316F82C56753EA48F226B5B143562DC6D6117F74",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -67,7 +67,7 @@
       "lane": "FROZEN_IDENTICAL",
       "fixture": "tests/g16_modern/FROZEN/IDENTICAL/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/FROZEN/IDENTICAL",
-      "fixtureSHA256": "8D3DAE58BB45106775C189D5A33AB5F3C56E1806CDB801A0AB8FE3287E18035F",
+      "fixtureSHA256": "C65A46B7ACA8155E468D781F316F82C56753EA48F226B5B143562DC6D6117F74",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     }
@@ -113,6 +113,16 @@
     "originalAssertionsWaived": 0,
     "sourceChanged": false,
     "fullG16Hosted": "PENDING",
+    "releaseAuthority": false
+  },
+  "V7O9cInventoryOwnerMatchedCase323": {
+    "originalCase": "Anonymous root URL cannot rebind a lost tab to an unrelated chat",
+    "originalCaseOrdinal": 323,
+    "targetedOriginalEightOfEight": true,
+    "sourceChanged": false,
+    "exactSourceNewNativeTests": "FOUR_POSITIVE_EIGHTEEN_NEGATIVE_FOUR_CRITICAL_MUTANTS",
+    "fullG16": "HOSTED_PENDING",
+    "originalAssertionsWaived": 0,
     "releaseAuthority": false
   }
 }
