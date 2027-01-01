@@ -2,8 +2,8 @@
   "schema": "QA1456-browser-raw-SHA256-vs-QA132-JSON-SHA256-boundary-remediation-v17",
   "actualApplicationBackgroundSHA256": "369C855A992ED18564DCAD6821672AF37A643385A4F3D1E3EDAB1B30BE50236B",
   "exactFixtureSHA256": {
-    "ORIGINAL": "D490113A0BEF31A8D1BFAEE787A6650D9F11AA4FDFCA9EA19E52DDC1BCDF281D",
-    "ADAPTED": "9372478DC7999E7C6FB0A4E89CE1A02F49DF8EEE1E4EA99E9C99B7AD449A995C"
+    "ORIGINAL": "362B3DFC79283051ABF7A5D01856E78782DEC6CE7A364F676A2EF8FA1199FAAE",
+    "ADAPTED": "D6DB7058053BC295EFF19C5AB296BDF29B2D1EE0D4656B2BAA39A841DE803A7A"
   },
   "casePopulationPerSuite": 324,
   "casePopulation": 648,
@@ -100,5 +100,17 @@
     "lanes": 8,
     "originalFixtureAssertionsModified": false
   },
-  "latestExactSourceHostedStatus": "NOT_PROVEN_NO_RELEASE"
+  "latestExactSourceHostedStatus": "NOT_PROVEN_NO_RELEASE",
+  "nonreleaseSourceBoundFixtureWave": {
+    "wave": "V7O1-G16-257-fixture-source-parity",
+    "parentPublicCommit": "fbe5080cfb2678c3340101764fd5ed7440ce7f13",
+    "currentApplicationSHA256": "369C855A992ED18564DCAD6821672AF37A643385A4F3D1E3EDAB1B30BE50236B",
+    "originalNamedTestsEachLane": 324,
+    "expectedLocalIndependentPassingEachLane": 257,
+    "expectedLocalIndependentFailingEachLane": 67,
+    "originalBehaviorAssertionsWaived": 0,
+    "engineeringSourceCodeChanged": false,
+    "installedProductionTouched": false,
+    "releaseAuthority": false
+  }
 }

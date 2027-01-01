@@ -139,6 +139,9 @@ function makeContext(extra = {}) {
             }
         };
     }
+    // Native exact-current-source comparator; no mocked owner acceptance.
+    vm.runInContext(between('function sameDurableSerializedOwners(', '\n}\n')+'\n}',context);
+    vm.runInContext(source.slice(source.indexOf('async function exactReadyPostwriteOwner('), source.indexOf('\n}\n',source.indexOf('async function exactReadyPostwriteOwner('))+3), context);
     vm.runInContext(between('async function withPageReadDeadline(', 'async function lightweightTabReadiness('), context);
     // Keep current pure Send-evidence helpers in the legacy VM fixture.
     vm.runInContext(
@@ -605,7 +608,7 @@ async function test(name, callback) {
     });
 
     await test('Idle prior response without buttons eventually allows next submission', async () => {
-        let clock = 1000;
+        let clock = 1000,localControl=null;
         class FakeDate extends Date {static now(){return clock;}}
         const context=makeContext({
             Date:FakeDate,isRunning:true,
@@ -616,12 +619,19 @@ async function test(name, callback) {
                 latestAssistantPostResponseAction:false,
                 latestAssistantSignature:'done',href:'https://chatgpt.com/c/a'
             }),
-            persistState:async () => true,
+            persistState:async next=>{localControl.automationState=JSON.parse(JSON.stringify(next));return true;},
+            chrome:{storage:{
+               local:{get:async()=>JSON.parse(JSON.stringify(localControl))},
+               session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             clearRecovery:()=>{},
             sleep:async ms => {clock+=ms;}
         });
         evaluate(context, waitSafe);
-        const state={status:'RUNNING',tabId:33,queue:['last']};
+        const state={status:'RUNNING',phase:'READY',runEpoch:'owner',tabId:33,targetUrl:'https://chatgpt.com/c/a',queue:['last'],sendAttempt:0,currentMessage:null};
+        localControl={automationState:JSON.parse(JSON.stringify(state)),
+            automationRunEpoch:state.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         const window=await context.waitForSafeSubmissionWindow(state);
         assert.equal(window.kind,'ASSISTANT');
         assert.ok(clock >= 61000);
@@ -766,6 +776,7 @@ async function test(name, callback) {
 
     await test('Durable pre-click write occurs before any injected send attempt', async () => {
         const timeline=[];
+        let durableCurrent=null;
         const context=makeContext({
             isRunning:true, normalizeText,
             resolveTargetTab:async()=>({id:33}),
@@ -788,8 +799,17 @@ async function test(name, callback) {
             },
             persistState:async state=>{
                 timeline.push(['persist',state.submissionClickLatchedAt]);
+                durableCurrent=structuredClone(state);
                 return true;
             },
+            chrome:{storage:{
+                local:{get:async()=>({
+                    isRunning:true,automationUserStop:false,automationRunEpoch:'owner',
+                    automationState:structuredClone(durableCurrent),
+                    skipeonStopPriorityIntentV1:null
+                })},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             clearRecovery:()=>{},
             notifyPopup:()=>{},
             enterRecovery:async()=>{throw Error('Unexpected recovery');},
@@ -823,6 +843,7 @@ async function test(name, callback) {
             sourceSequence:['last message'],repeatSequence:['last message'],
             userTurnKeysBefore:['old-key-1','old-key-2'],userCountBefore:2};
         const before=structuredClone(state);
+        durableCurrent=structuredClone(state);
         await context.reconcileOrSubmit(state);
         const clickAt=timeline.findIndex(x=>x[0]==='click');
         const intentAt=timeline.findIndex(x=>x[0]==='persist' && x[1]>0);
@@ -837,6 +858,7 @@ async function test(name, callback) {
         const uncommitted=structuredClone(before);
         const predenialQueue=JSON.stringify(uncommitted.queue);
         context.persistState=async()=>false;
+        durableCurrent=structuredClone(uncommitted);
         await context.reconcileOrSubmit(uncommitted);
         assert.equal(timeline.filter(x=>x[0]==='click').length,beforeDeniedClicks);
         assert.equal(JSON.stringify(uncommitted.queue),predenialQueue);
@@ -850,7 +872,8 @@ async function test(name, callback) {
         const invalidUserTurnKeys=['fallback-turn-3','old-key-1',''];
         for(const badKey of invalidUserTurnKeys){
             const uncertain=structuredClone(before);
-            context.persistState=async()=>true;
+            durableCurrent=structuredClone(uncertain);
+            context.persistState=async candidate=>{durableCurrent=structuredClone(candidate);return true;};
             context.clickOrConfirmSubmission=async (s,options)=>{
                 if(options.prepareOnly===true)return {
                     prepared:true,submitted:false,clicked:false,uncertain:false,
@@ -1201,21 +1224,36 @@ async function test(name, callback) {
             latestAssistantPostResponseAction:false,assistantCount:8,
             userCount:5,userTurnKeys:[],userTurnOrdinals:[],errorText:null,href:'https://chatgpt.com/c/a'
         };
+        let saved=null;
         const ctx=makeContext({
             inspectConversation:async()=>snapshot,
             adoptSubmissionIdentityBaseline:state=>{state.submittedUserTurnKey=null;},
             clearRecovery:()=>{},
-            persistState:async()=>true
+            persistState:async next=>{saved={...next,queue:[...next.queue]};return true}
         });
         evaluate(ctx,between('async function establishSubmissionBaseline(', 'function adoptSubmissionIdentityBaseline('));
-        const state={queue:['last'],status:'RUNNING',sendAttempt:0,tabId:33};
+        // Exact postwrite mirror: only after the test's accepted persist.
+        ctx.chrome={storage:{
+            local:{get:async()=>({isRunning:true,automationUserStop:false,
+                automationRunEpoch:'E1',automationState:saved,
+                skipeonStopPriorityIntentV1:null})},
+            session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+        }};
+        // Source-exact functions: no simplified owner comparator or fingerprint.
+        vm.runInContext(source.slice(
+            source.indexOf('function durableStateFingerprint('),
+            source.indexOf('\n}\n',source.indexOf('function durableStateFingerprint('))+3),ctx);
+        vm.runInContext(source.slice(
+            source.indexOf('function sameDurableSerializedOwners('),
+            source.indexOf('\n}\n',source.indexOf('function sameDurableSerializedOwners('))+3),ctx);
+        const state={queue:['last'],status:'RUNNING',runEpoch:'E1',targetUrl:'https://chatgpt.com/c/a',sendAttempt:0,tabId:33};
         const accepted=await ctx.establishSubmissionBaseline(state,{
             kind:'ASSISTANT',signature:'ASSISTANT::done',stableForMs:60000
         });
         assert.equal(accepted,true);
         assert.equal(state.phase,'SUBMITTING');
         assert.equal(state.sendAttempt,1);
-        const state2={queue:['last'],status:'RUNNING',sendAttempt:0,tabId:33};
+        const state2={queue:['last'],status:'RUNNING',runEpoch:'E1',targetUrl:'https://chatgpt.com/c/a',sendAttempt:0,tabId:33};
         const tooEarly=await ctx.establishSubmissionBaseline(state2,{
             kind:'ASSISTANT',signature:'ASSISTANT::done',stableForMs:12000
         });
@@ -1354,14 +1392,28 @@ async function test(name, callback) {
             latestAssistantHasContent:true,
             latestAssistantPostResponseAction:true,errorText:null,
             href:'https://chatgpt.com/c/a'};
+        let saved=null;
         const ctx=makeContext({
             inspectConversation:async()=>snap,
             adoptSubmissionIdentityBaseline:()=>{},
             clearRecovery:()=>{},
-            persistState:async()=>true
+            persistState:async next=>{saved={...next,queue:[...next.queue]};return true}
         });
         evaluate(ctx,between('async function establishSubmissionBaseline(', 'function adoptSubmissionIdentityBaseline('));
-        const s={status:'RUNNING',queue:['next'],sendAttempt:1,
+        // Faithful durable local/session proof and exact source comparators.
+        ctx.chrome={storage:{
+            local:{get:async()=>({isRunning:true,automationUserStop:false,
+                automationRunEpoch:'E1',automationState:saved,
+                skipeonStopPriorityIntentV1:null})},
+            session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+        }};
+        vm.runInContext(source.slice(
+            source.indexOf('function durableStateFingerprint('),
+            source.indexOf('\n}\n',source.indexOf('function durableStateFingerprint('))+3),ctx);
+        vm.runInContext(source.slice(
+            source.indexOf('function sameDurableSerializedOwners('),
+            source.indexOf('\n}\n',source.indexOf('function sameDurableSerializedOwners('))+3),ctx);
+        const s={status:'RUNNING',runEpoch:'E1',targetUrl:'https://chatgpt.com/c/a',queue:['next'],sendAttempt:1,
             lastAttemptOutcome:{kind:'RESPONSE',signature:'prior'}};
         const ok=await ctx.establishSubmissionBaseline(s,{
             kind:'ASSISTANT',signature:'ASSISTANT::done'
@@ -2273,7 +2325,7 @@ async function test(name, callback) {
     });
 
     await test('Long-running generation continues automated monitoring without review',async()=>{
-        let checks=0,reviews=0;
+        let checks=0,reviews=0,localControl=null;
         class FakeDate extends Date {static now(){return 3*60*60*1000;}}
         const ctx=makeContext({
             Date:FakeDate,isRunning:true,
@@ -2281,12 +2333,19 @@ async function test(name, callback) {
             inspectConversation:async()=>{checks++;return {
                 busy:true,href:'https://chatgpt.com/c/a'
             };},
-            persistState:async()=>true,
+            persistState:async next=>{localControl.automationState=JSON.parse(JSON.stringify(next));return true;},
+            chrome:{storage:{
+               local:{get:async()=>JSON.parse(JSON.stringify(localControl))},
+               session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             requireManualReview:async()=>{reviews++;},
             sleep:async()=>{ctx.isRunning=false;}
         });
         evaluate(ctx,waitSafe);
-        const s={status:'RUNNING',phase:'READY',readyWaitStartedAt:1000,queue:['pending']};
+        const s={status:'RUNNING',phase:'READY',runEpoch:'owner',tabId:3,targetUrl:'https://chatgpt.com/c/a',readyWaitStartedAt:1000,queue:['pending'],sendAttempt:0,currentMessage:null};
+        localControl={automationState:JSON.parse(JSON.stringify(s)),
+            automationRunEpoch:s.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         const result=await ctx.waitForSafeSubmissionWindow(s);
         assert.equal(result,null);
         assert.equal(reviews,0);
@@ -2788,15 +2847,27 @@ async function test(name, callback) {
 
 
     await test('Recoverable faults remain RUNNING and preserve all queued prompts',async()=>{
-        let notices=0,pauses=0,saved=0;
+        let notices=0,pauses=0,saved=0,durablePostwrite=null;
         const ctx=makeContext({
-            persistState:async(s,r)=>{saved++;assert.equal(r,true);return true;},
+            persistState:async(s,r)=>{saved++;assert.equal(r,true);durablePostwrite={...s,queue:[...s.queue]};return true;},
             notifyPopup:(action)=>{if(action==='automationRecovering')notices++;},
             sleep:async()=>{pauses++;},
             recoveryDelay:()=>2000
         });
         evaluate(ctx,between('async function requireManualReview(', 'function normalizeChatTargetUrl('));
-        const state={status:'RUNNING',phase:'SUBMITTING',
+        vm.runInContext(source.slice(source.indexOf('async function exactReadyPostwriteOwner('),
+            source.indexOf('\n}\n',source.indexOf('async function exactReadyPostwriteOwner('))+3),ctx);
+        vm.runInContext(source.slice(source.indexOf('function durableStateFingerprint('),
+            source.indexOf('\n}\n',source.indexOf('function durableStateFingerprint('))+3),ctx);
+        vm.runInContext(source.slice(source.indexOf('function sameDurableSerializedOwners('),
+            source.indexOf('\n}\n',source.indexOf('function sameDurableSerializedOwners('))+3),ctx);
+        ctx.chrome={storage:{
+            local:{get:async()=>({isRunning:true,automationUserStop:false,
+                automationRunEpoch:'E1',automationState:durablePostwrite,
+                skipeonStopPriorityIntentV1:null})},
+            session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+        }};
+        const state={status:'RUNNING',runEpoch:'E1',phase:'SUBMITTING',
             queue:['big prompt','next prompt'],submissionClickLatchedAt:1234};
         await ctx.requireManualReview(state,'Transient ChatGPT error','RECOVERABLE');
         assert.equal(state.status,'RUNNING');
@@ -2916,19 +2987,24 @@ async function test(name, callback) {
     await test('Failed unsent-editor latch-release write preserves durable Send intent and never clicks',async()=>{
         let checks=0,clicks=0,recovered=0;
         const originalLatch=Date.now()-70000;
-        const state={status:'RUNNING',phase:'SUBMITTING',tabId:33,
+        let localControl=null;
+        const state={status:'RUNNING',phase:'SUBMITTING',runEpoch:'owned-source5',targetUrl:'https://chatgpt.com/c/a',tabId:33,
             currentMessage:'Exact pending prompt',
             queue:['Exact pending prompt','next'],
             submissionClickLatchedAt:originalLatch,
             userCountBefore:0,userTurnKeysBefore:[],
             lastAttemptOutcome:{kind:'SUBMISSION_INTENT_PENDING'}};
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             isRunning:true,normalizeText,
             resolveTargetTab:async()=>({id:33}),
             inspectConversation:async()=>({
                 busy:false,composerText:'Exact pending prompt',
                 userCount:0,userTurnKeys:[],userTurnOrdinals:[],
-                userTexts:[],errorText:null
+                userTexts:[],errorText:null,href:'https://chatgpt.com/c/a'
             }),
             submissionAlreadyObserved:()=>false,
             clickOrConfirmSubmission:async()=>{clicks++;},
@@ -2948,6 +3024,9 @@ async function test(name, callback) {
         });
         evaluate(ctx,between('async function reconcileOrSubmit(',
             'async function observeResponse('));
+        localControl={automationState:structuredClone(state),
+            automationRunEpoch:state.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         await ctx.reconcileOrSubmit(state);
         assert.equal(checks,1);
         assert.equal(recovered,1);
@@ -2960,11 +3039,19 @@ async function test(name, callback) {
     await test('Failed busy Send receipt does not publish uncommitted in-flight flags',async()=>{
         let clicks=0,recoveries=0;
         const latch=Date.now()-5000;
-        const state={status:'RUNNING',phase:'SUBMITTING',tabId:3,
+        const state={status:'RUNNING',phase:'SUBMITTING',tabId:3,runEpoch:'owned',targetUrl:'https://chatgpt.com/c/a',
             queue:['possible send','next'],currentMessage:'possible send',
             submissionClickLatchedAt:latch,submissionClickSawBusy:false,
             responseBusySeen:false,userTurnKeysBefore:[]};
+        const localControl={
+            automationState:structuredClone(state),automationRunEpoch:state.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,isRunning:true
+        };
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             isRunning:true,resolveTargetTab:async()=>({id:3}),
             inspectConversation:async()=>({
                 busy:true,composerText:'',userCount:0,
@@ -3167,7 +3254,7 @@ async function test(name, callback) {
 
     await test('Rejected pending-Send acknowledgment does not publish recovery metadata before commit',async()=>{
         let writes=0,recoveries=0,clicks=0;
-        const state={status:'RUNNING',phase:'SUBMITTING',tabId:33,
+        const state={status:'RUNNING',phase:'SUBMITTING',tabId:33,runEpoch:'owned',
             targetUrl:'https://chatgpt.com/c/a',
             queue:['uncertain send','next'],
             currentMessage:'uncertain send',sendAttempt:1,
@@ -3175,7 +3262,15 @@ async function test(name, callback) {
             submissionClickSawBusy:false,
             userCountBefore:0,userTurnKeysBefore:[],
             recoveryReason:'Original reason',recoveryAttempt:2};
+        const localControl={
+            automationState:structuredClone(state),automationRunEpoch:state.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,isRunning:true
+        };
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             isRunning:true,
             resolveTargetTab:async()=>({id:33}),
             inspectConversation:async()=>({
@@ -3247,15 +3342,18 @@ async function test(name, callback) {
     });
 
     await test('Accepted pending-Send metadata becomes visible only after committed storage',async()=>{
-        let writes=0,notices=0;
-        const state={status:'RUNNING',phase:'SUBMITTING',tabId:33,
+        let writes=0,notices=0,localControl=null;
+        const state={status:'RUNNING',phase:'SUBMITTING',runEpoch:'run-review-owner',tabId:33,
             targetUrl:'https://chatgpt.com/c/a',
-            queue:['latched send','next'],currentMessage:'latched send',
+            queue:['latched send','next'],sourceSequence:['latched send','next'],repeatSequence:['latched send','next'],currentMessage:'latched send',
             submissionClickLatchedAt:Date.now()-20000,sendAttempt:1,
             userCountBefore:0,userTurnKeysBefore:[],
             recoveryReason:'old pending'};
         const ctx=makeContext({
-            isRunning:true,resolveTargetTab:async()=>({id:33}),
+            isRunning:true,chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},resolveTargetTab:async()=>({id:33}),
             inspectConversation:async()=>({
                 href:'https://chatgpt.com/c/a',busy:false,composerText:'',
                 userCount:0,userTurnKeys:[],userTurnOrdinals:[],
@@ -3266,11 +3364,15 @@ async function test(name, callback) {
                 writes++;
                 assert.equal(candidate.recoveryReason,'Possible submission retained; observing original conversation only. No further Send is permitted.');
                 assert.equal(state.recoveryReason,'old pending');
+                localControl.automationState=structuredClone(candidate);
                 return true;
             },
             sleep:async()=>{ctx.isRunning=false;},
             enterRecovery:async()=>{throw Error('no recovery necessary');}
         });
+        vm.runInContext(between('function sameDurableSerializedOwners(', '\n}\n')+'\n}',ctx);
+        localControl={automationState:structuredClone(state),automationRunEpoch:state.runEpoch,
+          automationUserStop:false,skipeonStopPriorityIntentV1:null,isRunning:true};
         evaluate(ctx,between('async function reconcileOrSubmit(',
             'async function observeResponse('));
         await ctx.reconcileOrSubmit(state);
@@ -3833,7 +3935,7 @@ async function test(name, callback) {
 
     await test('Stale RUNNING storage mirror auto-recovers on watchdog without Start',async()=>{
         const state={schema:5,status:'RUNNING',phase:'READY',queue:['still owed'],
-            runEpoch:'owned-epoch',startedAt:88,tabId:2};
+            runEpoch:'owned-epoch',startedAt:88,tabId:2,targetUrl:'https://chatgpt.com/c/a'};
         const store={automationState:state,automationUserStop:false,
             automationRunEpoch:'owned-epoch',isRunning:false};
         let starts=0,notices=0;
@@ -3847,11 +3949,12 @@ async function test(name, callback) {
             notifyPopup:()=>{notices++;},
             chrome:{storage:{local:{
                 get:async()=>store,set:async value=>Object.assign(store,value)
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        evaluate(ctx,between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}');
         evaluate(ctx,between('async function migrateLegacyQueueSchema(', 'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.equal(store.isRunning,true);
         assert.equal(starts,1);
         assert.equal(notices,1);
@@ -4519,7 +4622,7 @@ async function test(name, callback) {
 
     await test('Paused active epoch is reenrolled when missing, without approval',async()=>{
         const paused={schema:5,status:'ATTENTION_REQUIRED',
-            phase:'REVIEW_REQUIRED',runEpoch:'old',
+            phase:'REVIEW_REQUIRED',runEpoch:'old',tabId:33,targetUrl:'https://chatgpt.com/c/a',
             queue:['pending'],startedAt:155};
         const store={automationState:paused,automationUserStop:false,
             automationRunEpoch:null,isRunning:false};
@@ -4536,11 +4639,12 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async values=>Object.assign(store,values)
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        evaluate(ctx,between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}');
         evaluate(ctx,between('async function migrateLegacyQueueSchema(', 'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.equal(paused.status,'ATTENTION_REQUIRED');
         assert.equal(store.automationState.status,'RUNNING');
         assert.equal(store.automationRunEpoch,'old');
@@ -4587,7 +4691,7 @@ async function test(name, callback) {
 
     await test('RUNNING queue with missing epoch mirror resumes automatically',async()=>{
         const state={schema:5,status:'RUNNING',phase:'READY',
-            runEpoch:'owned',startedAt:111,tabId:33,queue:['work']};
+            runEpoch:'owned',startedAt:111,tabId:33,targetUrl:'https://chatgpt.com/c/a',queue:['work']};
         const store={automationState:state,automationUserStop:false,
             automationRunEpoch:null,isRunning:true};
         const changes=[];
@@ -4601,11 +4705,12 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async update=>{changes.push(update);Object.assign(store,update);}
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        evaluate(ctx,between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}');
         evaluate(ctx,between('async function migrateLegacyQueueSchema(', 'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.equal(store.automationRunEpoch,'owned');
         assert.equal(launches,1);
         assert.equal(state.status,'RUNNING');
@@ -4638,7 +4743,7 @@ async function test(name, callback) {
 
     await test('Missing epoch and stale running mirror repair in one unattended restore',async()=>{
         const state={schema:5,status:'RUNNING',phase:'READY',
-            runEpoch:'owned',startedAt:111,tabId:33,queue:['work']};
+            runEpoch:'owned',startedAt:111,tabId:33,targetUrl:'https://chatgpt.com/c/a',queue:['work']};
         const store={automationState:state,automationUserStop:false,
             automationRunEpoch:null,isRunning:false};
         let launches=0;
@@ -4652,11 +4757,12 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async update=>Object.assign(store,update)
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        evaluate(ctx,between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}');
         evaluate(ctx,between('async function migrateLegacyQueueSchema(', 'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.equal(store.automationRunEpoch,'owned');
         assert.equal(store.isRunning,true);
         assert.equal(launches,1);
@@ -5585,7 +5691,12 @@ async function test(name, callback) {
 
     await test('Acknowledged Send storage failure retains original phase, latch and pending queue',async()=>{
         let writes=0;
+        let localControl=null;
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             persistState:async()=>{
                 writes++;throw Error('durable storage unavailable');
             }
@@ -5596,6 +5707,10 @@ async function test(name, callback) {
             runEpoch:'owned',submissionClickLatchedAt:7777,sendAttempt:1,
             submittedUserTurnCommitted:false,submittedUserTurnKey:null,
             recoveryReason:'click pending'};
+        localControl={
+            automationState:structuredClone(state),automationRunEpoch:state.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,isRunning:true
+        };
         await assert.rejects(ctx.commitSubmissionAcknowledgment(state,{
             submitted:true,userCount:3,userTurnKey:'new-user-turn'
         }),/durable storage unavailable/);
@@ -5609,12 +5724,17 @@ async function test(name, callback) {
     });
 
     await test('Durable positive Send acknowledgment commits WAITING before modifying active worker',async()=>{
-        let committed=null;
+        let committed=null,localControl=null;
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             persistState:async candidate=>{
                 assert.equal(candidate.phase,'WAITING');
                 assert.equal(candidate.submissionClickLatchedAt,null);
                 committed=JSON.parse(JSON.stringify(candidate));
+                localControl.automationState=structuredClone(candidate);
                 return true;
             }
         });
@@ -5623,6 +5743,11 @@ async function test(name, callback) {
             queue:['sent maybe','next'],currentMessage:'sent maybe',
             runEpoch:'owned',submissionClickLatchedAt:7777,sendAttempt:1,
             responseBusySeen:false,submittedUserTurnCommitted:false};
+        localControl={
+            isRunning:true,automationRunEpoch:state.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,
+            automationState:structuredClone(state)
+        };
         assert.equal(await ctx.commitSubmissionAcknowledgment(state,{
             submitted:true,userCount:3,userTurnKey:'user-key',busy:true
         }),true);
@@ -5635,7 +5760,12 @@ async function test(name, callback) {
     });
 
     await test('Superseded Send acknowledgment cannot overwrite newer run or erase uncertainty',async()=>{
+        let localControl=null;
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             persistState:async candidate=>{
                 candidate.status='STOPPED';return false;
             }
@@ -5645,6 +5775,10 @@ async function test(name, callback) {
             queue:['possibly sent','next'],currentMessage:'possibly sent',
             runEpoch:'obsolete',submissionClickLatchedAt:345,sendAttempt:1,
             submittedUserTurnCommitted:false};
+        localControl={
+            automationState:structuredClone(state),automationRunEpoch:state.runEpoch,
+            automationUserStop:false,skipeonStopPriorityIntentV1:null,isRunning:true
+        };
         assert.equal(await ctx.commitSubmissionAcknowledgment(state,{
             submitted:true,userCount:12,userTurnKey:'key'
         }),false);
@@ -5787,9 +5921,24 @@ async function test(name, callback) {
         });
         evaluate(ctx,between('async function establishSubmissionBaseline(',
             'function adoptSubmissionIdentityBaseline('));
-        const live={status:'RUNNING',phase:'READY',queue:['next prompt'],
+        const live={status:'RUNNING',runEpoch:'E1',phase:'READY',queue:['next prompt'],
             targetUrl:'https://chatgpt.com/c/a',tabId:7,sendAttempt:0,
             currentMessage:null};
+        // Exact Chrome local/session readback after the test's mock commits.
+        // This cannot bypass a competing durable Stop or changed run owner.
+        ctx.chrome={storage:{
+            local:{get:async()=>({isRunning:true,automationUserStop:false,
+                automationRunEpoch:'E1',automationState:saved,
+                skipeonStopPriorityIntentV1:null})},
+            session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+        }};
+        // Source-exact functions: no simplified owner comparator or fingerprint.
+        vm.runInContext(source.slice(
+            source.indexOf('function durableStateFingerprint('),
+            source.indexOf('\n}\n',source.indexOf('function durableStateFingerprint('))+3),ctx);
+        vm.runInContext(source.slice(
+            source.indexOf('function sameDurableSerializedOwners('),
+            source.indexOf('\n}\n',source.indexOf('function sameDurableSerializedOwners('))+3),ctx);
         assert.equal(await ctx.establishSubmissionBaseline(
             live,{kind:'ERROR',signature:'ERROR::'}),false);
         // Re-run through a terminal-safe new-chat fixture with identical URL.
@@ -6099,6 +6248,22 @@ async function test(name, callback) {
         const state={status:'RUNNING',phase:'CORRUPTED_LEGACY_PHASE',
             queue:['possibly sent','next'],currentMessage:'possibly sent',
             submissionClickLatchedAt:101,submittedUserTurnCommitted:false};
+        // Native control state is already durably committed BEFORE this
+        // restored controller is allowed to inspect a possibly-clicked Send.
+        // Model the actual two independent Stop stores, not a bypass.
+        state.runEpoch='G16-frozen-restore-owner';
+        const storedControl={
+            isRunning:true,automationUserStop:false,
+            automationRunEpoch:state.runEpoch,
+            automationState:structuredClone(state),
+            skipeonStopPriorityIntentV1:null
+        };
+        ctx.chrome={storage:{
+            local:{get:async()=>structuredClone(storedControl)},
+            session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+        }};
+        // Source-exact serializer comparator, never a lax test substitute.
+        vm.runInContext(between('function sameDurableSerializedOwners(', '\n}\n')+'\n}',ctx);
         assert.equal(ctx.hasUnconfirmedLatchedOccurrence(state),true);
         await ctx.processQueue(state);
         assert.equal(retain,1);
@@ -6109,17 +6274,24 @@ async function test(name, callback) {
     });
 
     await test('Unknown phase with committed user turn resumes WAITING not resend',async()=>{
-        let savedPhase=null, observations=0;
+        let savedPhase=null, observations=0, durableControl=null;
         const ctx=makeContext({
-            isRunning:true,chrome:{},
-            persistState:async candidate=>{savedPhase=candidate.phase;return true;},
+            isRunning:true,chrome:{storage:{
+                local:{get:async()=>structuredClone(durableControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
+            persistState:async candidate=>{savedPhase=candidate.phase;durableControl.automationState=structuredClone(candidate);return true;},
             waitForResponse:async state=>{observations++;state.status='STOPPED';}
         });
         evaluate(ctx,queueRunner);
         const state={status:'RUNNING',phase:'UNRECOGNIZED',
             queue:['already sent'],currentMessage:'already sent',
             submittedUserTurnCommitted:true,submittedUserTurnKey:'turn-123',
-            sendAttempt:1,userTurnKeysBefore:[],runEpoch:'run-1'};
+            sendAttempt:1,userTurnKeysBefore:['turn-122'],runEpoch:'run-1'};
+        durableControl={
+            isRunning:true,automationUserStop:false,automationRunEpoch:state.runEpoch,
+            automationState:structuredClone(state),skipeonStopPriorityIntentV1:null
+        };
         // Reject absent physical attempt, fallback key, and duplicate pre-Send key.
         for (const weaker of [
             {...state,sendAttempt:0},
@@ -6148,7 +6320,17 @@ async function test(name, callback) {
         evaluate(ctx,queueRunner);
         const state={status:'RUNNING',phase:'UNKNOWN',
             queue:['pending'],currentMessage:'pending',
-            submissionClickLatchedAt:101};
+            submissionClickLatchedAt:101,runEpoch:'G16-error-owner'};
+        const localControl={
+            isRunning:true,automationUserStop:false,
+            automationRunEpoch:state.runEpoch,
+            automationState:structuredClone(state),
+            skipeonStopPriorityIntentV1:null
+        };
+        ctx.chrome={storage:{
+            local:{get:async()=>structuredClone(localControl)},
+            session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+        }};
         await assert.rejects(ctx.processQueue(state),/storage unavailable/);
         assert.equal(state.phase,'UNKNOWN');
         assert.equal(state.submissionClickLatchedAt,101);
@@ -6376,7 +6558,7 @@ async function test(name, callback) {
     });
 
     await test('Deferred unanswered prior user turn qualifies for unattended next prompt only after stable idle',async()=>{
-        let clock=120000, observations=0,writes=0;
+        let clock=120000, observations=0,writes=0,localControl=null;
         class FakeDate extends Date{static now(){return clock;}}
         const snap={
             href:'https://chatgpt.com/c/locked',busy:false,errorText:null,
@@ -6389,7 +6571,12 @@ async function test(name, callback) {
             inspectConversation:async()=>{observations++;return {...snap};},
             resolveTargetTab:async()=>({id:33,url:snap.href}),
             reconcileObservedChatTarget:(_state,url)=>url===snap.href,
-            persistState:async()=>{writes++;return true;},
+            persistState:async next=>{
+                writes++;localControl.automationState=JSON.parse(JSON.stringify(next));return true;},
+            chrome:{storage:{
+               local:{get:async()=>JSON.parse(JSON.stringify(localControl))},
+               session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             clearRecovery:state=>{state.recoveryReason=null;state.recoveryAttempt=0;},
             sleep:async()=>{clock+=30000;}
         });
@@ -6408,6 +6595,9 @@ async function test(name, callback) {
                 runEpoch:'owner',recordedAt:1000
             }],runUnresolvedStartCount:0
         };
+        localControl={automationState:JSON.parse(JSON.stringify(state)),
+            automationRunEpoch:state.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         const window=await ctx.waitForSafeSubmissionWindow(state);
         assert.equal(window.kind,'DEFERRED_IDLE');
         assert.equal(state.lastPreSubmissionOutcome.kind,'DEFERRED_PREDECESSOR_IDLE');
@@ -6497,7 +6687,7 @@ async function test(name, callback) {
     });
 
     await test('READY observes a direct timeout predecessor and automatically admits distinct next prompt after stable idle',async()=>{
-        let clock=200000,reads=0,writes=0;
+        let clock=200000,reads=0,writes=0,localControl=null;
         class Clock extends Date{static now(){return clock;}}
         const snap={
             href:'https://chatgpt.com/c/locked',busy:false,errorText:null,
@@ -6510,7 +6700,11 @@ async function test(name, callback) {
             inspectConversation:async()=>{reads++;return {...snap};},
             resolveTargetTab:async()=>({id:33,url:snap.href}),
             reconcileObservedChatTarget:()=>true,
-            persistState:async()=>{writes++;return true;},
+            persistState:async next=>{writes++;localControl.automationState=JSON.parse(JSON.stringify(next));return true;},
+            chrome:{storage:{
+                local:{get:async()=>JSON.parse(JSON.stringify(localControl))},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             clearRecovery:state=>{state.recoveryReason=null;state.recoveryAttempt=0;},
             sleep:async()=>{clock+=30000;}
         });
@@ -6526,6 +6720,9 @@ async function test(name, callback) {
                 replayAllowed:false
             }]
         };
+        localControl={automationState:JSON.parse(JSON.stringify(state)),
+            automationRunEpoch:state.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         const ready=await ctx.waitForSafeSubmissionWindow(state);
         assert.equal(ready.kind,'DEFERRED_IDLE');
         assert.ok(reads>=3);
@@ -6535,7 +6732,7 @@ async function test(name, callback) {
     });
 
     await test('READY recognizes an unchanged pre-Send delivery banner on a directly timed-out predecessor',async()=>{
-        let clock=200000,reads=0;
+        let clock=200000,reads=0,localControl=null;
         class Clock extends Date{static now(){return clock;}}
         const old='Message delivery timed out. Please try again.';
         const snap={
@@ -6549,7 +6746,11 @@ async function test(name, callback) {
             inspectConversation:async()=>{reads++;return {...snap};},
             resolveTargetTab:async()=>({id:33,url:snap.href}),
             reconcileObservedChatTarget:()=>true,
-            persistState:async()=>true,
+            persistState:async next=>{localControl.automationState=JSON.parse(JSON.stringify(next));return true;},
+            chrome:{storage:{
+                local:{get:async()=>JSON.parse(JSON.stringify(localControl))},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             clearRecovery:state=>{state.recoveryReason=null;state.recoveryAttempt=0;},
             sleep:async()=>{clock+=30000;}
         });
@@ -6566,6 +6767,9 @@ async function test(name, callback) {
                 replayAllowed:false
             }]
         };
+        localControl={automationState:JSON.parse(JSON.stringify(state)),
+            automationRunEpoch:state.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         const ready=await ctx.waitForSafeSubmissionWindow(state);
         assert.equal(ready.kind,'DEFERRED_IDLE');
         assert.ok(reads>=3);
@@ -6875,8 +7079,12 @@ async function test(name, callback) {
     });
 
     await test('Unidentifiable click storage failure preserves original queue and latch',async()=>{
-        let clicks=0;
+        let clicks=0,localControl=null;
         const ctx=makeContext({
+            chrome:{storage:{
+                local:{get:async()=>structuredClone(localControl)},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             isRunning:true,normalizeText,
             persistState:async()=>{throw Error('storage unavailable');},
             notifyPopup:()=>{},
@@ -6887,9 +7095,12 @@ async function test(name, callback) {
                 'async function commitSubmissionIntent('),
             between('async function reconcileOrSubmit(',
                 'async function observeResponse('));
-        const state={status:'RUNNING',phase:'SUBMITTING',
+        const state={status:'RUNNING',phase:'SUBMITTING',runEpoch:'exact-uncertain-owner',tabId:33,targetUrl:'https://chatgpt.com/c/a',
             queue:['possibly clicked','distinct next'],currentMessage:null,
             submissionClickLatchedAt:123,unresolvedSubmissions:[]};
+        localControl={automationState:structuredClone(state),
+            automationRunEpoch:state.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         await assert.rejects(ctx.reconcileOrSubmit(state),/storage unavailable/);
         assert.equal(clicks,0);
         assert.deepEqual([...state.queue],['possibly clicked','distinct next']);
@@ -6975,7 +7186,7 @@ async function test(name, callback) {
 
     await test('Pre-v3 restored queued attempt is never reset to READY by schema migration',async()=>{
         const old={schema:2,status:'RUNNING',phase:'READY',
-            runEpoch:'existing',startedAt:1000,
+            runEpoch:'existing',startedAt:1000,tabId:33,targetUrl:'https://chatgpt.com/c/a',
             queue:['possibly sent','later'],currentMessage:null,
             sendAttempt:1,submissionClickLatchedAt:null};
         const store={automationState:old,automationUserStop:false,
@@ -6984,26 +7195,27 @@ async function test(name, callback) {
         const ctx=makeContext({
             isRunning:false,executionPromise:null,restoreInFlight:false,
             serializedStorageMutation:fn=>fn(),
-            persistState:async()=>true,
+            persistState:async next=>{store.automationState=structuredClone(next);return true;},
             startHeartbeat:async()=>{},
             awaitPostRebootQuiescence:async()=>{},
             runState:state=>{observed=state;},
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async values=>Object.assign(store,values)
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
         // The original fixture extracts migration without its actual
         // canonical owner helper. Restore the exact source dependency:
         // no mocked ownership, removed assertion, or production rewrite.
         vm.runInContext(between('function sameCanonicalPromptArray(',
             'async function commitPreparedSubmissionIntent('),ctx);
+        vm.runInContext(between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}',ctx);
         evaluate(ctx,
             between('function legacyInFlightNeedsReview(',
                 'function ensureExecution('),
             between('async function migrateLegacyQueueSchema(', 'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.ok(observed);
         assert.equal(observed.schema,5);
         assert.equal(observed.phase,'SUBMITTING');
@@ -7099,6 +7311,22 @@ async function test(name, callback) {
             queue:['possibly sent','later'],
             currentMessage:null,submissionClickLatchedAt:null,
             sendAttempt:1,lastAttemptOutcome:{kind:'SUBMISSION_INTENT_PENDING'}};
+        // Native control state is already durably committed BEFORE this
+        // restored controller is allowed to inspect a possibly-clicked Send.
+        // Model the actual two independent Stop stores, not a bypass.
+        state.runEpoch='G16-frozen-restore-owner';
+        const storedControl={
+            isRunning:true,automationUserStop:false,
+            automationRunEpoch:state.runEpoch,
+            automationState:structuredClone(state),
+            skipeonStopPriorityIntentV1:null
+        };
+        ctx.chrome={storage:{
+            local:{get:async()=>structuredClone(storedControl)},
+            session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+        }};
+        // Source-exact serializer comparator, never a lax test substitute.
+        vm.runInContext(between('function sameDurableSerializedOwners(', '\n}\n')+'\n}',ctx);
         assert.equal(ctx.hasUnconfirmedLatchedOccurrence(state),true);
         await ctx.processQueue(state);
         assert.equal(retain,1);
@@ -7110,7 +7338,7 @@ async function test(name, callback) {
 
     await test('Legacy epoch enrollment commits state and mirror in the same write',async()=>{
         const original={schema:4,status:'RUNNING',phase:'READY',
-            startedAt:505,queue:['pending'],runEpoch:null};
+            startedAt:505,tabId:33,targetUrl:'https://chatgpt.com/c/a',queue:['pending'],runEpoch:null};
         const store={automationState:original,automationUserStop:false,
             automationRunEpoch:null,isRunning:true};
         let writes=0,launches=0;
@@ -7132,12 +7360,13 @@ async function test(name, callback) {
                         'candidate must not mutate legacy readback before write');
                     Object.assign(store,values);
                 }
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        evaluate(ctx,between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}');
         evaluate(ctx,between('async function migrateLegacyQueueSchema(',
             'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.equal(launches,1);
         assert.equal(writes,1);
         assert.equal(store.automationRunEpoch,'fresh-epoch');
@@ -7204,12 +7433,24 @@ async function test(name, callback) {
             let saved=null;
             const state={status:'RUNNING',phase:'REVIEW_REQUIRED',
                 queue:['not resend'],currentMessage:null,
-                automaticRecoveryCount:0,...evidence};
+                automaticRecoveryCount:0,runEpoch:'G16-review-owner',...evidence};
+            const localControl={
+                isRunning:true,automationUserStop:false,
+                automationRunEpoch:state.runEpoch,
+                automationState:structuredClone(state),
+                skipeonStopPriorityIntentV1:null
+            };
             const ctx=makeContext({
                 persistState:async candidate=>{
                     assert.equal(state.phase,'REVIEW_REQUIRED');
-                    saved={...candidate};return true;
+                    saved={...candidate};
+                    localControl.automationState=structuredClone(candidate);
+                    return true;
                 },
+                chrome:{storage:{
+                    local:{get:async()=>structuredClone(localControl)},
+                    session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+                }},
                 sleep:async()=>{},notifyPopup:()=>{}
             });
             evaluate(ctx,between('async function requireManualReview(',
@@ -7740,7 +7981,7 @@ async function test(name, callback) {
     await test('Watchdog restore never launches RUNNING worker after rejected reboot readiness',async()=>{
         let launches=0,checks=0;
         const state={schema:5,status:'RUNNING',phase:'READY',
-            runEpoch:'owner',startedAt:1000,
+            runEpoch:'owner',startedAt:1000,tabId:33,targetUrl:'https://chatgpt.com/c/a',
             queue:['pending'],repeatContinuously:true,
             repeatSequence:['pending']};
         const store={automationState:state,automationUserStop:false,
@@ -7758,12 +7999,13 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async value=>Object.assign(store,value)
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        evaluate(ctx,between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}');
         evaluate(ctx,between('async function migrateLegacyQueueSchema(',
             'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.equal(checks,1);
         assert.equal(launches,0);
         assert.equal(state.status,'RUNNING');
@@ -7774,7 +8016,7 @@ async function test(name, callback) {
     await test('Watchdog restore proceeds when reboot readiness was accepted',async()=>{
         let launches=0;
         const state={schema:5,status:'RUNNING',phase:'READY',
-            runEpoch:'owner',startedAt:1000,
+            runEpoch:'owner',startedAt:1000,tabId:33,targetUrl:'https://chatgpt.com/c/a',
             queue:['pending'],repeatContinuously:true,
             repeatSequence:['pending']};
         const store={automationState:state,automationUserStop:false,
@@ -7792,12 +8034,13 @@ async function test(name, callback) {
             chrome:{storage:{local:{
                 get:async()=>store,
                 set:async value=>Object.assign(store,value)
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        evaluate(ctx,between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}');
         evaluate(ctx,between('async function migrateLegacyQueueSchema(',
             'function runState('));
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.equal(launches,1);
         assert.equal(state.status,'RUNNING');
         assert.deepEqual([...state.queue],['pending']);
@@ -10280,24 +10523,36 @@ async function test(name, callback) {
         const chat='https://chatgpt.com/c/original';
         const snapshot={href:chat,busy:true,composerExists:true,composerText:'',
             latestAssistantSignature:'prior response unchanged',userCount:3,
+            latestUserTurnKey:'physical-user-3',latestUserText:'prior physical user prompt',observerDocumentId:'document-7',
             assistantCount:3,latestTurnRole:'assistant'};
         let persists=0,created=0;
+        let durable=null;
         const ctx=makeContext({
             sleep:async()=>{},
-            persistState:async()=>{persists++;return true;},
+            persistState:async(next)=>{persists++;durable=JSON.parse(JSON.stringify(next));return true;},
             chrome:{tabs:{
                 get:async()=>({id:7,url:chat}),
                 create:async()=>{created++;throw Error('not in staging');}
+            },storage:{
+                local:{get:async()=>({
+                    isRunning:true,automationUserStop:false,automationRunEpoch:'r',
+                    automationState:JSON.parse(JSON.stringify(durable)),
+                    skipeonStopPriorityIntentV1:null
+                })},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
             }},
             inspectConversation:async()=>({...snapshot})
         });
+        vm.runInContext(between('function sameDurableSerializedOwners(', '\n}\n')+'\n}',ctx);
         evaluate(ctx,waitSafe);
         const state={status:'RUNNING',phase:'READY',runEpoch:'r',
             tabId:7,targetUrl:chat,queue:['unsent'],currentMessage:null,
             sendAttempt:0,submittedUserTurnCommitted:false,
             readyBusyStableSince:Date.now()-11*60*1000};
         state.readyBusyFingerprint=ctx.readyBusyFingerprint(snapshot);
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover(
+        state.readyBusyTurnFingerprint=ctx.readyBusyTurnFingerprint(snapshot);
+        durable=JSON.parse(JSON.stringify(state));
+        assert.equal(await ctx.recordBusyReadyObservation(
             state,snapshot),true);
         assert.equal(state.phase,'READY');
         assert.equal(state.queue[0],'unsent');
@@ -10328,20 +10583,20 @@ async function test(name, callback) {
             currentMessage:null,submittedUserTurnCommitted:false,
             readyBusyStableSince:Date.now()-11*60*1000};
         base.readyBusyFingerprint=ctx.readyBusyFingerprint(shot);
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover({
+        assert.equal(await ctx.recordBusyReadyObservation({
             ...base,readyBusyStableSince:Date.now()-1000},shot),false);
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover({
+        assert.equal(await ctx.recordBusyReadyObservation({
             ...base,readyBusyStableSince:Date.now()-2*60*1000},shot),false,
             'a still-recoverable two-minute generation must not be interrupted');
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover({
+        assert.equal(await ctx.recordBusyReadyObservation({
             ...base,sendAttempt:1},shot),false);
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover({...base},{
+        assert.equal(await ctx.recordBusyReadyObservation({...base},{
             ...shot,composerText:'user draft'
         }),false);
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover({...base},{
+        assert.equal(await ctx.recordBusyReadyObservation({...base},{
             ...shot,href:'https://chatgpt.com/c/different'
         }),false);
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover(
+        assert.equal(await ctx.recordBusyReadyObservation(
             {...base},shot),false,
             'second inspection discovered changing assistant output');
         assert.equal(writes,0);
@@ -10353,10 +10608,13 @@ async function test(name, callback) {
             latestAssistantSignature:'streaming token 2',
             userCount:2,assistantCount:2,latestTurnRole:'assistant',
             latestUserTurnKey:'same-user',latestUserText:'prior message'};
-        let writes=0,newTabs=0,clicks=0;
+        let writes=0,newTabs=0,clicks=0,localControl=null;
         const ctx=makeContext({
-            isRunning:true,persistState:async()=>{writes++;return true;},
-            chrome:{tabs:{
+            isRunning:true,persistState:async(next)=>{writes++;localControl.automationState=JSON.parse(JSON.stringify(next));return true;},
+            chrome:{storage:{
+                local:{get:async()=>JSON.parse(JSON.stringify(localControl))},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            },tabs:{
                 get:async id=>{assert.equal(id,7);return {id:7,url:chat,status:'complete',windowId:1};},
                 create:async()=>{newTabs++;throw Error('False rollover must not create tab');}
             }},
@@ -10371,6 +10629,9 @@ async function test(name, callback) {
             readyBusyStableSince:Date.now()-4*60*1000,
             readyBusyTurnFingerprint:ctx.readyBusyTurnFingerprint(snap),
             readyBusyFingerprint:'prior assistant text fingerprint'};
+        localControl={automationState:JSON.parse(JSON.stringify(state)),
+            automationRunEpoch:state.runEpoch,automationUserStop:false,
+            skipeonStopPriorityIntentV1:null,isRunning:true};
         const result=await ctx.waitForSafeSubmissionWindow(state);
         assert.equal(result.kind,'PRE_SEND_OBSERVATION_PENDING');
         assert.ok(writes>=1);
@@ -10390,11 +10651,20 @@ async function test(name, callback) {
         const snap={href:chat,busy:true,composerExists:true,composerText:'',
             latestAssistantSignature:'still streaming 1',userCount:3,
             assistantCount:3,latestTurnRole:'assistant',
-            latestUserText:'prior user prompt',latestUserTurnKey:'user123'};
-        const ctx=makeContext({sleep:async()=>{},persistState:async()=>true,
-            chrome:{tabs:{get:async()=>({id:7,url:chat})}},
+            latestUserText:'prior user prompt',latestUserTurnKey:'user123',observerDocumentId:'physical-doc-7'};
+        let durable=null;
+        const ctx=makeContext({sleep:async()=>{},persistState:async(next)=>{durable=JSON.parse(JSON.stringify(next));return true;},
+            chrome:{tabs:{get:async()=>({id:7,url:chat})},storage:{
+                local:{get:async()=>({
+                    isRunning:true,automationUserStop:false,automationRunEpoch:'r',
+                    automationState:JSON.parse(JSON.stringify(durable)),
+                    skipeonStopPriorityIntentV1:null
+                })},
+                session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}
+            }},
             inspectConversation:async()=>({...snap,
                 latestAssistantSignature:'still streaming 2'})});
+        vm.runInContext(between('function sameDurableSerializedOwners(', '\n}\n')+'\n}',ctx);
         evaluate(ctx,waitSafe);
         const state={status:'RUNNING',phase:'READY',runEpoch:'r',
             queue:['unsent'],tabId:7,targetUrl:chat,sendAttempt:0,
@@ -10402,7 +10672,8 @@ async function test(name, callback) {
             readyBusyStableSince:Date.now()-4*60*1000,
             readyBusyFingerprint:ctx.readyBusyFingerprint(snap),
             readyBusyTurnFingerprint:ctx.readyBusyTurnFingerprint(snap)};
-        assert.equal(await ctx.stageUnchangedBusyReadyRollover(state,snap),true);
+        durable=JSON.parse(JSON.stringify(state));
+        assert.equal(await ctx.recordBusyReadyObservation(state,snap),true);
         assert.equal(state.conversationRollover.reason,
             'PRE_SEND_CONTINUOUS_GENERATION');
         assert.equal(state.queue[0],'unsent');
@@ -10563,12 +10834,13 @@ async function test(name, callback) {
                 get:async()=>store,
                 set:async update=>{writes++;
                     Object.assign(store,JSON.parse(JSON.stringify(update)));}
-            }}}
+            },session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}}}
         });
+        vm.runInContext(between('function verifiedRebootTabOwnerShape(', '\n}\n')+'\n}',ctx);
         vm.runInContext(between('function ensureExecution(',
             'function runState('),ctx);
         ctx.ensureExecution();
-        await new Promise(resolve=>setImmediate(resolve));
+        for(let settle=0;settle<24;settle++) await new Promise(resolve=>setImmediate(resolve));
         assert.ok(launched,'verified canonical RUNNING owner must be launched');
         assert.equal(ctx.lastStateFingerprint,
             ctx.durableStateFingerprint(store.automationState,true),
@@ -10890,10 +11162,10 @@ async function test(name, callback) {
             latestUserTurnKey:'original',latestUserText:'earlier user prompt',
             latestAssistantHasContent:true,composerExists:true,
             composerText:'',errorText:null,conversationLengthLimit:false};
-        assert.equal(await ctx.stageUnstableReadyAssistantRollover(state,first),false);
+        assert.equal(await ctx.recordUnstableReadyAssistantObservation(state,first),false);
         assert.equal(reads,1);
         state.submittedUserTurnCommitted=true;
-        assert.equal(await ctx.stageUnstableReadyAssistantRollover(state,first),false);
+        assert.equal(await ctx.recordUnstableReadyAssistantObservation(state,first),false);
         assert.equal(writes,0);
         assert.deepEqual([...state.queue],['untouched']);
     });
