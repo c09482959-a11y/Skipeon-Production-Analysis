@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [application, stop, probe]
+        test: [application, stop, probe, boundary]
     steps:
       - name: Checkout exact public analysis source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -87,6 +87,8 @@ jobs:
             & node tests/stop-hosted-g16-virgin-exact.mjs
           } elseif ($env:G16_BROWSER_TEST -eq 'probe') {
             & node tests/g16-virgin-root/actual-extension-worker-api-probe.mjs
+          } elseif ($env:G16_BROWSER_TEST -eq 'boundary') {
+            & node tests/g16-virgin-root/actual-extension-native-boundary.mjs
           } else {
             throw 'UNKNOWN_MATRIX_CASE'
           }

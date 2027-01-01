@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import puppeteer from 'puppeteer-core';
+
+const application=resolve('application');
+const sha=createHash('sha256').update(readFileSync(resolve(application,'background.js')))
+ .digest('hex').toUpperCase();
+assert.equal(sha,'F1B398F6F6209C3A9D7072C3C78FEA5F931563343C073717902986AEEC51CB6A');
+assert.ok(process.env.CHROME_BIN,'Pinned Chrome for Testing binary absent');
+let browser;
+try {
+ browser=await puppeteer.launch({executablePath:process.env.CHROME_BIN,headless:true,
+  args:['--no-first-run','--disable-default-apps',
+   '--disable-extensions-except='+application,'--load-extension='+application]});
+ const version=await browser.version();
+ assert.match(version,/159\.0\.8154\.107/);
+ const target=await browser.waitForTarget(t=>t.type()==='service_worker'&&
+  t.url().startsWith('chrome-extension://'),{timeout:45000});
+ const worker=await target.worker();
+ assert.ok(worker,'Actual MV3 service worker not attached');
+ const result=await worker.evaluate(async ()=>{
+  const receiptKey='__skipeon_qualification_only_session_roundtrip';
+  const lockName='skipeon-qualification-only-native-lock';
+  const counters={created:0,removed:0,maxActive:0,active:0,locks:0};
+  let tab=null;
+  try {
+   const prior=await chrome.storage.local.get(null);
+   if(Object.keys(prior).length!==0)
+    throw Error('NOT_FRESH_ISOLATED_CHROME_PROFILE');
+   if(typeof resolveTargetTab!=='function')
+    throw Error('REAL_RESOLVER_NOT_ACCESSIBLE');
+   const before=await chrome.tabs.query({});
+   // Exercise actual original source with a stopped, previously attempted
+   // occurrence. It has NO Start authority and must not create a tab.
+   const unsafe={status:'STOPPED',phase:'READY',runEpoch:'test-only',
+    tabId:187654321,targetUrl:'https://chatgpt.com/',
+    queue:['THIS_STRING_IS_NEVER_SUBMITTED'],sendAttempt:2,
+    lastAttemptOutcome:{kind:'UNKNOWN_INJECTION_RESULT'}};
+   const unsafeResult=await resolveTargetTab(unsafe);
+   const afterUnsafe=await chrome.tabs.query({});
+   if(unsafeResult!==null || afterUnsafe.length!==before.length)
+    throw Error('PRIOR_SEND_FAIL_CLOSED_VIOLATION');
+   await Promise.all(Array.from({length:8},(_,i)=>
+    navigator.locks.request(lockName,{mode:'exclusive'},async lock=>{
+     if(!lock||lock.name!==lockName||lock.mode!=='exclusive')
+      throw Error('WEB_LOCK_PROOF_INVALID');
+     counters.locks++;counters.active++;
+     counters.maxActive=Math.max(counters.maxActive,counters.active);
+     await new Promise(ok=>setTimeout(ok,9+i%3));
+     counters.active--;
+    })
+   ));
+   if(counters.locks!==8||counters.maxActive!==1||counters.active!==0)
+    throw Error('NATIVE_WEB_LOCK_CONTENTION_FAILED');
+   const nonce='G16_NATIVE_SESSION_PROOF_ONLY';
+   await chrome.storage.session.set({[receiptKey]:nonce});
+   const session=await chrome.storage.session.get(receiptKey);
+   if(session[receiptKey]!==nonce)
+    throw Error('NATIVE_SESSION_STORAGE_ROUNDTRIP_FAILED');
+   await chrome.storage.session.remove(receiptKey);
+   if((await chrome.storage.session.get(receiptKey))[receiptKey]!==undefined)
+    throw Error('NATIVE_SESSION_STORAGE_REMOVE_FAILED');
+   const url=chrome.runtime.getURL('health.html');
+   tab=await chrome.tabs.create({url,active:false});
+   counters.created++;
+   if(!Number.isSafeInteger(tab?.id)||!Number.isSafeInteger(tab?.windowId))
+    throw Error('NATIVE_CHROME_CREATE_INVALID_ID');
+   const physical=await chrome.tabs.get(tab.id);
+   if(physical.id!==tab.id||physical.windowId!==tab.windowId||
+      physical.url!==url)
+    throw Error('NATIVE_CHROME_TAB_IDENTITY_MISMATCH');
+   await chrome.tabs.remove(tab.id);
+   counters.removed++;
+   let physicallyClosed=false;
+   for(let attempt=0;attempt<6;attempt++) {
+    try {await chrome.tabs.get(tab.id)}
+    catch (err) {
+     if(/No tab with id\b/i.test(String(err?.message??err))) {
+      physicallyClosed=true;break;
+     }
+     throw err;
+    }
+    await new Promise(ok=>setTimeout(ok,60));
+   }
+   if(!physicallyClosed)throw Error('NATIVE_CHROME_REMOVE_NOT_CONFIRMED');
+   tab=null;
+   const final=await chrome.tabs.query({});
+   if(final.length!==before.length)
+    throw Error('NATIVE_TAB_INVENTORY_NOT_RESTORED');
+   const localAfter=await chrome.storage.local.get(null);
+   if(Object.keys(localAfter).length!==0)
+    throw Error('PRODUCTION_AUTOMATION_STORAGE_MUTATED');
+   return {
+    scope:'Actual MV3 source resolver negative call; native Chrome APIs exercised in signed-out isolated profile',
+    recoveryFunction:'resolveTargetTab',
+    stoppedPriorSendNoTabCreate:true,
+    sourceFunctionNoAppCanonicalWrites:true,
+    exclusiveLockEntries:counters.locks,
+    maximumSimultaneousNativeLocks:counters.maxActive,
+    nativeSessionStorageRoundtrip:true,
+    physicalChromeCreates:counters.created,
+    physicalChromeRemoves:counters.removed,
+    physicalClosureIndependentlyConfirmed:physicallyClosed,
+    localAutomationStateChanged:false,
+    authenticatedPhysicalSends:0,
+    releaseAuthority:false
+   };
+  } finally {
+   if(tab?.id) {try {await chrome.tabs.remove(tab.id)} catch{}}
+   try {await chrome.storage.session.remove(receiptKey)}catch{}
+  }
+ });
+ assert.equal(result.stoppedPriorSendNoTabCreate,true);
+ assert.equal(result.exclusiveLockEntries,8);
+ assert.equal(result.maximumSimultaneousNativeLocks,1);
+ assert.equal(result.nativeSessionStorageRoundtrip,true);
+ assert.equal(result.physicalChromeCreates,1);
+ assert.equal(result.physicalChromeRemoves,1);
+ assert.equal(result.physicalClosureIndependentlyConfirmed,true);
+ assert.equal(result.authenticatedPhysicalSends,0);
+ assert.equal(result.releaseAuthority,false);
+ console.log(JSON.stringify({
+  qualification:'EXACT_SOURCE_ACTUAL_MV3_CHROME_NATIVE_RECOVERY_BOUNDARY_NONRELEASE',
+  sourceSHA256:sha,
+  chrome:version,
+  ...result
+ }));
+} finally {await browser?.close()}
