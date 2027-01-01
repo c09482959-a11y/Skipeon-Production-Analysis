@@ -1,0 +1,38 @@
+name: V7O9 native original uncertain-Send hold and 7 mutation escapes NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/v7o9-uncertain-send-hold-mutations-20270101-nonrelease]
+    paths:
+      - 'tests/v7o9-uncertain-hold/**'
+      - '.github/workflows/v7o9-uncertain-send-hold-and-mutants-nonrelease.yml'
+permissions:
+  contents: read
+jobs:
+  native-uncertain-send-holds:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact public source and source-attested native hold oracle
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Use pinned Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify immutable source and original seven plus seven population
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=Get-Content 'tests/v7o9-uncertain-hold/V7O9_UNCERTAIN_SEND_ORACLE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($m.positiveNativeHoldScenarios -ne 7 -or $m.requiredMutationRouteEscapeDetections -ne 7 -or $m.unchangedOriginalG16Population -ne 2592 -or $m.allOriginalG16AssertionsWaived -ne 0 -or $m.actualPhysicalSends -ne 0 -or $m.releaseAuthority -ne $false) { throw 'V7O9_NATIVE_HOLD_POPULATION_DRIFT' }
+          if ((Get-FileHash 'application/background.js' -Algorithm SHA256).Hash -ne $m.sourceBackgroundSHA256) { throw 'V7O9_FULL_SOURCE_DRIFT' }
+          if ((Get-FileHash 'tests/v7o9-uncertain-hold/V7O9_UNCERTAIN_SEND_NATIVE_HOLD_AND_MUTANTS.cjs' -Algorithm SHA256).Hash -ne $m.oracleSHA256) { throw 'V7O9_HOLD_ORACLE_DRIFT' }
+      - name: Execute 7 native uncertain-Send holds and 7 deliberately escaped mutations
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $result=& node 'tests/v7o9-uncertain-hold/V7O9_UNCERTAIN_SEND_NATIVE_HOLD_AND_MUTANTS.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'V7O9_NATIVE_UNCERTAIN_SEND_HOLD_FAILED' }
+          $v=$result | ConvertFrom-Json
+          if ($v.allPassed -ne $true -or $v.positiveNativeHoldScenarios -ne 7 -or $v.criticalGuardMutationsDetected -ne 7 -or $v.originalG16Waivers -ne 0 -or $v.physicalSends -ne 0 -or $v.releaseAuthority -ne $false) { throw 'V7O9_HOLD_MUTANT_POPULATION_REDUCED' }
+          Write-Host $result
