@@ -42,3 +42,27 @@ jobs:
           $r = $out | ConvertFrom-Json
           if ($r.passed -ne 31 -or $r.total -ne 31 -or $r.releaseAuthority -ne $false -or $r.sourceSHA256 -ne 'F1B398F6F6209C3A9D7072C3C78FEA5F931563343C073717902986AEEC51CB6A') { throw 'TARGETED_SOURCE_PROOF_INCOMPLETE' }
           Write-Host 'G16 untouched-root synthetic 31/31 PASS, release authority false'
+      - name: Verify cross-worker and crash-restart oracle identity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected='915F82EDE2D59C3C27439F272DE68047941F0D88B359361D9E7160FCD6A131EB'
+          if ((Get-FileHash 'tests/g16-virgin-root/competing-worker-oracle.cjs').Hash -ne $expected) { throw 'CROSS_WORKER_ORACLE_SHA_DRIFT' }
+          if ((Get-FileHash 'application/background.js').Hash -ne 'F1B398F6F6209C3A9D7072C3C78FEA5F931563343C073717902986AEEC51CB6A') { throw 'SOURCE_SHA_DRIFT' }
+      - name: Execute real-resolver synthetic worker contention and crash boundaries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $out=& node tests/g16-virgin-root/competing-worker-oracle.cjs application/background.js
+          if ($LASTEXITCODE -ne 0) { throw 'CROSS_WORKER_SOURCE_ORACLE_FAILED' }
+          $r=$out | ConvertFrom-Json
+          if ($r.passed -ne 9 -or $r.total -ne 9 -or $r.releaseAuthority -ne $false -or
+              $r.testedSourceSHA256 -ne 'F1B398F6F6209C3A9D7072C3C78FEA5F931563343C073717902986AEEC51CB6A') {
+            throw 'CROSS_WORKER_SOURCE_PROOF_INCOMPLETE'
+          }
+          foreach ($row in $r.rows) {
+            if ($row.pass -ne $true -or $row.creates -gt 1 -or $row.maxParallelLocks -ne 1) {
+              throw 'CROSS_WORKER_DUPLICATE_OR_LOCK_DEFECT'
+            }
+          }
+          Write-Host 'G16 cross-worker/restart 9/9 PASS, no second Create, release authority false'
