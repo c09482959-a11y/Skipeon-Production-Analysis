@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const sourcePath=path.join(__dirname,'background.js');
 const raw=fs.readFileSync(sourcePath);
-const expected='6F0A0EE8DB940A8011F8ADD8ED256B46F33BC4DAD4A79C35BED7DC0104F877F9';
+const expected='D19BE311059888F68C3C238E6AAB2D131D1571B3CA4777CC16427AEA9FE08973';
 assert.equal(crypto.createHash('sha256').update(raw).digest('hex').toUpperCase(),expected);
 const source=raw.toString('utf8').replace(/\r\n/g,'\n');
 function between(first,last){const a=source.indexOf(first),b=source.indexOf(last,a+first.length);assert.ok(a>=0&&b>a,first);return source.slice(a,b);}

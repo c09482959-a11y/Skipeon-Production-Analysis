@@ -19965,12 +19965,22 @@ async function commitSubmissionAcknowledgment(state, evidence) {
         !Number.isSafeInteger(state.submissionClickLatchedAt) ||
         state.submissionClickLatchedAt <= 0 ||
         state.submissionClickLatchedAt > Date.now() ||
-        !evidence || evidence.submitted !== true) return false;
+        !evidence || typeof evidence !== 'object' || Array.isArray(evidence)) return false;
     // Canonical WAITING requires exact newly observed physical user-turn
     // identity, regardless of which acknowledgment caller supplied it.
     // Keyless count/progress evidence stays unresolved without releasing
     // an uncertain Send latch or granting speculative queue credit.
-    const key = evidence.userTurnKey;
+    // A physical acknowledgement must carry its own data fields.
+    // Snapshot the two admission facts without reading inherited values or getters.
+    let key;
+    try {
+        const submittedSlot = Object.getOwnPropertyDescriptor(evidence, 'submitted');
+        const keySlot = Object.getOwnPropertyDescriptor(evidence, 'userTurnKey');
+        if (!submittedSlot || !Object.hasOwn(submittedSlot, 'value') ||
+            submittedSlot.value !== true || !keySlot ||
+            !Object.hasOwn(keySlot, 'value')) return false;
+        key = keySlot.value;
+    } catch { return false; }
     if (typeof key !== 'string' || !key || key !== key.trim() ||
         /^fallback-turn-/i.test(key)) return false;
     // The durable old-turn baseline is security evidence, not an array

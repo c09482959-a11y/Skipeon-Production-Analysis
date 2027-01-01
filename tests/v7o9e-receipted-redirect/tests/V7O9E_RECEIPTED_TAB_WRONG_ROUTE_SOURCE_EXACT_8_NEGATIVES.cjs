@@ -7,7 +7,7 @@ const {webcrypto,createHash}=require('node:crypto');
 const {TextEncoder}=require('node:util');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'background.js'), 'utf8').replace(/\r\n/g, '\n');
-const pinnedBackgroundSHA256 = '6F0A0EE8DB940A8011F8ADD8ED256B46F33BC4DAD4A79C35BED7DC0104F877F9';
+const pinnedBackgroundSHA256 = 'D19BE311059888F68C3C238E6AAB2D131D1571B3CA4777CC16427AEA9FE08973';
 assert.equal(createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', 'background.js'))).digest('hex').toUpperCase(),pinnedBackgroundSHA256, 'EXACT_APPLICATION_BACKGROUND_SOURCE_SHA_DRIFT');
 
 function between(start, end) {

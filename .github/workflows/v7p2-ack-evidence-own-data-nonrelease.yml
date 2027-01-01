@@ -1,0 +1,36 @@
+name: V7P2 exact-source acknowledgement evidence NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/v7p2-ack-evidence-own-data-20270101-nonrelease]
+permissions:
+  contents: read
+jobs:
+  exact-acknowledgement:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Check source and oracle SHA256 and G16 original fixtures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((Get-FileHash 'application/background.js').Hash -ne 'D19BE311059888F68C3C238E6AAB2D131D1571B3CA4777CC16427AEA9FE08973') { throw 'SOURCE_DRIFT' }
+          if ((Get-FileHash 'tests/v7p2-ack-evidence/ACK_EVIDENCE_OWN_DATA_ORACLE.cjs').Hash -ne '4DD7B91F2374C0C033C5DE8812638CF71DDD52AD951844F71DA2459F8B6E0345') { throw 'ORACLE_DRIFT' }
+          $g=Get-Content 'tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($g.candidateBackgroundSHA256 -ne 'D19BE311059888F68C3C238E6AAB2D131D1571B3CA4777CC16427AEA9FE08973' -or $g.lanes.Count -ne 8 -or $g.originalAssertionsWaived -ne 0) { throw 'G16_SCOPE_DRIFT' }
+          foreach ($lane in $g.lanes) {
+            if ((Get-FileHash -LiteralPath $lane.fixture).Hash -ne $lane.fixtureSHA256) { throw 'ORIGINAL_FIXTURE_DRIFT' }
+          }
+      - name: Execute exact acknowledgement safety test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $out=& node 'tests/v7p2-ack-evidence/ACK_EVIDENCE_OWN_DATA_ORACLE.cjs' 'application/background.js'
+          if ($LASTEXITCODE -ne 0) { throw 'ACKNOWLEDGEMENT_FAILED' }
+          $r=$out | ConvertFrom-Json
+          if ($r.sha256 -ne 'D19BE311059888F68C3C238E6AAB2D131D1571B3CA4777CC16427AEA9FE08973' -or $r.passed -ne 12 -or $r.total -ne 12 -or $r.getterCalls -ne 0) { throw 'ACKNOWLEDGEMENT_PROOF_INCOMPLETE' }
+          Write-Host $out
