@@ -1,7 +1,11 @@
 name: G16 current source exact staged QA132 QA988 Chrome and CodeQL NONRELEASE
 on:
-  workflow_dispatch:
-permissions:
+  push:
+    branches: [qualification/g16-virgin-root-reservation-20270101-nonrelease]
+    paths:
+      - .github/workflows/g16-staged-current-source-exact-nonrelease.yml
+      - tests/g16-staged-exact-qualification/**
+  workflow_dispatch:permissions:
   contents: read
 jobs:
   actual-mv3-chrome:
