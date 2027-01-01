@@ -1,6 +1,6 @@
 {
   "schema": "skipeon-eight-lane-source-exact-unwaived-original-g16-v1",
-  "candidateBackgroundSHA256": "99C7AC51C727CD5CB588AE72760B5A4D16595C4959E329E60AFCF35698F7E074",
+  "candidateBackgroundSHA256": "83B9308B655270F6235D889C4D0284C368A6309289962C0BD199E1EEEA03DDA2",
   "parentCommit": "329b530dd09e1eb4dc7d2604326314274d7d3ff5",
   "populationPerLane": 324,
   "eightLanePopulation": 2592,
@@ -11,7 +11,7 @@
       "lane": "LEGACY_ORIGINAL",
       "fixture": "tests/g16/ORIGINAL/queue_regression_tests.js",
       "sourceParent": "tests/g16",
-      "fixtureSHA256": "8363D03E1EFC4131A5A1B445C3D4798F9B24CC8AA57FB2D7631460350AB35852",
+      "fixtureSHA256": "56A48C4B699CEA0DC8AFEFB0EA3EC2485F7A79AF2D1E70966E6D2FBCE3982D9E",
       "historicalPassed": 257,
       "historicalFailedUnwaived": 67
     },
@@ -19,7 +19,7 @@
       "lane": "LEGACY_ADAPTED",
       "fixture": "tests/g16/ADAPTED/queue_regression_tests.js",
       "sourceParent": "tests/g16",
-      "fixtureSHA256": "E2D125F71DACAE4B55E1EB1B7AE852C36BBB18FB2FD80BF6196D01404FE935F1",
+      "fixtureSHA256": "538DE67F4AC3941C559D75286420F31CE9B557915F677390B4ADE9953A1ED4AC",
       "historicalPassed": 257,
       "historicalFailedUnwaived": 67
     },
@@ -27,7 +27,7 @@
       "lane": "ADAPTED_PRIMARY",
       "fixture": "tests/g16_modern/ADAPTED/PRIMARY/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ADAPTED/PRIMARY",
-      "fixtureSHA256": "4F6F18BEE31F2EA5F7AD4189D69048646B1B7785C226316C20B27D75EE186A98",
+      "fixtureSHA256": "28D8E9FD4C2C316B772E52F50DCD4F07C5F0A63C7B69D891471EDC719EBED723",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -35,7 +35,7 @@
       "lane": "ADAPTED_IDENTICAL",
       "fixture": "tests/g16_modern/ADAPTED/IDENTICAL/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ADAPTED/IDENTICAL",
-      "fixtureSHA256": "4F6F18BEE31F2EA5F7AD4189D69048646B1B7785C226316C20B27D75EE186A98",
+      "fixtureSHA256": "28D8E9FD4C2C316B772E52F50DCD4F07C5F0A63C7B69D891471EDC719EBED723",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -43,7 +43,7 @@
       "lane": "ORIGINAL_MODERN_PRIMARY",
       "fixture": "tests/g16_modern/ORIGINAL_MODERN/PRIMARY/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ORIGINAL_MODERN/PRIMARY",
-      "fixtureSHA256": "672234C2AD6BB5A2F51F042EEE668F3DAD6C88F403A809D60601FAA5AE4CBF20",
+      "fixtureSHA256": "3A0179631E28215A1F969D34A6A4A9ECA76C7BA7577C1B8155FBE1C36CF62C56",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -51,7 +51,7 @@
       "lane": "ORIGINAL_MODERN_IDENTICAL",
       "fixture": "tests/g16_modern/ORIGINAL_MODERN/IDENTICAL/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/ORIGINAL_MODERN/IDENTICAL",
-      "fixtureSHA256": "672234C2AD6BB5A2F51F042EEE668F3DAD6C88F403A809D60601FAA5AE4CBF20",
+      "fixtureSHA256": "3A0179631E28215A1F969D34A6A4A9ECA76C7BA7577C1B8155FBE1C36CF62C56",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -59,7 +59,7 @@
       "lane": "FROZEN_PRIMARY",
       "fixture": "tests/g16_modern/FROZEN/PRIMARY/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/FROZEN/PRIMARY",
-      "fixtureSHA256": "06D8B28952062340F521EB606EBBADF22A2113C2A9C0D155ECE35130B5C8317A",
+      "fixtureSHA256": "43769671EF09602419CF355A94CF6A037568C9D52ADABAA11825B2FDADB22361",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     },
@@ -67,7 +67,7 @@
       "lane": "FROZEN_IDENTICAL",
       "fixture": "tests/g16_modern/FROZEN/IDENTICAL/tests/queue_regression_tests.js",
       "sourceParent": "tests/g16_modern/FROZEN/IDENTICAL",
-      "fixtureSHA256": "06D8B28952062340F521EB606EBBADF22A2113C2A9C0D155ECE35130B5C8317A",
+      "fixtureSHA256": "43769671EF09602419CF355A94CF6A037568C9D52ADABAA11825B2FDADB22361",
       "historicalPassed": 256,
       "historicalFailedUnwaived": 68
     }
@@ -76,10 +76,18 @@
   "modernPackageCommonJS": true,
   "modernPackageSHA256": "A51BFF776FDD53226E2E67D8F654D17DADFE3DECC8BF8BF869CBA3AFF9813826",
   "V7O7IsolatedEvidence": {
-    "candidateSourceSHA256": "99C7AC51C727CD5CB588AE72760B5A4D16595C4959E329E60AFCF35698F7E074",
+    "candidateSourceSHA256": "83B9308B655270F6235D889C4D0284C368A6309289962C0BD199E1EEEA03DDA2",
     "singleOriginalRebindCaseImproved": true,
     "adversarialHoldCasesPassing": 16,
     "wholeHostedEvidence": "PENDING",
     "releaseAuthority": false
+  },
+  "V7O7cLocalEngineeringResults": {
+    "originalG16Population": 2592,
+    "isolatedCandidatePassed": 2058,
+    "isolatedCandidateFailedUnwaived": 534,
+    "hostedExactCommit": "PENDING",
+    "sourceTypeNarrowingErrorsStillOpen": 4,
+    "noReleaseAuthority": true
   }
 }

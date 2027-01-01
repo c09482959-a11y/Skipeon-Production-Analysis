@@ -9647,7 +9647,9 @@ async function resolveTargetTab(state) {
     // No new Send, tab creation, URL change or stored owner mutation occurs
     // while performing these read-only checks.
     if (rebound.id !== state.tabId) {
-        if (!Number.isSafeInteger(state.tabId) || state.tabId < 0 ||
+        if (typeof state.tabId !== 'number' ||
+            !Number.isSafeInteger(state.tabId) || state.tabId < 0 ||
+            typeof rebound.id !== 'number' ||
             !Number.isSafeInteger(rebound.id) || rebound.id < 0 ||
             !await independentlyConfirmClosedTab(state.tabId) ||
             !stillExactReboundOwner()) return null;
