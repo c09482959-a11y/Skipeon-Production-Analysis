@@ -1,0 +1,76 @@
+{
+  "schema": "skipeon-eight-lane-source-exact-unwaived-original-g16-v1",
+  "candidateBackgroundSHA256": "369C855A992ED18564DCAD6821672AF37A643385A4F3D1E3EDAB1B30BE50236B",
+  "parentCommit": "329b530dd09e1eb4dc7d2604326314274d7d3ff5",
+  "populationPerLane": 324,
+  "eightLanePopulation": 2592,
+  "historicalUnwaivedFailures": 542,
+  "originalAssertionsWaived": 0,
+  "lanes": [
+    {
+      "lane": "LEGACY_ORIGINAL",
+      "fixture": "tests/g16/ORIGINAL/queue_regression_tests.js",
+      "sourceParent": "tests/g16",
+      "fixtureSHA256": "362B3DFC79283051ABF7A5D01856E78782DEC6CE7A364F676A2EF8FA1199FAAE",
+      "historicalPassed": 257,
+      "historicalFailedUnwaived": 67
+    },
+    {
+      "lane": "LEGACY_ADAPTED",
+      "fixture": "tests/g16/ADAPTED/queue_regression_tests.js",
+      "sourceParent": "tests/g16",
+      "fixtureSHA256": "D6DB7058053BC295EFF19C5AB296BDF29B2D1EE0D4656B2BAA39A841DE803A7A",
+      "historicalPassed": 257,
+      "historicalFailedUnwaived": 67
+    },
+    {
+      "lane": "ADAPTED_PRIMARY",
+      "fixture": "tests/g16_modern/ADAPTED/PRIMARY/tests/queue_regression_tests.js",
+      "sourceParent": "tests/g16_modern/ADAPTED/PRIMARY",
+      "fixtureSHA256": "58A65A38B1121D6AD8BBB071ECCB3414CA7E754EEDC11A4AB58232EA150AB14A",
+      "historicalPassed": 256,
+      "historicalFailedUnwaived": 68
+    },
+    {
+      "lane": "ADAPTED_IDENTICAL",
+      "fixture": "tests/g16_modern/ADAPTED/IDENTICAL/tests/queue_regression_tests.js",
+      "sourceParent": "tests/g16_modern/ADAPTED/IDENTICAL",
+      "fixtureSHA256": "58A65A38B1121D6AD8BBB071ECCB3414CA7E754EEDC11A4AB58232EA150AB14A",
+      "historicalPassed": 256,
+      "historicalFailedUnwaived": 68
+    },
+    {
+      "lane": "ORIGINAL_MODERN_PRIMARY",
+      "fixture": "tests/g16_modern/ORIGINAL_MODERN/PRIMARY/tests/queue_regression_tests.js",
+      "sourceParent": "tests/g16_modern/ORIGINAL_MODERN/PRIMARY",
+      "fixtureSHA256": "3234524346EC31E5E20E448208193B3F96580A96C647DC63B62EF37EC85E7EDF",
+      "historicalPassed": 256,
+      "historicalFailedUnwaived": 68
+    },
+    {
+      "lane": "ORIGINAL_MODERN_IDENTICAL",
+      "fixture": "tests/g16_modern/ORIGINAL_MODERN/IDENTICAL/tests/queue_regression_tests.js",
+      "sourceParent": "tests/g16_modern/ORIGINAL_MODERN/IDENTICAL",
+      "fixtureSHA256": "3234524346EC31E5E20E448208193B3F96580A96C647DC63B62EF37EC85E7EDF",
+      "historicalPassed": 256,
+      "historicalFailedUnwaived": 68
+    },
+    {
+      "lane": "FROZEN_PRIMARY",
+      "fixture": "tests/g16_modern/FROZEN/PRIMARY/tests/queue_regression_tests.js",
+      "sourceParent": "tests/g16_modern/FROZEN/PRIMARY",
+      "fixtureSHA256": "006C6598073C9A1F41F9239C02DBA0F87180C3CE3700DB84DC5FE28690C5045A",
+      "historicalPassed": 256,
+      "historicalFailedUnwaived": 68
+    },
+    {
+      "lane": "FROZEN_IDENTICAL",
+      "fixture": "tests/g16_modern/FROZEN/IDENTICAL/tests/queue_regression_tests.js",
+      "sourceParent": "tests/g16_modern/FROZEN/IDENTICAL",
+      "fixtureSHA256": "006C6598073C9A1F41F9239C02DBA0F87180C3CE3700DB84DC5FE28690C5045A",
+      "historicalPassed": 256,
+      "historicalFailedUnwaived": 68
+    }
+  ],
+  "releaseAuthority": false
+}
