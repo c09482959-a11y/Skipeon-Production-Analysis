@@ -1,0 +1,28 @@
+{
+  "schema": "skipeon-v7p0-own-enumerable-data-session-proof-exact-source-security-repair-nonrelease-v1",
+  "parentSourceSHA256": "240AD2BA35DEA2CFC44E2C2D6506B31260A93DC8C89E04B770C4CDF1CCA86100",
+  "candidateSourceSHA256": "F4354B2F98E7100292F52F7DD6DA692EDC37A4586AA16EB9BC1F9F8AD499CD00",
+  "newNativeOracleSHA256": "4895AF3DB4BCCA99982579B3C0F83D7CAB27759F80F2329B244C23EB6737095F",
+  "previousSevenFieldOracleSHA256": "DC2B6C95A29995B6D412A99F553A391D89D98CA08C7187D270200EFA240F930E",
+  "oldSourceAcceptedInheritedOwner": true,
+  "oldSourceAcceptedAccessorOwner": true,
+  "candidateRejectsInheritedAndAccessor": true,
+  "positiveOwnDataRecords": 3,
+  "rejectedUntrustedDataRecords": 7,
+  "criticalBypassMutantsKilled": 4,
+  "previousSevenFieldOriginalTests": {
+    "positive": 1,
+    "negative": 34,
+    "criticalMutants": 8
+  },
+  "fullOriginalG16Population": 2592,
+  "originalG16HistoricalUnwaivedFailed": 494,
+  "originalG16HistoricalOpenTitles": 62,
+  "originalG16OriginalAssertionsWaived": 0,
+  "originalG16FixturesModified": false,
+  "applicationSourceModifiedInThisWave": true,
+  "originalRemoteReleasePointerUpdated": false,
+  "installedProductionModified": false,
+  "signedInPhysicalSends": 0,
+  "releaseAuthority": false
+}

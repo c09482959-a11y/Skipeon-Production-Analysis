@@ -1,7 +1,7 @@
 {
   "schema": "skipeon-v7o9d-original-case315-exclusive-lock-8-lane-nonrelease-v1",
-  "sourceSHA256": "240AD2BA35DEA2CFC44E2C2D6506B31260A93DC8C89E04B770C4CDF1CCA86100",
-  "nativeSafetySHA256": "87780C25394449B93EC666C5A3F4B98EB4C6B229442DD6945AC845FA42F80853",
+  "sourceSHA256": "F4354B2F98E7100292F52F7DD6DA692EDC37A4586AA16EB9BC1F9F8AD499CD00",
+  "nativeSafetySHA256": "19856F7B468B8EBC1560B0AEC2C9916B58F33021CDFD0A2823AE83C3ECAF9AA6",
   "originalOrdinal": 315,
   "originalTitle": "Changing error rollover rejects changed chat and cannot authorize a new tab",
   "eightOriginalLanes": 8,
