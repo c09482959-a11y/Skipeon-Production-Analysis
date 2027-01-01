@@ -106,8 +106,20 @@ function modifiedCase(id) {
  const record=cases.find(x=>x[0]===id);
  assert.ok(record,'UNKNOWN_NEGATIVE_'+id);
  const [,needle,replacement]=record;
- assert.equal(rejectedBase.split(needle).length,2,'NONUNIQUE_NEGATIVE_FIXTURE_'+id);
- return rejectedBase.replace(needle,replacement);
+ let fixture=rejectedBase;
+ if(id==='postwrite_emergency_session_stop'){
+  // A real Chrome storage.session API includes durable set, not get alone.
+  // This specific negative must persist the injected emergency Stop before
+  // the original postwrite admission check is allowed to inspect it.
+  const writes='        const writes=[];';
+  const session='session:{get:async()=>({skipeonStopRecoveryFenceV1:null})}';
+  assert.equal(fixture.split(writes).length,2,'NEGATIVE_SESSION_STATE_ANCHOR');
+  assert.equal(fixture.split(session).length,2,'NEGATIVE_SESSION_SET_ANCHOR');
+  fixture=fixture.replace(writes,writes+'\n        const sessionRecords={skipeonStopRecoveryFenceV1:null};')
+   .replace(session,'session:{get:async()=>({...sessionRecords}),set:async patch=>Object.assign(sessionRecords,patch)}');
+ }
+ assert.equal(fixture.split(needle).length,2,'NONUNIQUE_NEGATIVE_FIXTURE_'+id);
+ return fixture.replace(needle,replacement);
 }
 function mutatedSource(id,needle,repl,where='rebound') {
  let start,stop;

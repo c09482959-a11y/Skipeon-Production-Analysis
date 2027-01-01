@@ -2,11 +2,17 @@
   "schema": "skipeon-v7o7-single-original-g16-case-modernized-physical-closure-and-16-negatives-v1",
   "candidateBackgroundSHA256": "83B9308B655270F6235D889C4D0284C368A6309289962C0BD199E1EEEA03DDA2",
   "originalFixtureSHA256": "56A48C4B699CEA0DC8AFEFB0EA3EC2485F7A79AF2D1E70966E6D2FBCE3982D9E",
-  "oracleSHA256": "342D6E0FD7E4D997DDE0021DB474985612BCFA1CC89F4A01359DEAC439A06343",
+  "oracleSHA256": "985A7700E021B31898B475EE04300F11FAEBF559D31657407124CF23859684FB",
   "originalAssertionsWaived": 0,
   "positiveCases": 1,
   "adversarialNegativeCases": 16,
   "mutationDetectionsRequired": 6,
   "releaseAuthority": false,
-  "syntheticPhysicalSends": 0
+  "syntheticPhysicalSends": 0,
+  "V7O7d": {
+    "testOnlyChromeSessionSetRestoredForEmergencyStopNegative": true,
+    "sourceSHA256Unchanged": "83B9308B655270F6235D889C4D0284C368A6309289962C0BD199E1EEEA03DDA2",
+    "originalAssertionsRemoved": 0,
+    "releaseAuthority": false
+  }
 }
