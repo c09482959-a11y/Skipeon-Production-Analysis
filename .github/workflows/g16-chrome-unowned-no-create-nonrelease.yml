@@ -1,0 +1,51 @@
+name: G16 native Chrome exact-source unowned recovery denies Create NONRELEASE
+on:
+  push:
+    branches: [qualification/g16-virgin-root-reservation-20270101-nonrelease]
+    paths:
+      - .github/workflows/g16-chrome-unowned-no-create-nonrelease.yml
+      - tests/g16-virgin-root/actual-chrome-unowned-recovery-no-create.mjs
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-unowned-recovery:
+    name: Actual Chrome MV3 denies four forged recoveries before physical Create
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Checkout approved public exact source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify immutable source and original no-Create safety test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((Get-FileHash 'application/background.js').Hash -ne 'FD190B56C68C972B1B5DC7EE52CAC023B8958A0A68D122822CF6E848C83444DE') { throw 'SOURCE_SHA_DRIFT' }
+          if ((Get-FileHash 'tests/g16-virgin-root/actual-chrome-unowned-recovery-no-create.mjs').Hash -ne '51FF2165C0D7CEA3F9A9E08AC93B2D7F33E767DD37A3B2619F4F28B1D5CD5038') { throw 'NATIVE_NEGATIVE_TEST_SHA_DRIFT' }
+      - name: Pin Node.js 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+          cache: npm
+      - name: Install locked Puppeteer with scripts disabled
+        shell: pwsh
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'PINNED_NPM_INSTALL_FAILED' }
+      - name: Install pinned Chrome for Testing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $version='159.0.8154.107'
+          $url="https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-win64.zip"
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\chrome-win64.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\chrome-win64.zip" -DestinationPath "$env:RUNNER_TEMP\chrome-cft"
+          $chrome=Join-Path $env:RUNNER_TEMP 'chrome-cft\chrome-win64\chrome.exe'
+          if (!(Test-Path $chrome)) { throw 'CHROME_MISSING' }
+          if ((Get-Item $chrome).VersionInfo.FileVersion -ne $version) { throw 'CHROME_VERSION_DRIFT' }
+          "CHROME_BIN=$chrome" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Reject four fabricated live-state recoveries using original MV3 source
+        shell: pwsh
+        run: |
+          & node tests/g16-virgin-root/actual-chrome-unowned-recovery-no-create.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'UNOWNED_RECOVERY_CHROME_NEGATIVE_CASES_FAILED' }
