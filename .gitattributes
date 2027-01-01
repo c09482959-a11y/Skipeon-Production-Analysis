@@ -21,3 +21,4 @@ tests/v7o7-native-rebind/** -text
 tests/v7o9-uncertain-hold/** -text
 tests/v7o9a-watchdog/** -text
 tests/v7o9c-inventory-owner/** -text
+tests/v7o9d-exact-lock/** -text

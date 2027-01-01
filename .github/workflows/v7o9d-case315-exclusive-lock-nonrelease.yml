@@ -1,0 +1,84 @@
+name: V7O9d original case315 exclusive rollover Web Lock with native denials NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/v7o9d-original-case315-exact-rollover-lock-20270101-nonrelease]
+    paths: ['tests/v7o9d-exact-lock/**', 'tests/g16/**', 'tests/g16_modern/**', '.github/workflows/v7o9d-case315-exclusive-lock-nonrelease.yml']
+permissions:
+  contents: read
+jobs:
+  source-native-exclusive-lock-safety:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify unchanged actual application and native safety oracle SHA
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=Get-Content 'tests/v7o9d-exact-lock/V7O9D_CASE315_MANIFEST.json' -Raw | ConvertFrom-Json
+          $g=Get-Content 'tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($m.originalOrdinal -ne 315 -or $m.originalTotalPopulation -ne 2592 -or $m.originalAssertionsRemoved -ne 0 -or $m.nativePositive -ne 1 -or $m.nativeNegatives -ne 8 -or $m.nativeMutations -ne 2 -or $m.releaseAuthority -ne $false) { throw 'V7O9D_SAFETY_POPULATION_OR_WAIVER_DRIFT' }
+          if ($g.candidateBackgroundSHA256 -ne $m.sourceSHA256 -or $g.lanes.Count -ne 8 -or $g.originalAssertionsWaived -ne 0) { throw 'G16_ORIGINAL_SCOPE_DRIFT' }
+          if ((Get-FileHash -LiteralPath 'application/background.js' -Algorithm SHA256).Hash -ne $m.sourceSHA256) { throw 'SOURCE_SHA_DRIFT' }
+          if ((Get-FileHash -LiteralPath 'tests/v7o9d-exact-lock/V7O9D_ORIGINAL_SOURCE_EXCLUSIVE_WEBLOCK_POSITIVE_NEGATIVES_MUTANTS.cjs' -Algorithm SHA256).Hash -ne $m.nativeSafetySHA256) { throw 'NATIVE_SAFETY_ORACLE_SHA_DRIFT' }
+          foreach ($lane in $g.lanes) {
+            if ((Get-FileHash -LiteralPath $lane.fixture -Algorithm SHA256).Hash -ne $lane.fixtureSHA256) { throw 'ORIGINAL_FIXTURE_SHA_DRIFT' }
+            if (([regex]::Matches((Get-Content -LiteralPath $lane.fixture -Raw), 'await test\(')).Count -ne 324) { throw 'ORIGINAL_324_CASES_ABSENT' }
+          }
+          # Native oracle reads pinned application/background.js directly.
+      - name: Require source exact 1 positive 8 denials and 2 distinct guard mutations
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $text=& node 'tests/v7o9d-exact-lock/V7O9D_ORIGINAL_SOURCE_EXCLUSIVE_WEBLOCK_POSITIVE_NEGATIVES_MUTANTS.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'NATIVE_INVENTORY_REPLAY_IDENTITY_SAFETY_FAILED' }
+          $s=$text | ConvertFrom-Json
+          if ($s.allPassed -ne $true -or $s.positiveAccepted -ne 1 -or $s.negativeDenied -ne 8 -or $s.criticalGuardMutantsDetected -ne 2 -or $s.physicalSends -ne 0 -or $s.createdTabs -ne 0 -or $s.releaseAuthority -ne $false) { throw 'NATIVE_SAFETY_CASE_REDUCTION' }
+          Write-Host $text
+  original-case315:
+    name: G16 original case315 ${{ matrix.lane }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [LEGACY_ORIGINAL, LEGACY_ADAPTED, ADAPTED_PRIMARY, ADAPTED_IDENTICAL, ORIGINAL_MODERN_PRIMARY, ORIGINAL_MODERN_IDENTICAL, FROZEN_PRIMARY, FROZEN_IDENTICAL]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Require SHA pinned source original 324-case fixture and zero waived assertions
+        shell: pwsh
+        env:
+          G16_LANE: ${{ matrix.lane }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=Get-Content 'tests/v7o9d-exact-lock/V7O9D_CASE315_MANIFEST.json' -Raw | ConvertFrom-Json
+          $g=Get-Content 'tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($m.originalOrdinal -ne 315 -or $m.originalAssertionsRemoved -ne 0 -or $m.sourceSHA256 -ne $g.candidateBackgroundSHA256 -or $g.originalAssertionsWaived -ne 0) { throw 'ORIGINAL_CASE315_SCOPE_DRIFT' }
+          $rows=@($g.lanes | Where-Object { $_.lane -eq $env:G16_LANE })
+          if ($rows.Count -ne 1) { throw 'CASE315_WRONG_LANE' }
+          $subject=$rows[0]
+          if ((Get-FileHash -LiteralPath 'application/background.js' -Algorithm SHA256).Hash -ne $m.sourceSHA256) { throw 'SOURCE_SHA_MISMATCH' }
+          if ((Get-FileHash -LiteralPath $subject.fixture -Algorithm SHA256).Hash -ne $subject.fixtureSHA256) { throw 'ORIGINAL_FIXTURE_SHA_MISMATCH' }
+          if (([regex]::Matches((Get-Content -LiteralPath $subject.fixture -Raw),'await test\(')).Count -ne 324) { throw 'ORIGINAL_ASSERTION_POPULATION_MISMATCH' }
+          Copy-Item -LiteralPath 'application/background.js' -Destination (Join-Path $subject.sourceParent 'background.js') -Force
+      - name: Exact original case315 must pass unmodified original assertion
+        shell: pwsh
+        env:
+          G16_LANE: ${{ matrix.lane }}
+          SKI_QUEUE_CASE_ORDINAL: '315'
+          SKIPEON_G16_OFFLINE_FIXTURE_ONLY: '1'
+        run: |
+          $ErrorActionPreference='Stop'
+          $g=Get-Content 'tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $subject=@($g.lanes | Where-Object { $_.lane -eq $env:G16_LANE })[0]
+          $result=& node $subject.fixture 2>&1
+          $flat=$result -join [Environment]::NewLine
+          if ($LASTEXITCODE -ne 0 -or -not $flat.Contains('REGRESSION RESULTS: 1/1 passed') -or -not $flat.Contains('PASS Changing error rollover rejects changed chat and cannot authorize a new tab')) { Write-Host $flat; throw 'ORIGINAL_CASE315_FAILED' }
+          Write-Host $flat
