@@ -1,0 +1,42 @@
+name: V7O9f source-exact seven-field session proof 1 positive 34 negative 8 mutant NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/v7o9f-seven-field-session-receipt-proof-20270101-nonrelease]
+    paths: ['tests/v7o9f-session-proof/**', '.github/workflows/v7o9f-seven-field-session-proof-source-exact-nonrelease.yml']
+permissions:
+  contents: read
+jobs:
+  exact-seven-field-session-receipt-fail-closed:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Pin original source 2592 G16 assertions and new receipt safety oracle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $m=Get-Content 'tests/v7o9f-session-proof/V7O9F_SESSION_PROOF_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $g=Get-Content 'tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($m.positiveReceipts -ne 1 -or $m.rejectedInvalidReceipts -ne 34 -or $m.deliberateGuardMutations -ne 8 -or $m.originalG16Cases -ne 2592 -or $m.originalG16UnwaivedFailureCount -ne 494 -or $m.originalG16OpenTitles -ne 62 -or $m.waivedOriginalAssertions -ne 0 -or $m.applicationModified -ne $false -or $m.originalG16FixturesModified -ne $false -or $m.physicalSends -ne 0 -or $m.installedWrites -ne 0 -or $m.releaseAuthority -ne $false) { throw 'V7O9F_SOURCE_OR_SCOPE_DRIFT' }
+          if ($g.candidateBackgroundSHA256 -ne $m.backgroundSHA256 -or $g.originalAssertionsWaived -ne 0 -or $g.lanes.Count -ne 8) { throw 'G16_ZERO_WAIVER_SCOPE_DRIFT' }
+          if ((Get-FileHash 'application/background.js' -Algorithm SHA256).Hash -ne $m.backgroundSHA256) { throw 'REAL_APPLICATION_SOURCE_CHANGED' }
+          $oracle='tests/v7o9f-session-proof/V7O9F_EXACT_SEVEN_FIELD_SESSION_PROOF_34_DENIALS_8_MUTANTS.cjs'
+          if ((Get-FileHash $oracle -Algorithm SHA256).Hash -ne $m.oracleSHA256) { throw 'SOURCE_EXACT_NATIVE_ORACLE_SHA_CHANGED' }
+          foreach ($lane in $g.lanes) {
+            if ((Get-FileHash -LiteralPath $lane.fixture -Algorithm SHA256).Hash -ne $lane.fixtureSHA256) { throw "ORIGINAL_FIXTURE_SHA_CHANGED:$($lane.lane)" }
+            if (([regex]::Matches((Get-Content -LiteralPath $lane.fixture -Raw), 'await test\(')).Count -ne 324) { throw "ORIGINAL_324_TESTS_MISSING:$($lane.lane)" }
+          }
+      - name: Require exact native seven-field receipt proof, 34 negative rejections and 8 guard-mutant kills
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $text=& node 'tests/v7o9f-session-proof/V7O9F_EXACT_SEVEN_FIELD_SESSION_PROOF_34_DENIALS_8_MUTANTS.cjs'
+          if ($LASTEXITCODE -ne 0) { throw 'NATIVE_ORIGINAL_SESSION_PROOF_REJECTED' }
+          $r=$text | ConvertFrom-Json
+          $m=Get-Content 'tests/v7o9f-session-proof/V7O9F_SESSION_PROOF_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($r.passed -ne $true -or $r.authenticPositive -ne 1 -or $r.negativeRejections -ne 34 -or $r.criticalMutantsDetected -ne 8 -or $r.originalAssertionsWaived -ne 0 -or $r.installedWrites -ne 0 -or $r.newPhysicalSends -ne 0 -or $r.tabCreates -ne 0 -or $r.releaseAuthority -ne $false -or $r.sourceSHA256 -ne $m.backgroundSHA256) { throw 'NATIVE_CASES_WEAKENED_OR_UNQUALIFIED' }
+          Write-Host $text
