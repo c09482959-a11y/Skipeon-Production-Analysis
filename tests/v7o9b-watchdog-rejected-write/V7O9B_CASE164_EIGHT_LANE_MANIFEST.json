@@ -1,0 +1,69 @@
+{
+  "schema": "skipeon-v7o9b-original-case164-eight-lane-no-assertion-waiver-v1",
+  "sourceBackgroundSHA256": "240AD2BA35DEA2CFC44E2C2D6506B31260A93DC8C89E04B770C4CDF1CCA86100",
+  "parentCommit": "2f40ed6b74cbf3afe4dfb49aa497ac6bb7ca32a3",
+  "originalTitle": "Watchdog storage failure does not mutate the old saved tab identity",
+  "caseOrdinal": 164,
+  "originalPopulationPerLane": 324,
+  "eightLanePopulation": 2592,
+  "originalAssertionWaivers": 0,
+  "targetedPassEachLane": 1,
+  "totalLanes": 8,
+  "originalPredecessorPass": 2074,
+  "originalPredecessorFail": 518,
+  "sourceUnchanged": true,
+  "fullG16": "PENDING_HOSTED",
+  "installedWrites": 0,
+  "physicalSends": 0,
+  "releaseAuthority": false,
+  "lanes": [
+    {
+      "lane": "LEGACY_ORIGINAL",
+      "fixture": "tests/g16/ORIGINAL/queue_regression_tests.js",
+      "fixtureSHA256": "373608CFCF7087CB5C3EA290CE1BCA89D3C2BF8F7CD1C49549BBA500887ED741",
+      "sourceParent": "tests/g16"
+    },
+    {
+      "lane": "LEGACY_ADAPTED",
+      "fixture": "tests/g16/ADAPTED/queue_regression_tests.js",
+      "fixtureSHA256": "2EB3E118D3ACADB9BF22447F2441FC884D012324AC819278C87412305D4013E0",
+      "sourceParent": "tests/g16"
+    },
+    {
+      "lane": "ADAPTED_PRIMARY",
+      "fixture": "tests/g16_modern/ADAPTED/PRIMARY/tests/queue_regression_tests.js",
+      "fixtureSHA256": "7DB8838D013F91DB88CE67BC662F14997B3E949AB8FDC0E361C4211B2955873B",
+      "sourceParent": "tests/g16_modern/ADAPTED/PRIMARY"
+    },
+    {
+      "lane": "ADAPTED_IDENTICAL",
+      "fixture": "tests/g16_modern/ADAPTED/IDENTICAL/tests/queue_regression_tests.js",
+      "fixtureSHA256": "7DB8838D013F91DB88CE67BC662F14997B3E949AB8FDC0E361C4211B2955873B",
+      "sourceParent": "tests/g16_modern/ADAPTED/IDENTICAL"
+    },
+    {
+      "lane": "ORIGINAL_MODERN_PRIMARY",
+      "fixture": "tests/g16_modern/ORIGINAL_MODERN/PRIMARY/tests/queue_regression_tests.js",
+      "fixtureSHA256": "89FF7F58A1521E43F4015126DCF0BC0B6F83B6DA7DF52E08721EED1CBCD7B43E",
+      "sourceParent": "tests/g16_modern/ORIGINAL_MODERN/PRIMARY"
+    },
+    {
+      "lane": "ORIGINAL_MODERN_IDENTICAL",
+      "fixture": "tests/g16_modern/ORIGINAL_MODERN/IDENTICAL/tests/queue_regression_tests.js",
+      "fixtureSHA256": "89FF7F58A1521E43F4015126DCF0BC0B6F83B6DA7DF52E08721EED1CBCD7B43E",
+      "sourceParent": "tests/g16_modern/ORIGINAL_MODERN/IDENTICAL"
+    },
+    {
+      "lane": "FROZEN_PRIMARY",
+      "fixture": "tests/g16_modern/FROZEN/PRIMARY/tests/queue_regression_tests.js",
+      "fixtureSHA256": "8D3DAE58BB45106775C189D5A33AB5F3C56E1806CDB801A0AB8FE3287E18035F",
+      "sourceParent": "tests/g16_modern/FROZEN/PRIMARY"
+    },
+    {
+      "lane": "FROZEN_IDENTICAL",
+      "fixture": "tests/g16_modern/FROZEN/IDENTICAL/tests/queue_regression_tests.js",
+      "fixtureSHA256": "8D3DAE58BB45106775C189D5A33AB5F3C56E1806CDB801A0AB8FE3287E18035F",
+      "sourceParent": "tests/g16_modern/FROZEN/IDENTICAL"
+    }
+  ]
+}
