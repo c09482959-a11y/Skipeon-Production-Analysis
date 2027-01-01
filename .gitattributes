@@ -16,3 +16,4 @@ tests/g16_modern/** -text
 tests/strict-ts/** -text
 tests/update-coordinator-exact/** -text
 tests/update-handshake-exact/** -text
+tests/update-transport-exact/** -text

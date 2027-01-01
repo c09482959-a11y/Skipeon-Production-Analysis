@@ -1,0 +1,13 @@
+{
+  "schema": "skipeon-v7o6-transport-exact-synthetic-140-original-parity-7-security-mutants-v1",
+  "candidateSourceSHA256": "503FD073C49D49D2FA252D392DBBA11965FF4CAE3EC5BEAE9A797465822CF4AB",
+  "originalSourceSHA256": "6B68461BDEA829F1634AD47BA9471018C749EB42EA08D66FBD38554B220066EE",
+  "parityHarnessSHA256": "667A9432C6E95364F2B219F0E35FAAEDDB8A31F407B0001D9019DD3ECC57A286",
+  "mutantHarnessSHA256": "C313E3460C3C0C656E9413C78387DA2C0BD8D361BA92B4631AB6529B7DD690FF",
+  "scopedPackageSHA256": "A51BFF776FDD53226E2E67D8F654D17DADFE3DECC8BF8BF869CBA3AFF9813826",
+  "originalParityRequired": 140,
+  "criticalMutantsRequired": 7,
+  "originalAssertionsWaived": 0,
+  "syntheticResultsCountAsAuthenticatedSends": false,
+  "releaseAuthority": false
+}
