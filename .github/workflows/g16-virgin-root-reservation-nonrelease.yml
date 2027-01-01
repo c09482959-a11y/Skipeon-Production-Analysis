@@ -1,0 +1,44 @@
+name: G16 untouched-root one-time tab reservation NONRELEASE
+on:
+  workflow_dispatch:
+  push:
+    branches: [qualification/g16-virgin-root-reservation-20270101-nonrelease]
+    paths:
+      - application/background.js
+      - tests/g16-virgin-root/**
+      - tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json
+      - .github/workflows/g16-virgin-root-reservation-nonrelease.yml
+permissions:
+  contents: read
+jobs:
+  exact-source-synthetic-reservation:
+    name: One-time Create no-replay 31-case controlled boundary
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact public nonrelease candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Pin Node 24.14.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.14.0'
+      - name: Verify source and controlled oracle SHA256
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((Get-FileHash 'application/background.js').Hash -ne 'F1B398F6F6209C3A9D7072C3C78FEA5F931563343C073717902986AEEC51CB6A') { throw 'SOURCE_SHA_DRIFT' }
+          if ((Get-FileHash 'tests/g16-virgin-root/virgin-create-oracle.cjs').Hash -ne '402B09A8E5F0C79BDBF2985B4BC92D197521E437C7AAE74881EA30AA4CBCC9B3') { throw 'ORACLE_SHA_DRIFT' }
+          $m = Get-Content 'tests/g16_modern/G16_EIGHT_LANE_SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          if ($m.candidateBackgroundSHA256 -ne 'F1B398F6F6209C3A9D7072C3C78FEA5F931563343C073717902986AEEC51CB6A' -or $m.lanes.Count -ne 8 -or $m.originalAssertionsWaived -ne 0) { throw 'G16_ORIGINAL_SCOPE_DRIFT' }
+          foreach ($lane in $m.lanes) {
+            if ((Get-FileHash -LiteralPath $lane.fixture).Hash -ne $lane.fixtureSHA256) { throw 'FROZEN_FIXTURE_DRIFT' }
+          }
+      - name: Execute 31 source-exact simulated Chrome recovery cases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $out = & node tests/g16-virgin-root/virgin-create-oracle.cjs application/background.js
+          if ($LASTEXITCODE -ne 0) { throw 'TARGETED_SOURCE_ORACLE_FAILED' }
+          $r = $out | ConvertFrom-Json
+          if ($r.passed -ne 31 -or $r.total -ne 31 -or $r.releaseAuthority -ne $false -or $r.sourceSHA256 -ne 'F1B398F6F6209C3A9D7072C3C78FEA5F931563343C073717902986AEEC51CB6A') { throw 'TARGETED_SOURCE_PROOF_INCOMPLETE' }
+          Write-Host 'G16 untouched-root synthetic 31/31 PASS, release authority false'

@@ -9414,7 +9414,148 @@ async function resolveTargetTab(state) {
     const recoverMissingTabWhileLocked = async () => {
         if (state.tabRecreationPending)
             return reconcileReservedTabWhileLocked();
-        return null;
+
+        // First-use recovery is NOT an ordinary URL retry. A missing root
+        // tab may receive one replacement only when the current occurrence
+        // has no Send, click, assistant, archive or recovery provenance.
+        // A named-chat tab or previously attempted Send cannot enter here.
+        const originalTabId=state?.tabId;
+        if (!state || state.status !== 'RUNNING' ||
+            state.phase !== 'READY' || state.sendAttempt !== 0 ||
+            typeof originalTabId !== 'number' ||
+            !Number.isSafeInteger(originalTabId) || originalTabId < 1 ||
+            typeof state.runEpoch !== 'string' || !state.runEpoch ||
+            state.targetUrl !== 'https://chatgpt.com/' ||
+            !Array.isArray(state.queue) || !state.queue.length ||
+            typeof chrome?.tabs?.create !== 'function' ||
+            typeof crypto?.randomUUID !== 'function' ||
+            !chrome?.storage?.session?.get ||
+            !chrome?.storage?.session?.set) return null;
+
+        // OWN data only. A stale restored phase never cancels a possibly
+        // irreversible Send; invalid/inherited evidence fails closed.
+        const forbidden = [
+            'currentMessage','submissionClickLatchedAt',
+            'submittedUserTurnCommitted','submittedUserTurnKey',
+            'submissionClickSawBusy','responseBusySeen',
+            'acknowledgementReviewHold','requiresReview','safetyHold',
+            'archivalProvisionalIntent','preSendStage',
+            'dispatchObservationIntentAt','dispatchObservationToken',
+            'lastAttemptOutcome','unresolvedSubmissions',
+            'recentOccurrenceReceipts','archivedHoldResolution',
+            'conversationRollover','lastConversationRollover',
+            'tabRecreationPending','preClickFailureWitness',
+            'lastPreSubmissionOutcome','sendPipelineHistory',
+            'archivedFirstSendCumulativeCount','archivedObservationReceipts',
+            'archivedFirstSendAdmissionSchema','responseTerminalCandidate',
+            'lastQuarantinedFirstSendHandoff','productionRetiredDiagnostics',
+            'archivedObservationProbeCursor'
+        ];
+        try {
+            for (const key of forbidden) {
+                const own=Object.getOwnPropertyDescriptor(state,key);
+                if (own && !Object.hasOwn(own,'value')) return null;
+                // Empty own diagnostic lists are normal on a fresh queue.
+                // Non-empty or exotic arrays are historical Send evidence.
+                if (own && (key === 'unresolvedSubmissions' ||
+                            key === 'recentOccurrenceReceipts' ||
+                            key === 'sendPipelineHistory' ||
+                            key === 'archivedObservationReceipts' ||
+                            key === 'productionRetiredDiagnostics') &&
+                    Array.isArray(own.value)) {
+                    if (own.value.length !== 0 ||
+                        Reflect.ownKeys(own.value).length !== 1)
+                        return null;
+                } else if (own &&
+                    own.value !== null && own.value !== undefined &&
+                    own.value !== false && own.value !== 0 &&
+                    own.value !== '') return null;
+                // Inherited evidence must not be hidden by own-slot absence.
+                if (!own && key in state) return null;
+            }
+            for (let i=0;i<state.queue.length;i++) {
+                const slot=Object.getOwnPropertyDescriptor(state.queue,i);
+                if (!slot || !Object.hasOwn(slot,'value') ||
+                    typeof slot.value !== 'string' || !slot.value.trim())
+                    return null;
+            }
+        } catch { return null; }
+
+        if (!stillInvocationOwner() ||
+            !await independentlyConfirmClosedTab(originalTabId) ||
+            !stillInvocationOwner() ||
+            !await exactReadyPostwriteOwner(state,stillInvocationOwner))
+            return null;
+
+        // A session receipt from an earlier reservation is never permission
+        // to issue another physical Create. Do not overwrite provenance.
+        try {
+            const prior=await chrome.storage.session.get(tabReceiptKey);
+            if (!prior || typeof prior !== 'object' ||
+                (Object.hasOwn(prior,tabReceiptKey) &&
+                 prior[tabReceiptKey] != null)) return null;
+        } catch { return null; }
+        if (!stillInvocationOwner()) return null;
+
+        const nonce=crypto.randomUUID();
+        if (typeof nonce !== 'string' ||
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(nonce))
+            return null;
+        const intent={
+            runEpoch:state.runEpoch,originalTabId,
+            targetUrl:state.targetUrl,preparedAt:Date.now(),
+            receiptNonce:nonce
+        };
+        // Commit the one-time irreversible Create reservation first. A
+        // crash, timeout, refused write or unknown Chrome response must not
+        // initiate a second Create on the next invocation.
+        const staged={...state,tabRecreationPending:intent};
+        if (!stillInvocationOwner() ||
+            !await persistState(staged,true) ||
+            !stillInvocationOwner() ||
+            !await exactReadyPostwriteOwner(staged,stillInvocationOwner))
+            return null;
+        Object.assign(state,staged);
+        if (!rebindAuthorizedInvocation() ||
+            !await independentlyConfirmClosedTab(intent.originalTabId) ||
+            !stillInvocationOwner() ||
+            !await exactReadyPostwriteOwner(state,stillInvocationOwner))
+            return null;
+
+        /** @type {chrome.tabs.Tab | null} */
+        let created=null;
+        try {
+            created=await chrome.tabs.create({
+                url:intent.targetUrl,active:false
+            });
+        } catch {
+            // Chrome may have created the tab before throwing. HOLD.
+            return null;
+        }
+        const createdId=created?.id;
+        const createdWindowId=created?.windowId;
+        if (typeof createdId !== 'number' ||
+            !Number.isSafeInteger(createdId) || createdId < 1 ||
+            typeof createdWindowId !== 'number' ||
+            !Number.isSafeInteger(createdWindowId) || createdWindowId < 0 ||
+            createdId === intent.originalTabId) return null;
+        // Session proof is intentionally not recreated following a lost
+        // Chrome acknowledgement; it binds this original Create only.
+        try {
+            await chrome.storage.session.set({
+                [tabReceiptKey]:{
+                    runEpoch:intent.runEpoch,
+                    reservationNonce:intent.receiptNonce,
+                    originalTabId:intent.originalTabId,
+                    targetUrl:intent.targetUrl,
+                    preparedAt:intent.preparedAt,
+                    createdTabId:createdId,
+                    windowId:createdWindowId
+                }
+            });
+        } catch { return null; }
+        if (!stillInvocationOwner()) return null;
+        return reconcileReservedTabWhileLocked();
     };
 
         const recoverMissingTab = async () => {
@@ -12397,6 +12538,24 @@ function productionHighMemoryView(state,view,now=Date.now()) {
 /** @param {Parameters<typeof prepareNextQueuedOccurrence>[0]} state */
 async function stageProductionConfirmedLimit(state) {
     if(!state.queue?.length||state.conversationRollover||state.tabRecreationPending)return false;
+    // READY is not evidence of an untouched occurrence after migration or crash.
+    // Leave contradictory possible-Send ownership to canonical reconciliation.
+    if(state.phase==='READY' && (hasUnconfirmedLatchedOccurrence(state) ||
+        hasAcceptedUnsettledOccurrence(state) || state.acknowledgementReviewHold===true ||
+        // An incomplete crash migration may retain these exact per-occurrence
+        // evidence fields without retaining a phase or timestamp latch.
+        state.submissionClickSawBusy===true || state.responseBusySeen===true ||
+        (state.sendAttempt != null && state.sendAttempt !== 0) ||
+        state.dispatchObservationIntentAt != null ||
+        state.dispatchObservationToken != null ||
+        ['UNKNOWN_INJECTION_RESULT','STOPPED_IN_FLIGHT',
+         'UNCERTAIN_CLICK_TIMEOUT','CLICK_INVOKED']
+            .includes(state.lastAttemptOutcome?.kind ?? '') ||
+        // A READY phase cannot retire its own still-protected or provisional
+        // physical Send evidence merely because the click latch was lost.
+        state.safetyHold != null || state.archivalProvisionalIntent != null ||
+        (typeof state.preSendStage === 'object' && state.preSendStage !== null &&
+         Object.getOwnPropertyDescriptor(state.preSendStage,'kind')?.value === 'INTENT_COMMITTED')))return false;
     if(productionRecoveryMayHaveSent(state))return commitNextQueuedOccurrence(state,{
         kind:'PRODUCTION_CONFIRMED_LIMIT',reason:'Confirmed full-chat notice; possible Send not replayed.',
         possibleSubmission:true,rollover:true,rolloverReason:'CONVERSATION_LENGTH_LIMIT'});
@@ -12529,6 +12688,24 @@ function productionFailureProofValid(state,intent) {
 /** @param {SkipeonUpdateBoundaryState & QA1719DiagnosticOwner & Record<string,unknown> & {queue:string[],runEpoch:string,tabId:number,targetUrl:string}} state @param {Record<string,unknown>} proof */
 async function stageProductionFailure(state,proof) {
     if(!state.queue?.length||state.conversationRollover||state.tabRecreationPending)return false;
+    // READY is not evidence of an untouched occurrence after migration or crash.
+    // Leave contradictory possible-Send ownership to canonical reconciliation.
+    if(state.phase==='READY' && (hasUnconfirmedLatchedOccurrence(state) ||
+        hasAcceptedUnsettledOccurrence(state) || state.acknowledgementReviewHold===true ||
+        // An incomplete crash migration may retain these exact per-occurrence
+        // evidence fields without retaining a phase or timestamp latch.
+        state.submissionClickSawBusy===true || state.responseBusySeen===true ||
+        (state.sendAttempt != null && state.sendAttempt !== 0) ||
+        state.dispatchObservationIntentAt != null ||
+        state.dispatchObservationToken != null ||
+        ['UNKNOWN_INJECTION_RESULT','STOPPED_IN_FLIGHT',
+         'UNCERTAIN_CLICK_TIMEOUT','CLICK_INVOKED']
+            .includes(state.lastAttemptOutcome?.kind ?? '') ||
+        // A READY phase cannot retire its own still-protected or provisional
+        // physical Send evidence merely because the click latch was lost.
+        state.safetyHold != null || state.archivalProvisionalIntent != null ||
+        (typeof state.preSendStage === 'object' && state.preSendStage !== null &&
+         Object.getOwnPropertyDescriptor(state.preSendStage,'kind')?.value === 'INTENT_COMMITTED')))return false;
     const intent=productionFailureIntent(state,proof);
     if(productionRecoveryMayHaveSent(state))return commitNextQueuedOccurrence(state,{kind:'PRODUCTION_TAB_FAILURE',reason:'Failed conversation retired; possible Send not replayed.',possibleSubmission:true,rollover:true,rolloverReason:intent.reason,failureProof:proof});
     const stillProductionFailureOwner = recoveryOwnerFence(state);
@@ -21125,11 +21302,7 @@ function productionProgressAcknowledgement(state, snapshot, target) {
     if (!Array.isArray(snapshot.userTexts) || snapshot.userTexts.length !== keys.length)
         return null;
     if (keys.length === before + 1) {
-        const expected = normalizeText(state.currentMessage);
-        const variants = [
-            ...(Array.isArray(snapshot.userExactTextVariants?.[before])
-                ? snapshot.userExactTextVariants[before] : []), snapshot.userTexts[before]
-        ].filter(v => typeof v === 'string').map(normalizeText).filter(Boolean);
+
         // The original raw composer is already verified and this new keyed
         // user turn is bound to the clicked occurrence. Only the complete,
         // measured hyperlink-display rewrite is eligible here; never trust
@@ -21154,11 +21327,10 @@ function productionProgressAcknowledgement(state, snapshot, target) {
                   runEpoch:state.runEpoch,tabId:state.tabId,
                   currentMessage:state.currentMessage,sendAttempt:state.sendAttempt},
                 snapshot, before, key, true);
-        // No missing, empty or foreign user-turn text grants submission proof.
-        if (!renderedBound && !variants.some(v => v === expected ||
-            (snapshot.expandableUserTurnKey === rawKey &&
-             v.replace(/(?:\u2026|\.{3})$/, '').length >= 64 &&
-             expected.startsWith(v.replace(/(?:\u2026|\.{3})$/, ''))))) return null;
+        // Response progress cannot override contradictory raw text or a clipped
+        // prefix. Use the same exact-byte proof as the held ACK observer.
+        if (!renderedBound &&
+            !exactRenderedUserTextMatches(snapshot,before,state.currentMessage)) return null;
     }
     const freshAssistant = typeof state.assistantCountBefore === 'number' && Number.isSafeInteger(state.assistantCountBefore) &&
         Number.isSafeInteger(snapshot.assistantCount) &&
@@ -21219,6 +21391,8 @@ function productionAckDeadlineView(q,target) {
  * }|null} [receipt]
  */
 function productionDeadlineProgress(s,q,target,receipt=null) {
+    // A validated dispatch witness must not be overridden by a different DOM turn.
+    if(receipt && (!q || receipt.key!==q.latestUserTurnKey))return null;
     const strict=productionProgressAcknowledgement(s,q,target);
     if(strict)return strict;
     // Hydration/virtualization can remove the historic DOM prefix. A fresh
@@ -21255,7 +21429,7 @@ function productionDeadlineProgress(s,q,target,receipt=null) {
         (receipt.clickedAt===s.submissionClickLatchedAt||
          receipt.intentAt===s.submissionClickLatchedAt));
     if(!baselineIntact&&!durableBound)return null;
-    const exact=normalizeText(q.userTexts[i])===normalizeText(s.currentMessage);
+    const exact=exactRenderedUserTextMatches(q,i,s.currentMessage);
     const freshKey=typeof key==='string'&&key&&!/^fallback-turn-/i.test(key)&&
         Array.isArray(s.userTurnKeysBefore)&&!s.userTurnKeysBefore.includes(key);
     const freshOutput=Number.isSafeInteger(s.assistantCountBefore)&&
@@ -21296,6 +21470,8 @@ async function settleProductionExpiredAcknowledgement(s,generation) {
             ? await readDurableDispatchEvidence(s) : null);
         if(!active())return null;
         if(receipt && productionAckDeadlineTarget(s,await readAutomationTabWithDeadline(s.tabId,'expiredAckBoundTab'))!==target)return null;
+        // Conflicting native and DOM evidence must also block idle archival.
+        if(receipt && receipt.key!==q.latestUserTurnKey)return null;
         const progress=productionDeadlineProgress(s,q,target,receipt);
         return {q,target,windowId:tab.windowId,progress};
     };
