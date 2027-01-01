@@ -66,8 +66,14 @@ jobs:
           Expand-Archive -Path "$env:RUNNER_TEMP\chrome-win64.zip" -DestinationPath "$env:RUNNER_TEMP\chrome-cft"
           $chrome=Join-Path $env:RUNNER_TEMP 'chrome-cft\chrome-win64\chrome.exe'
           if (!(Test-Path $chrome)) { throw 'PINNED_CHROME_BINARY_MISSING' }
-          $versionText=(& $chrome --version) -join ' '
-          if ($versionText -notmatch '159\.0\.8154\.107') { throw 'PINNED_CHROME_VERSION_MISMATCH' }
+          $versionInfo=(Get-Item -LiteralPath $chrome).VersionInfo
+          $fileVersion=[string]$versionInfo.FileVersion
+          $productVersion=[string]$versionInfo.ProductVersion
+          if ($fileVersion -notmatch '^159\.0\.8154\.107$' -and
+              $productVersion -notmatch '^159\.0\.8154\.107$') {
+            throw "PINNED_CHROME_FILE_METADATA_VERSION_MISMATCH:$fileVersion/$productVersion"
+          }
+          Write-Host "CHROME_FOR_TESTING_FILE_VERSION=$fileVersion"
           "CHROME_BIN=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Run actual MV3 worker, popup, health and toolbar Stop smoke
         shell: pwsh
